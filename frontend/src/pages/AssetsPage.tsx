@@ -68,7 +68,7 @@ export function AssetsPage() {
   };
 
   return (
-    <section className="space-y-6">
+    <section className="module-page space-y-8">
       <PageHero eyebrow="SUPPLY CHAIN" title="Assets" description="Serial-numbered equipment from receipt to installation." />
       {error && <p role="alert" className="text-red-300">{error}</p>}
       <form className="rounded border border-slate-700 p-4" onSubmit={submit}>

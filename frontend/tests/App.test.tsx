@@ -742,7 +742,7 @@ test("shows payment register and role-aware finance actions", async () => {
   render(<App />);
   expect(await screen.findByRole("heading", { name: "Customer Payments" })).toBeInTheDocument();
   expect(await screen.findByText("RCT-000001")).toBeInTheDocument();
-  expect(screen.getByText(/unallocated ₹200.00/)).toBeInTheDocument();
+  expect(screen.getByText(/Unallocated ₹200.00/)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Confirm" })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Receivables" })).toBeInTheDocument();
 });
