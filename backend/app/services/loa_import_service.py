@@ -345,6 +345,8 @@ class RailwayLoaImportService:
             "code",
             "name",
         )
+        if division is None and not record.extracted_division_text:
+            division = self._division_from_authorities(record, divisions, zone)
         record.railway_division_id = division.id if division else None
         record.railway_zone_id = zone.id if zone else division.zone_id if division else None
         record.authority_id = None
@@ -381,6 +383,29 @@ class RailwayLoaImportService:
         # refreshed resolution metadata for an existing import.
         record.authority_candidates = resolved_candidates
         return division
+
+    def _division_from_authorities(self, record, divisions, zone):
+        """Railway designations end with the Division code, e.g. DSTE/SW/CKP -> CKP."""
+        candidates = [
+            item
+            for item in divisions
+            if item.is_active and (zone is None or item.zone_id == zone.id)
+        ]
+        found = {}
+        for candidate in record.authority_candidates or []:
+            for segment in re.split(r"[/\s,()-]+", str(candidate.get("text") or "")):
+                match, status = self._match_with_exact_code(segment, candidates)
+                if match is not None and status == "MATCHED":
+                    found[match.id] = match
+        return next(iter(found.values())) if len(found) == 1 else None
+
+    @staticmethod
+    def _match_with_exact_code(value, records):
+        needle = normalized(value)
+        if len(needle) < 2:
+            return None, "NOT_CONFIGURED"
+        exact = [item for item in records if needle in {normalized(item.code)}]
+        return (exact[0], "MATCHED") if len(exact) == 1 else (None, "NOT_CONFIGURED")
 
     @staticmethod
     def _authority_resolution_detail(candidate, authorities, division, resolution: str) -> str:
@@ -743,6 +768,8 @@ class RailwayLoaImportService:
         schedule: str | None, source_serial: str | None, candidate_key: str | None
     ) -> str:
         schedule_label = schedule or "Unresolved schedule"
+        if schedule and not schedule.lower().startswith("schedule"):
+            schedule_label = f"Schedule {schedule}"
         if source_serial:
             return f"{schedule_label} - Sn. {source_serial}"
         suffix = candidate_key[:8] if candidate_key else "unresolved"

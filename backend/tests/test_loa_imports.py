@@ -1,3 +1,4 @@
+import shutil
 from decimal import Decimal
 from io import BytesIO
 from pathlib import Path
@@ -5,10 +6,12 @@ from pathlib import Path
 import pytest
 from httpx import AsyncClient
 from openpyxl import Workbook
+from reportlab.pdfgen import canvas
 
 from app.core.config import get_settings
 from app.services.loa_extraction import ExtractedLine, PdfLoaExtractor, normalize_extraction
 from app.services.loa_import_service import RailwayLoaImportService, normalized
+from app.services.loa_table_geometry import join_wrapped_lines
 
 STRUCTURAL_FIXTURES = Path(__file__).parent / "fixtures" / "railway_loa_structures"
 
@@ -361,6 +364,219 @@ def test_schedule_and_serial_form_identity_while_candidate_keys_remain_unique() 
     assert "Schedule A" in (lines[0].remarks or "")
     assert "Schedule B" in (lines[1].remarks or "")
     assert lines[0].candidate_key != lines[1].candidate_key
+
+
+def test_noisy_structural_headings_stay_in_boundary_first_pipeline() -> None:
+    text = """
+    Awarded Quantities & Rates :::
+    Schedule B-MATERIAL 2780661.58|12.30 % 2438640.21 Qty Rate Amount
+    1  View Details  GROUP-1  1 Lot  100.00 At Par  100.00
+
+    Item Break-up | Page 2
+    Schedule B-CLEAN MATERIAL
+    Item - 1 GROUP
+    S.No | Item.No | Description of Item | Unit | Qty | Rate | Amount
+    1  02023000 Complete contractual description  Numbers  1  100.00  100.00
+    """
+    extractor = PdfLoaExtractor()
+    lines = extractor._parse_table(text)
+
+    assert extractor.last_reconciliation["semantic_parser"] == "LOGICAL_ROW_V1"
+    assert len(lines) == 1
+    assert extractor.last_schedules[0]["title_normalized"] == "B"
+    assert lines[0].description == "Complete contractual description"
+    assert "02023000" in (lines[0].source_raw_text or "")
+
+
+def test_schedule_identity_is_conservative_and_does_not_prefer_contamination() -> None:
+    extractor = PdfLoaExtractor()
+    assert extractor._schedule_identity("Schedule B") == "Schedule B"
+    assert extractor._schedule_identity("Schedule 1-NON SOR 100.00|12.00 %") == "Schedule 1"
+    assert extractor._schedule_identity("Schedule B-CLEAN MATERIAL") == (
+        "Schedule B-CLEAN MATERIAL"
+    )
+    assert extractor._schedule_identity(
+        "Schedule B-Material 2780661.58|12.30 % 2438640.21 Qty Rate Amount"
+    ) == "Schedule B"
+    assert extractor._preferred_schedule_identity(
+        ["Schedule B-CLEAN MATERIAL", "Schedule B"]
+    ) == "Schedule B"
+
+
+@pytest.mark.parametrize(
+    ("title", "label"),
+    [
+        ("Schedule A-Execution", "A"),
+        ("Schedule B1-Material Supply (Non-SOR)", "B1"),
+        ("Schedule C", "C"),
+        ("Schedule 1-NON SOR", "1"),
+    ],
+)
+def test_schedule_label_is_only_the_contractual_designator(title: str, label: str) -> None:
+    assert PdfLoaExtractor._schedule_label(title) == label
+
+
+def test_schedule_label_in_readiness_messages() -> None:
+    identity = RailwayLoaImportService._line_identity
+    assert identity("A", "1", None) == "Schedule A - Sn. 1"
+    assert identity("Schedule A-Execution", "1", None) == "Schedule A-Execution - Sn. 1"
+
+
+def test_wrapped_lines_join_without_splitting_hyphen_or_slash_tokens() -> None:
+    assert join_wrapped_lines(["No.14830 (Part-", "2):2001 as", "per CSTE/CON", "/CABLES/81"]) == (
+        "No.14830 (Part-2):2001 as per CSTE/CON/CABLES/81"
+    )
+
+
+def ruled_loa_pdf(path: Path, *, borders: bool = True) -> None:
+    """A synthetic LOA whose serials and amounts are vertically centred in each row."""
+    pdf = canvas.Canvas(str(path), pagesize=(600, 400))
+    edges = [40, 80, 120, 300, 360, 410, 480, 560]
+
+    def row(top: int, cells: list[list[str]], *, open_top=False, open_bottom=False) -> int:
+        height = 10 * max(len(cell) for cell in cells) + 6
+        if borders:
+            for x in edges:
+                pdf.rect(x, top - height, 0.5, height, stroke=0, fill=1)
+            for y, is_open in ((top, open_top), (top - height, open_bottom)):
+                if not is_open:
+                    pdf.rect(40, y, 520, 0.5, stroke=0, fill=1)
+        for x, cell in zip(edges, cells, strict=False):
+            offset = (height - 10 * len(cell)) / 2
+            for index, text in enumerate(cell):
+                pdf.drawString(x + 3, top - offset - 10 * index - 8, text)
+        return top - height
+
+    pdf.setFont("Helvetica", 8)
+    for index, text in enumerate(
+        [
+            "Letter No: SYNTHETIC/1 Name of Work: Synthetic ruled table fixture for testing",
+            "Item Breakup",
+            "Schedule A-Execution",
+            "Item - 1 Details of Schedule A",
+        ]
+    ):
+        pdf.drawString(40, 380 - 12 * index, text)
+    top = row(
+        320,
+        [
+            ["S No."],
+            ["Item", "No"],
+            ["Description of Item"],
+            ["Unit"],
+            ["Qty"],
+            ["Rate"],
+            ["Amount"],
+        ],
+    )
+    top = row(
+        top,
+        [
+            ["1"],
+            ["01"],
+            ["First item opening words", "first middle", "first closing words"],
+            ["Metre"],
+            ["2"],
+            ["10.00"],
+            ["20.00"],
+        ],
+    )
+    top = row(
+        top,
+        [
+            ["2"],
+            ["02"],
+            ["Second item opening words", "second middle", "second closing words"],
+            ["Numbers"],
+            ["3"],
+            ["10.00"],
+            ["30.00"],
+        ],
+    )
+    row(
+        top,
+        [["3"], ["03"], ["Third item starts here"], ["Set"], ["1"], ["5.00"], ["5.00"]],
+        open_bottom=True,
+    )
+    pdf.showPage()
+    pdf.setFont("Helvetica", 8)
+    top = row(370, [[], [], ["and ends on the next page"], [], [], [], []], open_top=True)
+    row(
+        top,
+        [["4"], ["X"], ["Fourth item alone", "on two lines"], ["Set"], ["1"], ["7.00"], ["7.00"]],
+    )
+    row(top - 36, [["1"], [], ["Summary row text"], ["View"], [], [], ["62.00"]], open_bottom=True)
+    pdf.showPage()
+    pdf.setFont("Helvetica", 8)
+    row(370, [[], [], ["summary continuation"], [], [], [], []], open_top=True)
+    pdf.save()
+
+
+@pytest.mark.skipif(
+    not (shutil.which("pdftotext") and shutil.which("pdftocairo")), reason="Poppler is required"
+)
+def test_centred_rows_take_descriptions_from_their_own_ruled_cells(tmp_path) -> None:
+    source = tmp_path / "ruled.pdf"
+    ruled_loa_pdf(source)
+    result = PdfLoaExtractor().extract(source)
+
+    assert [(line.source_serial, line.description, line.unit_text) for line in result.lines] == [
+        ("1", "First item opening words first middle first closing words", "Metre"),
+        ("2", "Second item opening words second middle second closing words", "Numbers"),
+        ("3", "Third item starts here and ends on the next page", "Set"),
+        ("4", "Fourth item alone on two lines", "Set"),
+    ]
+    assert {line.extraction_outcome for line in result.lines} == {"EXTRACTED"}
+    assert (result.lines[2].source_page_start, result.lines[2].source_page_end) == (1, 2)
+    assert "Second" not in result.lines[0].source_raw_text
+    assert result.schedules[0]["title_normalized"] == "A"
+    assert result.schedules[0]["title_raw"] == "Schedule A-Execution"
+
+
+@pytest.mark.skipif(
+    not (shutil.which("pdftotext") and shutil.which("pdftocairo")), reason="Poppler is required"
+)
+def test_wrapped_descriptions_without_a_verifiable_cell_require_review(tmp_path) -> None:
+    source = tmp_path / "borderless.pdf"
+    ruled_loa_pdf(source, borders=False)
+    result = PdfLoaExtractor().extract(source)
+
+    assert result.lines
+    flagged = [line for line in result.lines if line.extraction_outcome == "NEEDS_REVIEW"]
+    assert flagged
+    assert result.boq_reconciliation["needs_review"] == len(flagged)
+    assert result.boq_reconciliation["complete"] is False
+
+
+def test_shared_arithmetic_policy_accepts_rounding_but_flags_real_difference() -> None:
+    extractor = PdfLoaExtractor()
+    assert extractor._arithmetic_issue(
+        "3 Numbers 33.333 100.00", Decimal("3"), Decimal("33.333"), Decimal("100.00")
+    ) is None
+    assert extractor._arithmetic_issue(
+        "3 Numbers 30.00 100.00", Decimal("3"), Decimal("30.00"), Decimal("100.00")
+    ) == "Source amount differs from Quantity × Rate; owner review required."
+
+
+@pytest.mark.parametrize(
+    "description",
+    [
+        "Complete description terminal",
+        "Complete description Cat6A",
+        "Complete description rack-mounted",
+        "Complete description XG-500",
+        "Complete description IEC60870",
+    ],
+)
+def test_description_endings_are_not_destructively_treated_as_source_codes(
+    description: str,
+) -> None:
+    parsed = PdfLoaExtractor._parse_boq_row_layout(
+        f"1 | {description} | Numbers | 2 | 10.00 | 20.00"
+    )
+
+    assert parsed is not None
+    assert parsed[1] == description
 
 
 def test_raw_description_is_immutable_evidence_separate_from_interpreted_description() -> None:
@@ -1184,6 +1400,41 @@ def test_authority_resolution_is_role_division_active_alias_and_ambiguity_safe()
     assert "inactive" in resolve(base, [inactive])["master_detail"]
     duplicate = authority(code="STORE-2", roles=["CONSIGNEE"], aliases=["Senior Signal Store"])
     assert resolve(base, [alias_match, duplicate])["master_status"] == "AMBIGUOUS"
+
+
+def test_division_is_resolved_from_letter_code_or_authority_designation() -> None:
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    zone = SimpleNamespace(id=uuid4(), code="SER", name="South Eastern Railways",
+                           aliases=["SOUTH EASTERN RLY"])
+    ckp = SimpleNamespace(id=uuid4(), zone_id=zone.id, code="CKP", name="Chakardharpur",
+                          aliases=[], is_active=True)
+    adra = SimpleNamespace(id=uuid4(), zone_id=zone.id, code="ADRA", name="Adra Division",
+                           aliases=[], is_active=True)
+
+    def resolve(division_text, candidates):
+        record = SimpleNamespace(
+            extracted_zone_text="SOUTH EASTERN", extracted_division_text=division_text,
+            railway_zone_id=None, railway_division_id=None, authority_id=None,
+            authority_candidates=candidates,
+        )
+        service = object.__new__(RailwayLoaImportService)
+        service._resolve_railway_masters(record, [ckp, adra], [zone], [])
+        return record
+
+    assert resolve("CKP", []).railway_division_id == ckp.id
+    from_designation = resolve(
+        None, [{"text": "DSTE/SW/CKP", "role": "ISSUING_AUTHORITY", "source": "signature"}]
+    )
+    assert from_designation.railway_division_id == ckp.id
+    assert from_designation.railway_zone_id == zone.id
+    conflicting = resolve(
+        None,
+        [{"text": "DSTE/CKP", "role": "ISSUING_AUTHORITY", "source": "s"},
+         {"text": "SSE/ADRA", "role": "CONSIGNEE", "source": "s"}],
+    )
+    assert conflicting.railway_division_id is None
 
 
 def test_boq_readiness_uses_contractual_fields_not_optional_master_mapping() -> None:

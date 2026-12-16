@@ -4,12 +4,15 @@ import shutil
 import subprocess
 import tempfile
 from calendar import monthrange
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from openpyxl import load_workbook
+
+from app.services.loa_table_geometry import TableRow, join_wrapped_lines, read_table_rows
 
 
 @dataclass
@@ -318,6 +321,10 @@ def normalize_extraction(method: str, text: str, lines: list[ExtractedLine]) -> 
         re.IGNORECASE,
     )
     result.division_text = _clean(division.group(1)) if division else None
+    if not result.division_text:
+        # Railway letter numbers carry the issuing Division as a code, e.g. "CKP-DIVN-".
+        code = re.search(r"\b([A-Z]{2,6})\s*-\s*DIV(?:N|ISION)?\b", loa_section[:2500])
+        result.division_text = code.group(1) if code else None
     result.zone_text = _clean(zone.group(1)) if zone else None
     authority = re.search(
         r"(?:Direction\s*:.*?)directed\s+to\s+([^\n]+?)(?=\s+for\s+briefing|[.;]\s*$)",
@@ -615,6 +622,7 @@ class PdfLoaExtractor:
         parsed_lines = self._parse_table(text)
         for line in parsed_lines:
             line.extraction_method = method
+        self._apply_table_cells(path, parsed_lines, usable)
         extracted = normalize_extraction(method, text, parsed_lines)
         extracted.schedules = getattr(self, "last_schedules", [])
         reconciliation = dict(getattr(self, "last_reconciliation", {}))
@@ -626,6 +634,11 @@ class PdfLoaExtractor:
                 "ocr_pages": len(ocr_pages),
             }
         )
+        unresolved = sum(line.extraction_outcome != "EXTRACTED" for line in parsed_lines)
+        if unresolved > reconciliation.get("needs_review", unresolved):
+            reconciliation["needs_review"] = unresolved
+            reconciliation["extracted_successfully"] = len(parsed_lines) - unresolved
+            reconciliation["complete"] = False
         schedule_totals = [
             _decimal(schedule.get("source_total"))
             for schedule in extracted.schedules
@@ -708,6 +721,57 @@ class PdfLoaExtractor:
         extracted.boq_reconciliation = reconciliation
         return extracted
 
+    def _apply_table_cells(
+        self, path: Path, lines: list[ExtractedLine], native_pages: set[int]
+    ) -> None:
+        """Take each native row's description and UOM from its own ruled table cell.
+
+        Serial, quantity, rate and amount must all agree before a cell is trusted.
+        """
+        native = [line for line in lines if line.source_page_start in native_pages]
+        if not native:
+            return
+        first = min(line.source_page_start for line in native)
+        last = min(max(line.source_page_end for line in native) + 1, max(native_pages))
+        try:
+            rows = read_table_rows(path, first, last)
+        except (OSError, subprocess.CalledProcessError):
+            rows = []
+        for line in native:
+            row = self._matching_table_row(line, rows)
+            if row is None or not row.description_lines:
+                if not rows and "\n" not in (line.description_raw or ""):
+                    continue  # Borderless single-line rows have no wrapping to misassign.
+                issue = "Description could not be verified against its source table cell."
+                line.extraction_issues = [*(line.extraction_issues or []), issue]
+                line.extraction_issue = " ".join(line.extraction_issues)
+                line.extraction_outcome = "NEEDS_REVIEW"
+                continue
+            rows.remove(row)
+            line.source_raw_text = row.source_text
+            line.description_raw = "\n".join(row.description_lines)
+            line.description = join_wrapped_lines(row.description_lines)
+            line.description_normalized = line.description
+            line.source_page = line.source_page_start = row.page
+            line.source_page_end = row.page_end
+            if row.unit:
+                line.unit_text = line.uom_raw = row.unit
+                line.uom_normalized = self._normalize_uom(row.unit)
+
+    @staticmethod
+    def _matching_table_row(line: ExtractedLine, rows: list[TableRow]) -> TableRow | None:
+        values = {line.quantity, line.rate, line.amount}
+        return next(
+            (row for row in rows if row.serial == line.source_serial and values <= row.numbers),
+            None,
+        )
+
+    @staticmethod
+    def _schedule_label(title: str) -> str:
+        """The bare contractual schedule designator, e.g. ``A`` for ``Schedule A-Execution``."""
+        match = re.match(r"Schedule\s*[-.:]?\s*([A-Z0-9]+)\b", title, re.I)
+        return match.group(1).upper() if match else title
+
     @staticmethod
     def _usable_page(text: str) -> bool:
         return len(re.sub(r"[^A-Za-z0-9]", "", text)) >= 40
@@ -743,11 +807,9 @@ class PdfLoaExtractor:
             if not cleaned_lines:
                 continue
             joined = " ".join(cleaned_lines)
-            schedule_match = re.search(
-                r"Schedule\s+[A-Z].*?(?=\s+Item\s*-|\s+S\s*No|$)", joined, re.IGNORECASE
-            )
-            if schedule_match:
-                schedule = _clean(schedule_match.group())
+            schedule_heading = self._schedule_identity(joined)
+            if schedule_heading:
+                schedule = schedule_heading
             group_match = re.search(r"Item\s*-\s*\d+\s+.+", joined, re.IGNORECASE)
             if group_match:
                 item_group = _clean(group_match.group())
@@ -860,8 +922,9 @@ class PdfLoaExtractor:
                     part for part in (schedule, item_group, f"S No: {serial}") if part
                 )
                 issue = None
-                if quantity * rate != amount:
-                    issue = "Source amount differs from Quantity × Rate; owner review required."
+                issue = self._arithmetic_issue(
+                    cleaned_lines[row_index], quantity, rate, amount
+                )
                 lines.append(
                     ExtractedLine(
                         description=description,
@@ -904,8 +967,9 @@ class PdfLoaExtractor:
         schedules = {line.remarks.split(" | ")[0] for line in lines if line.remarks}
         unresolved = sum(line.extraction_outcome != "EXTRACTED" for line in lines)
         detected_schedule_headings = {
-            _clean(match.group())
-            for match in re.finditer(r"Schedule\s+[A-Z][^\n]*", boq_text, re.IGNORECASE)
+            identity
+            for raw in boq_text.splitlines()
+            if (identity := self._schedule_identity(raw)) is not None
         }
         accounted_schedules = {section["schedule"] for section in sections.values()}
         document_coverage_complete = bool(detected_schedule_headings) and all(
@@ -968,6 +1032,7 @@ class PdfLoaExtractor:
         regions: list[dict] = []
         source_kind: str | None = None
         schedule = "Unlabelled schedule"
+        schedule_evidence = ""
         group = "Awarded Quantities And Rates"
         attached_tender = False
         current: dict | None = None
@@ -988,12 +1053,12 @@ class PdfLoaExtractor:
                 flush()
                 source_kind = None
                 continue
-            if re.search(r"\bAwarded\s+Quantities\s+And\s+Rates\b", value, re.I):
+            if self._is_awarded_heading(value):
                 flush()
                 source_kind = "AWARDED"
                 group = "Awarded Quantities And Rates"
                 continue
-            if re.fullmatch(r"Item\s+Breakup", value, re.I):
+            if self._is_item_breakup_heading(value):
                 flush()
                 source_kind = "ITEM_BREAKUP"
                 group = "Unlabelled group"
@@ -1001,12 +1066,13 @@ class PdfLoaExtractor:
             if source_kind and re.search(r"\bTENDER\s+DOCUMENT\b", value, re.I):
                 flush()
                 attached_tender = True
-            schedule_match = re.match(r"Schedule\s*[-.:]?\s*.+", value, re.I)
-            if schedule_match and not source_kind:
+            schedule_heading = self._schedule_identity(value)
+            if schedule_heading and not source_kind:
                 source_kind = "SCHEDULE_TABLE"
-            if schedule_match and "total" not in value.lower():
+            if schedule_heading:
                 flush()
-                schedule = _clean(schedule_match.group()) or "Unlabelled schedule"
+                schedule = schedule_heading
+                schedule_evidence = value
                 group = (
                     "Awarded Quantities And Rates"
                     if source_kind == "AWARDED"
@@ -1026,6 +1092,7 @@ class PdfLoaExtractor:
                 current = {
                     "source_kind": source_kind,
                     "schedule": schedule,
+                    "schedule_evidence": schedule_evidence,
                     "group": group,
                     "lines": [],
                 }
@@ -1054,8 +1121,8 @@ class PdfLoaExtractor:
         for schedule_order, (schedule_key, schedule_regions) in enumerate(
             by_schedule.items(), 1
         ):
-            schedule_title = max(
-                (region["schedule"] for region, _, _ in schedule_regions), key=len
+            schedule_title = self._preferred_schedule_identity(
+                region["schedule"] for region, _, _ in schedule_regions
             )
             schedule_basis = self._schedule_bid_basis(
                 schedule_title, schedule_regions
@@ -1184,8 +1251,8 @@ class PdfLoaExtractor:
             schedules.append(
                 {
                     "source_key": schedule_key,
-                    "title_raw": schedule_title,
-                    "title_normalized": _clean(schedule_title),
+                    "title_raw": schedule_regions[0][0]["schedule_evidence"] or schedule_title,
+                    "title_normalized": self._schedule_label(schedule_title),
                     "sequence": schedule_order,
                     "source_page_start": min(line.source_page_start for line in schedule_lines),
                     "source_page_end": max(line.source_page_end for line in schedule_lines),
@@ -1372,7 +1439,7 @@ class PdfLoaExtractor:
                 issues.append("Contractual Sn. No. could not be read reliably from the source.")
                 confidence -= Decimal("0.15")
             expected_amount = quantity * rate
-            tolerance = max(Decimal("0.01"), abs(amount) * Decimal("0.0001"))
+            tolerance = self._money_tolerance(amount)
             source_adjustment = self._source_percentage_adjustment(
                 lines[anchor_index]["raw"], expected_amount, amount, tolerance
             )
@@ -1428,6 +1495,23 @@ class PdfLoaExtractor:
         return None
 
     @staticmethod
+    def _money_tolerance(amount: Decimal) -> Decimal:
+        """Tolerance for source-displayed money without rewriting contractual values."""
+        return max(Decimal("0.01"), abs(amount) * Decimal("0.0001"))
+
+    @classmethod
+    def _arithmetic_issue(
+        cls, raw: str, quantity: Decimal, rate: Decimal, amount: Decimal
+    ) -> str | None:
+        expected = quantity * rate
+        tolerance = cls._money_tolerance(amount)
+        if abs(expected - amount) <= tolerance:
+            return None
+        if cls._source_percentage_adjustment(raw, expected, amount, tolerance) is not None:
+            return None
+        return "Source amount differs from Quantity × Rate; owner review required."
+
+    @staticmethod
     def _is_page_furniture(raw: str) -> bool:
         value = _clean(raw) or ""
         return bool(
@@ -1446,6 +1530,7 @@ class PdfLoaExtractor:
     def _schedule_bid_basis(title: str, regions: list[tuple]) -> dict | None:
         evidence = " ".join(
             [title]
+            + [region.get("schedule_evidence", "") for region, _, _ in regions]
             + [
                 line["text"] or ""
                 for region, _, _ in regions
@@ -1562,8 +1647,10 @@ class PdfLoaExtractor:
     def _logical_description_fragment(raw: str, is_anchor: bool) -> str | None:
         value = raw.strip()
         if not value or re.search(
-            r"\b(?:Schedule Totals|Net Bid Value|Total Value)\b", value, re.I
-        ):
+            r"^(?:Schedule\s+Totals?|Net\s+Bid\s+Value|Rebate\s+on\s+Total\s+Value|Total(?:\s+Value)?)\b",
+            value,
+            re.I,
+        ) or re.fullmatch(r"(?:[\d,.]+|\(%?\)|%)", value):
             return None
         if is_anchor:
             return None
@@ -1662,13 +1749,13 @@ class PdfLoaExtractor:
                         description = serial_match.group(2) if serial_match else description_part
                         if serial:
                             description = re.sub(
+                                rf"\s+\d{{5,}}\s+{re.escape(serial)}\s*$",
+                                "",
+                                description,
+                            )
+                            description = re.sub(
                                 rf"\s+{re.escape(serial)}\s*$", "", description
                             )
-                        # IREPS OCR often collapses the physical source-code column
-                        # into the description. It remains in raw evidence only.
-                        description = re.sub(
-                            r"\s+(?=\S*\d)[A-Za-z0-9_./-]{4,}\s*$", "", description
-                        )
                         return (
                             serial,
                             description,
@@ -1720,9 +1807,9 @@ class PdfLoaExtractor:
                 cleaned = self._clean_boq_line(raw)
                 if not cleaned:
                     continue
-                schedule_match = re.search(r"Schedule\s+[^\n]+", cleaned, re.IGNORECASE)
-                if schedule_match:
-                    schedule = _clean(schedule_match.group())
+                schedule_heading = self._schedule_identity(cleaned)
+                if schedule_heading:
+                    schedule = schedule_heading
                     continue
                 parsed = self._parse_awarded_row(cleaned)
                 if not parsed:
@@ -1737,11 +1824,14 @@ class PdfLoaExtractor:
                     )
                     if part
                 )
-                if quantity * rate != amount:
-                    rate = amount / quantity
-                issue = None
+                issue = self._arithmetic_issue(cleaned, quantity, rate, amount)
                 if not description:
-                    issue = "Wrapped source description requires owner review."
+                    issue = " ".join(
+                        filter(
+                            None,
+                            (issue, "Wrapped source description requires owner review."),
+                        )
+                    )
                 line = ExtractedLine(
                     description=description or f"Contract item {serial}",
                     unit_text=unit,
@@ -1765,9 +1855,9 @@ class PdfLoaExtractor:
             return []
         unresolved = sum(line.extraction_outcome != "EXTRACTED" for line in lines)
         detected_schedules = {
-            _clean(match.group())
-            for match in re.finditer(r"Schedule\s+[^\n]+", body, re.IGNORECASE)
-            if "total" not in match.group().lower()
+            identity
+            for raw in body.splitlines()
+            if (identity := self._schedule_identity(raw)) is not None
         }
         accounted_schedules = {section["schedule"] for section in sections.values()}
         coverage_complete = bool(detected_schedules) and all(
@@ -1823,9 +1913,12 @@ class PdfLoaExtractor:
                 quantity = _decimal(combined_tail.group(1))
                 rate = _decimal(combined_tail.group(3))
                 if quantity is not None and rate is not None:
+                    description = " ".join(parts[1:-3])
+                    if re.fullmatch(r"\d{5,}", description):
+                        description = ""
                     return (
                         parts[0],
-                        " ".join(parts[1:-3]),
+                        description,
                         _clean(combined_tail.group(2)),
                         quantity,
                         rate,
@@ -1844,16 +1937,14 @@ class PdfLoaExtractor:
                 rate = _decimal(rate_match.group(1))
                 prefix = parts[1:-3]
                 if code_quantity_unit:
-                    code = code_quantity_unit.group(1)
                     quantity = _decimal(code_quantity_unit.group(2))
                     unit = _clean(code_quantity_unit.group(3))
                     description = " ".join(prefix)
                 else:
                     quantity = _decimal(quantity_unit.group(1))
                     unit = _clean(quantity_unit.group(2))
-                    code = prefix[-1] if prefix else None
-                    description = " ".join(prefix[:-1])
-                if rate is not None and quantity is not None and code:
+                    description = " ".join(prefix[:-1] if len(prefix) > 1 else prefix)
+                if rate is not None and quantity is not None and description:
                     return (
                         parts[0],
                         description,
@@ -1870,7 +1961,7 @@ class PdfLoaExtractor:
             re.IGNORECASE,
         )
         if recovered:
-            serial, description, code, quantity_text, unit, rate_text, amount_text = (
+            serial, description, _source_column, quantity_text, unit, rate_text, amount_text = (
                 recovered.groups()
             )
             quantity, rate, amount = (
@@ -1911,6 +2002,62 @@ class PdfLoaExtractor:
             section["unresolved_row_count"] += 1
 
     @staticmethod
+    def _is_awarded_heading(value: str) -> bool:
+        normalized = re.sub(r"[^a-z]+", " ", value.lower()).strip()
+        return bool(
+            re.match(
+                r"^awarded\s+quantit(?:y|ies)\s+(?:and|&)?\s*rates?\b",
+                normalized,
+            )
+        )
+
+    @staticmethod
+    def _is_item_breakup_heading(value: str) -> bool:
+        normalized = re.sub(r"\s+", " ", value).strip()
+        return bool(
+            re.match(
+                r"^Item\s+Break[\s-]*up\b(?:\s*[-:|.,;_]*\s*(?:Page\s+\d+.*)?)?$",
+                normalized,
+                re.I,
+            )
+        )
+
+    @staticmethod
+    def _schedule_identity(value: str) -> str | None:
+        cleaned = _clean(value)
+        if not cleaned or re.search(r"\bSchedule\s+Totals?\b", cleaned, re.I):
+            return None
+        match = re.match(
+            r"^Schedule\s*[-.:]?\s*([A-Z][A-Z0-9]*|\d+)\b(?:\s*[-:–—]\s*|\s+)?(.*)$",
+            cleaned,
+            re.I,
+        )
+        if not match:
+            return None
+        identifier = match.group(1).upper()
+        title = (match.group(2) or "").strip(" -:–—._")
+        contaminated = bool(
+            not title
+            or len(title) > 120
+            or re.search(r"[|₹%]", title)
+            or re.search(r"\d[\d,]*\.\d{1,2}", title)
+            or re.search(
+                r"\b(?:Qty|Quantity|Rate|Amount|Item\s+Directory|S\s*No)\b",
+                title,
+                re.I,
+            )
+        )
+        return f"Schedule {identifier}" if contaminated else f"Schedule {identifier}-{title}"
+
+    @staticmethod
+    def _preferred_schedule_identity(values) -> str:
+        candidates = [value for value in values if value]
+        if not candidates:
+            return "Unlabelled schedule"
+        counts = Counter(candidates)
+        return sorted(candidates, key=lambda value: (-counts[value], len(value), value))[0]
+
+    @staticmethod
     def _clean_boq_line(raw: str) -> str | None:
         if re.search(r"ireps\.gov\.in|^\s*\d{1,2}/\d{1,2}/\d{2}", raw, re.IGNORECASE):
             return None
@@ -1918,7 +2065,15 @@ class PdfLoaExtractor:
 
     @staticmethod
     def _is_boq_header(value: str) -> bool:
-        return bool(re.search(r"S\s*No\.?\s+Item\s+No\.?\s+Description\s+of\s+Item", value, re.I))
+        normalized = re.sub(r"[^a-z]+", " ", value.lower()).strip()
+        return bool(
+            re.search(r"\bs\s*n(?:o)?\b", normalized)
+            and re.search(r"\bdescription(?:\s+of\s+item)?\b", normalized)
+            and re.search(r"\b(?:unit|uom)\b", normalized)
+            and re.search(r"\bqty|quantity\b", normalized)
+            and re.search(r"\brate\b", normalized)
+            and re.search(r"\bamount|value\b", normalized)
+        )
 
     @staticmethod
     def _looks_like_candidate(value: str) -> bool:
@@ -1954,9 +2109,25 @@ class PdfLoaExtractor:
             if quantity is not None and rate is not None and amount is not None:
                 serial = parts[0]
                 item_parts = parts[1:-4]
-                code_and_description = item_parts[0].split(maxsplit=1)
                 unit = parts[-4]
-                description = " ".join(code_and_description[1:] + item_parts[1:])
+                description_parts = list(item_parts)
+                if description_parts:
+                    first_tokens = description_parts[0].split(maxsplit=1)
+                    if (
+                        len(first_tokens) == 2
+                        and (
+                            re.fullmatch(r"\d{5,}", first_tokens[0])
+                            or re.fullmatch(r"[A-Z]{1,8}-\d+", first_tokens[0], re.I)
+                        )
+                    ):
+                        description_parts[0] = first_tokens[1]
+                    elif (
+                        len(description_parts) > 1
+                        and re.search(r"\d", description_parts[0])
+                        and re.fullmatch(r"[A-Za-z0-9_./-]+", description_parts[0])
+                    ):
+                        description_parts.pop(0)
+                description = " ".join(description_parts)
                 return serial, description, unit, quantity, rate, amount
         recovered = re.match(
             r"^\s*(\d+)\s+(\S+)\s+(.*?)\s+(\d+(?:\.\d+)?)\s+"
