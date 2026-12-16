@@ -143,6 +143,83 @@ export function MasterDataPage() {
   const suggestedDivision = editing ? "" : searchParams.get("division_id") ?? "";
   const editData = editing?.data ?? (suggestedName ? { name: suggestedName, aliases: [suggestedName], division_id: suggestedDivision } : {});
 
+  if (railwayResource) {
+    const railwayTabs = [
+      ["railway-zones", "Zones", "Top level of the Railway hierarchy"],
+      ["railway-divisions", "Divisions", "Each Division belongs to one Zone"],
+      ["railway-locations", "Locations", "Stations, stores, offices and depots"],
+      ["railway-authorities", "Authorities", "Officers who issue, execute and receive"],
+    ] as const;
+    const label = resources.find(([value]) => value === resource)?.[1] ?? "Railway Master";
+    const activeCount = records.filter((record) => record.is_active).length;
+    const parentName = (record: MasterRecord) => {
+      if (resource === "railway-divisions") return displayName(zones.find((item) => item.id === record.data.zone_id) ?? record);
+      if (resource === "railway-zones") return null;
+      const division = divisions.find((item) => item.id === record.data.division_id);
+      const zone = zones.find((item) => item.id === division?.data.zone_id);
+      return division ? `${displayName(division)}${zone ? ` · ${displayName(zone)}` : ""}` : null;
+    };
+    const childCount = (record: MasterRecord) => resource === "railway-zones"
+      ? divisions.filter((item) => item.data.zone_id === record.id).length
+      : resource === "railway-divisions" ? locations.filter((item) => item.data.division_id === record.id).length : null;
+    const childLabel = resource === "railway-zones" ? "Divisions" : "Locations";
+    return (
+      <section className="rm-page">
+        {returnTo && <Link className="button-secondary" to={returnTo}>← Return to LOA Review</Link>}
+        <header className="rm-hero">
+          <div>
+            <p>RAILWAY MASTER</p>
+            <h1>{label}</h1>
+            <span>{railwayTabs.find(([value]) => value === resource)?.[2]}. Uploaded LOAs are matched to these records automatically by code, name and alias.</span>
+          </div>
+          <dl>
+            <div><dt>Total</dt><dd>{records.length}</dd></div>
+            <div><dt>Active</dt><dd>{activeCount}</dd></div>
+            <div><dt>Inactive</dt><dd>{records.length - activeCount}</dd></div>
+          </dl>
+        </header>
+        <nav className="rm-tabs" aria-label="Railway master type">
+          {railwayTabs.map(([value, title]) => <button key={value} type="button" className={value === resource ? "active" : ""} aria-pressed={value === resource} onClick={() => setResource(value)}>{title}</button>)}
+        </nav>
+        {error && <p className="settings-feedback error" role="alert">{error}</p>}
+        {suggestedName && <p className="settings-feedback">Extracted suggestion — confirm or edit the canonical Railway master data before saving.</p>}
+        {resource === "railway-zones" && records.some((record) => record.data.classification_warning) && <div className="settings-feedback error"><strong>Railway hierarchy review required</strong><ul>{records.filter((record) => record.data.classification_warning).map((record) => <li key={record.id}>{displayName(record)}: {String(record.data.classification_warning)}</li>)}</ul></div>}
+        <div className="rm-layout">
+          <div className="rm-list">
+            <div className="rm-toolbar"><label>Master type<select aria-label="Master type" value={resource} onChange={(event) => setResource(event.target.value)}>{resources.map(([value, title]) => <option key={value} value={value}>{title}</option>)}</select></label>
+              <label>Search<input aria-label="Search master data" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search code, name or alias" /></label>
+              {resource !== "railway-zones" && <label>Zone<select aria-label="Filter by Railway Zone" value={railwayZoneFilter} onChange={(event) => setRailwayZoneFilter(event.target.value)}><option value="">All Railway Zones</option>{zones.map((zone) => <option key={zone.id} value={zone.id}>{displayName(zone)}</option>)}</select></label>}
+            </div>
+            {filteredRecords.length === 0
+              ? <div className="rm-empty"><strong>No {label} configured{search ? " for this search" : ""}</strong><span>Add the first record using the form.</span></div>
+              : <div className="rm-grid">{filteredRecords.map((record) => {
+                const aliases = Array.isArray(record.data.aliases) ? record.data.aliases.map(String) : [];
+                const roles = Array.isArray(record.data.roles) ? record.data.roles.map(String) : [];
+                const count = childCount(record);
+                const parent = parentName(record);
+                return <article key={record.id} className={`rm-card${record.is_active ? "" : " inactive"}`}>
+                  <header><span className="rm-code">{String(record.data.code ?? "—")}</span><span className={`rm-status${record.is_active ? " on" : ""}`}>{record.is_active ? "Active" : "Inactive"}</span></header>
+                  <h3>{displayName(record)}</h3>
+                  {parent && <p className="rm-parent">{parent}</p>}
+                  {count !== null && <p className="rm-count"><strong>{count}</strong> {childLabel}</p>}
+                  {(aliases.length > 0 || roles.length > 0) && <ul className="rm-chips">{aliases.map((alias) => <li key={`a-${alias}`}>{alias}</li>)}{roles.map((role) => <li className="role" key={`r-${role}`}>{role.replaceAll("_", " ")}</li>)}</ul>}
+                  <footer>
+                    <button className="button-secondary" onClick={() => setEditing(record)} type="button">Edit</button>
+                    <button className="button-secondary" onClick={() => void toggle(record)} type="button">{record.is_active ? "Deactivate" : "Activate"}</button>
+                    <button className="rm-delete" onClick={() => void remove(record)} type="button" aria-label={`Delete ${displayName(record)}`}>Delete</button>
+                  </footer>
+                </article>;
+              })}</div>}
+            <p className="page-note">Deletion is possible only while no WCDMS record references the master; otherwise deactivate it.</p>
+          </div>
+          <aside className="rm-side">
+            <form key={`${resource}-${editing?.id ?? "new"}`} className="rm-form" onSubmit={create}><h2>{editing ? "Edit" : "Add"} {resources.find(([value]) => value === resource)?.[1]}</h2><p className="rm-form-hint">{editing ? "Update the canonical details used to match uploaded LOAs." : "Names and aliases are used to match every uploaded LOA automatically."}</p><label>Code<input name="code" defaultValue={String(editData.code ?? "")} required /></label><label>Canonical name<input name="name" defaultValue={String(editData.name ?? "")} required /></label><label>Aliases<input name="aliases" defaultValue={Array.isArray(editData.aliases) ? editData.aliases.join(", ") : ""} placeholder="Comma-separated matching aliases" /></label>{resource === "railway-divisions" && <label>Railway Zone<select name="zone_id" defaultValue={String(editData.zone_id ?? "")} required><option value="">Select Railway Zone</option>{zones.filter((item) => item.is_active).map((item) => <option key={item.id} value={item.id}>{displayName(item)}</option>)}</select></label>}{["railway-locations", "railway-authorities"].includes(resource) && <label>Railway Division<select name="division_id" defaultValue={String(editData.division_id ?? "")} required><option value="">Select Railway Division</option>{divisions.filter((item) => item.is_active).map((item) => <option key={item.id} value={item.id}>{displayName(item)} — {displayName(zones.find((zone) => zone.id === item.data.zone_id) ?? item)}</option>)}</select></label>}{resource === "railway-locations" && <label>Location type<select name="location_type" defaultValue={String(editData.location_type ?? "OTHER")} required>{["STATION", "STORE", "OFFICE", "DEPOT", "YARD", "LC_GATE", "BUILDING", "OTHER"].map((type) => <option key={type} value={type}>{type.replaceAll("_", " ")}</option>)}</select></label>}{resource === "railway-authorities" && <><label>Canonical designation<input name="designation" defaultValue={String(editData.designation ?? "")} /></label><label>Railway Location (optional)<select name="location_id" defaultValue={String(editData.location_id ?? "")}><option value="">No specific location</option>{locations.filter((item) => item.is_active && (!editData.division_id || item.data.division_id === editData.division_id)).map((item) => <option key={item.id} value={item.id}>{displayName(item)}</option>)}</select></label><fieldset><legend>Role compatibility</legend>{["ISSUING_AUTHORITY", "EXECUTION_AUTHORITY", "CONSIGNEE", "BILL_TO", "SHIP_TO"].map((role) => <label className="check-field" key={role}><input type="checkbox" name="roles" value={role} defaultChecked={Array.isArray(editData.roles) && editData.roles.includes(role)} />{role.replaceAll("_", " ")}</label>)}</fieldset></>}<div className="import-actions"><button className="button-primary" type="submit">{editing ? "Save Changes" : "Add to Railway Master"}</button>{editing && <button className="button-secondary" type="button" onClick={() => setEditing(null)}>Cancel</button>}</div></form>
+          </aside>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section className="space-y-6">
       {returnTo && (
