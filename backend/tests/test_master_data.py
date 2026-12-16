@@ -410,3 +410,45 @@ async def test_party_with_registered_address_contact_and_gstin(client: AsyncClie
         "/api/v1/master-data/gst-registrations", json=gst, headers=authorization(super_admin)
     )
     assert recorded.status_code == 201, recorded.text
+
+
+@pytest.mark.asyncio
+async def test_units_hsn_payment_terms_terms_sets_and_products_can_be_created(
+    client: AsyncClient,
+) -> None:
+    headers = authorization(await login(client, "admin@example.com", "admin-user-password"))
+
+    async def create(resource: str, payload: dict):
+        response = await client.post(
+            f"/api/v1/master-data/{resource}", json=payload, headers=headers
+        )
+        assert response.status_code == 201, response.text
+        return response.json()
+
+    unit = await create(
+        "units", {"code": "MTR", "name": "Meters", "symbol": "MTR", "decimal_places": 2}
+    )
+    hsn = await create("hsn-codes", {"code": "8517", "description": "Telephone sets"})
+    category = await create("product-categories", {"code": "CAB", "name": "Cables"})
+    await create(
+        "payment-terms",
+        {"code": "NET30", "name": "Net 30 Days", "description": "Due in 30 days.", "due_days": 30},
+    )
+    terms = await create(
+        "terms-condition-sets", {"code": "STD", "name": "Standard", "context": "GENERAL"}
+    )
+    version = await client.post(
+        f"/api/v1/master-data/terms-condition-sets/{terms['id']}/versions",
+        json={"content": "1. Prices exclude GST.", "effective_from": "2026-12-17"},
+        headers=headers,
+    )
+    assert version.status_code == 201, version.text
+    product = await create(
+        "products",
+        {
+            "code": "OFC-24", "name": "24 core OFC", "description": "24 core optical fibre cable",
+            "category_id": category["id"], "unit_id": unit["id"], "hsn_code_id": hsn["id"],
+            "tracking_class": "QUANTITY_TRACKED",
+        },
+    )
+    assert product["data"]["unit_id"] == unit["id"]

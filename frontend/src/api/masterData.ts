@@ -72,3 +72,16 @@ export type TermsVersion = { id: string; terms_set_id: string; version: number; 
 export function listTermsVersions(token: string, termsSetId: string): Promise<TermsVersion[]> {
   return apiRequest<TermsVersion[]>(`/master-data/terms-condition-sets/${termsSetId}/versions`, { token });
 }
+
+export function createTermsVersion(
+  token: string,
+  termsSetId: string,
+  content: string,
+  effectiveFrom: string,
+): Promise<unknown> {
+  return apiRequest(`/master-data/terms-condition-sets/${termsSetId}/versions`, {
+    method: "POST",
+    token,
+    body: JSON.stringify({ content, effective_from: effectiveFrom }),
+  });
+}

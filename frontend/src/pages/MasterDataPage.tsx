@@ -10,6 +10,8 @@ import {
   type MasterRecord,
 } from "../api/masterData";
 import { ApiError } from "../api/client";
+import { MasterCreatePanel } from "../components/MasterCreatePanel";
+import { TERMS_CONTEXTS } from "../components/masterOptions";
 import { PartyCreateForm } from "../components/PartyCreateForm";
 import { useAuth } from "../auth/AuthContext";
 
@@ -48,6 +50,7 @@ export function MasterDataPage() {
   const [records, setRecords] = useState<MasterRecord[]>([]);
   const [railwayMasters, setRailwayMasters] = useState<Record<string, MasterRecord[]>>({});
   const [partyAddresses, setPartyAddresses] = useState<MasterRecord[]>([]);
+  const [lookups, setLookups] = useState<Record<string, MasterRecord[]>>({});
   const [showPartyForm, setShowPartyForm] = useState(false);
   const [partyGst, setPartyGst] = useState<MasterRecord[]>([]);
   const [editing, setEditing] = useState<MasterRecord | null>(null);
@@ -60,6 +63,11 @@ export function MasterDataPage() {
     try {
       setError(null);
       setRecords((await listMasterData(token, resource)).items);
+      if (["products", "units", "hsn-codes"].includes(resource)) {
+        const names = ["product-categories", "units", "hsn-codes"];
+        const lists = await Promise.all(names.map((name) => listMasterData(token, name)));
+        setLookups(Object.fromEntries(names.map((name, index) => [name, lists[index].items])));
+      }
       if (resource === "parties") {
         const [addresses, gst] = await Promise.all([listMasterData(token, "party-addresses"), listMasterData(token, "gst-registrations")]);
         setPartyAddresses(addresses.items);
@@ -141,6 +149,8 @@ export function MasterDataPage() {
   const railwayResource = ["railway-zones", "railway-divisions", "railway-authorities"].includes(resource);
   const simpleCreate = ["organizations", "product-categories"].includes(resource);
   const isParties = resource === "parties";
+  const panelResources = ["units", "hsn-codes", "payment-terms", "terms-condition-sets", "products"];
+  const hasPanel = panelResources.includes(resource);
   const zones = railwayMasters["railway-zones"] ?? [];
   const divisions = railwayMasters["railway-divisions"] ?? [];
   const authorities = railwayMasters["railway-authorities"] ?? [];
@@ -272,17 +282,27 @@ export function MasterDataPage() {
           ? <><PartyCreateForm token={token} canRecordGstin={Boolean(user?.roles.some((role) => role.name === "SUPER-ADMIN"))} onCreated={(message) => { if (message) setShowPartyForm(false); void load(); }} /><button className="button-secondary" type="button" onClick={() => setShowPartyForm(false)}>Cancel</button></>
           : <button className="button-primary" type="button" onClick={() => setShowPartyForm(true)}>＋ Add Customer / Vendor / OEM</button>}
       </div>}
-      <div className={simpleCreate ? "rm-layout" : "rm-layout single"}>
+      <div className={simpleCreate || hasPanel ? "rm-layout" : "rm-layout single"}>
         <div className="rm-list">
           <div className="rm-toolbar"><label>Search<input aria-label="Search master data" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search code or name" /></label></div>
           {filteredRecords.length === 0
-            ? <div className="rm-empty"><strong>No {title} configured{search ? " for this search" : ""}</strong><span>{simpleCreate || isParties ? "Add the first record using the form." : "Records appear here once they are created."}</span></div>
+            ? <div className="rm-empty"><strong>No {title} configured{search ? " for this search" : ""}</strong><span>{simpleCreate || isParties || hasPanel ? "Add the first record using the form." : "Records appear here once they are created."}</span></div>
             : <div className="rm-grid">{filteredRecords.map((record) => {
               const roles = Array.isArray(record.data.roles) ? record.data.roles.map(String) : [];
               return <article key={record.id} className={`rm-card${record.is_active ? "" : " inactive"}`}>
                 <header><span className="rm-code">{String(record.data.code ?? "—")}</span><span className={`rm-status${record.is_active ? " on" : ""}`}>{record.is_active ? "Active" : "Inactive"}</span></header>
                 <h3>{displayName(record)}</h3>
                 {roles.length > 0 && <ul className="rm-chips">{roles.map((role) => <li className="role" key={role}>{role.replaceAll("_", " ")}</li>)}</ul>}
+                {hasPanel && (() => {
+                  const d = record.data;
+                  const lookup = (name: string, id: unknown) => lookups[name]?.find((item) => item.id === id);
+                  const facts: Array<[string, string]> = resource === "units" ? [["Symbol", String(d.symbol ?? "")], ["Decimals", String(d.decimal_places ?? 0)]]
+                    : resource === "hsn-codes" ? [["Description", String(d.description ?? "")]]
+                    : resource === "payment-terms" ? [["Due", d.due_days == null ? "—" : d.due_days === 0 ? "Immediately" : `${d.due_days} days`], ["Wording", String(d.description ?? "")]]
+                    : resource === "terms-condition-sets" ? [["Used for", TERMS_CONTEXTS.find(([value]) => value === d.context)?.[1] ?? String(d.context ?? "")]]
+                    : [["Description", String(d.description ?? "")], ["Category", String(lookup("product-categories", d.category_id)?.data.name ?? "—")], ["Unit", String(lookup("units", d.unit_id)?.data.name ?? "—")], ["Tracking", String(d.tracking_class ?? "").replaceAll("_", " ").toLowerCase()]];
+                  return <dl className="party-facts">{facts.filter(([, value]) => value).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>;
+                })()}
                 {isParties && (() => {
                   const address = partyAddresses.find((item) => item.data.party_id === record.id && item.is_active);
                   const gst = partyGst.find((item) => item.data.party_id === record.id);
@@ -298,8 +318,9 @@ export function MasterDataPage() {
                 <footer><button className="button-secondary" onClick={() => void toggle(record)} type="button">{record.is_active ? "Deactivate" : "Activate"}</button></footer>
               </article>;
             })}</div>}
-          {!simpleCreate && !isParties && <p className="page-note">This master uses structured relationships and is managed through its validated API in this foundation release.</p>}
+          {!simpleCreate && !isParties && !hasPanel && <p className="page-note">This master uses structured relationships and is managed through its validated API in this foundation release.</p>}
         </div>
+        {hasPanel && token && <aside className="rm-side"><MasterCreatePanel key={resource} resource={resource} token={token} categories={lookups["product-categories"] ?? []} units={lookups.units ?? []} hsnCodes={lookups["hsn-codes"] ?? []} onCreated={() => void load()} /></aside>}
         {simpleCreate && <aside className="rm-side">
           <form className="rm-form" onSubmit={create}>
             <h2>Add {title}</h2>
