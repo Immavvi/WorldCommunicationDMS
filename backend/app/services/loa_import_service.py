@@ -8,6 +8,7 @@ from pathlib import Path
 from uuid import UUID
 
 from fastapi import UploadFile
+from sqlalchemy.exc import IntegrityError
 
 from app.core.config import Settings
 from app.core.errors import AppError
@@ -17,6 +18,7 @@ from app.models.loa_imports import (
     RailwayLoaImportLine,
     RailwayLoaImportSchedule,
 )
+from app.models.master_data import RailwayDivision, RailwayZone
 from app.repositories.contract_repository import ContractRepository
 from app.repositories.loa_import_repository import RailwayLoaImportRepository
 from app.schemas.contracts import LoaCreate, LoaItemCreate
@@ -360,7 +362,8 @@ class RailwayLoaImportService:
                 and division is not None
                 and item.division_id == division.id
                 and (
-                    candidate.get("role") not in {
+                    candidate.get("role")
+                    not in {
                         "ISSUING_AUTHORITY",
                         "EXECUTION_AUTHORITY",
                         "CONSIGNEE",
@@ -485,11 +488,7 @@ class RailwayLoaImportService:
         needle = normalized(value)
         if not needle:
             return None, "NOT_CONFIGURED"
-        exact = [
-            record
-            for record in records
-            if needle in master_terms(record, *fields)
-        ]
+        exact = [record for record in records if needle in master_terms(record, *fields)]
         if len(exact) == 1:
             return exact[0], "MATCHED"
         if len(exact) > 1:
@@ -497,9 +496,7 @@ class RailwayLoaImportService:
         contained = [
             record
             for record in records
-            if any(
-                needle in term or term in needle for term in master_terms(record, *fields)
-            )
+            if any(needle in term or term in needle for term in master_terms(record, *fields))
         ]
         if len(contained) == 1:
             return contained[0], "MATCHED"
@@ -599,9 +596,7 @@ class RailwayLoaImportService:
                 values_for_line["item_number"] = None
                 values_for_line["description_normalized"] = values_for_line.get("description")
                 values_for_line["uom_normalized"] = values_for_line.get("unit_text")
-                reviewed_lines.append(
-                    RailwayLoaImportLine(line_number=index, **values_for_line)
-                )
+                reviewed_lines.append(RailwayLoaImportLine(line_number=index, **values_for_line))
             record.lines = reviewed_lines
             self._refresh_reconciliation(record)
         duplicates = await self.repository.duplicate_loas(
@@ -680,10 +675,62 @@ class RailwayLoaImportService:
         return await self.get(record.id)
 
     @staticmethod
+    def division_creatable(record: RailwayLoaImport) -> bool:
+        """The LOA names a Division (and a Zone) that can be added to Railway Master."""
+        return bool(
+            record.extracted_division_text
+            and (record.railway_zone_id or record.extracted_zone_text)
+        )
+
+    @staticmethod
+    def _master_names(text: str, *, zone: bool) -> tuple[str, str, list[str]]:
+        """(code, name, aliases) for a Zone or Division named in an LOA, without guessing."""
+        cleaned = re.sub(r"\s+", " ", text).strip()
+        words = re.findall(r"[A-Za-z0-9]+", cleaned)
+        if zone:
+            base = re.sub(r"(?i)\b(?:railways?|rly|zone)\b", "", cleaned).strip().title()
+            name = f"{base} Railway"
+            code = ("".join(word[0] for word in re.findall(r"[A-Za-z]+", base)) + "R").upper()
+            return code[:20], name, [cleaned]
+        code_like = cleaned.isupper() and len(words) == 1 and len(cleaned) <= 6
+        name = cleaned if code_like else cleaned.title()
+        code = "".join(words).upper()[:20]
+        return code, name, [cleaned]
+
+    async def _ensure_railway_masters(self, record: RailwayLoaImport, actor_id: UUID) -> None:
+        """Create the Zone and Division named in the LOA when Railway Master has no match."""
+        if record.railway_division_id is not None or not self.division_creatable(record):
+            return
+        zones = await self.repository.zones()
+        zone = next((item for item in zones if item.id == record.railway_zone_id), None)
+        created: dict[str, str] = {}
+        try:
+            async with self.repository.session.begin_nested():
+                if zone is None:
+                    code, name, aliases = self._master_names(record.extracted_zone_text, zone=True)
+                    zone = RailwayZone(code=code, name=name, aliases=aliases)
+                    await self.repository.save(zone)
+                    created["zone"] = name
+                code, name, aliases = self._master_names(record.extracted_division_text, zone=False)
+                division = RailwayDivision(zone_id=zone.id, code=code, name=name, aliases=aliases)
+                await self.repository.save(division)
+                created["division"] = name
+        except IntegrityError as exc:
+            raise AppError(
+                409,
+                "railway_master_exists",
+                "The Zone or Division in this LOA already exists in Railway Master (possibly "
+                "inactive). Activate it or select it before approving.",
+            ) from exc
+        record.railway_zone_id = zone.id
+        record.railway_division_id = division.id
+        self.repository.audit(actor_id, "create_railway_master_from_loa", record.id, None, created)
+
+    @staticmethod
     def _ready(record: RailwayLoaImport) -> bool:
         return bool(
             record.project_id
-            and record.railway_division_id
+            and (record.railway_division_id or RailwayLoaImportService.division_creatable(record))
             and record.loa_number
             and record.loa_date
             and record.work_description
@@ -835,6 +882,7 @@ class RailwayLoaImportService:
             raise AppError(
                 422, "loa_import_unresolved", "Mandatory LOA or BOQ fields still need review."
             )
+        await self._ensure_railway_masters(record, actor_id)
         loa = await contract_service.create_loa(
             LoaCreate(
                 project_id=project_id,
