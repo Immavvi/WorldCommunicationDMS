@@ -1,7 +1,7 @@
 import { FormEvent, useState } from "react";
 
 import { ApiError } from "../api/client";
-import { TERMS_CONTEXTS } from "./masterOptions";
+import { CATEGORY_SUGGESTIONS, TERMS_CONTEXTS } from "./masterOptions";
 import { createMasterData, createTermsVersion, type MasterRecord } from "../api/masterData";
 
 // Standard GST Unit Quantity Codes (UQC) with a sensible number of decimals.
@@ -77,6 +77,8 @@ export function MasterCreatePanel({ resource, token, categories, units, hsnCodes
           onCreated();
           return;
         }
+      } else if (resource === "product-categories") {
+        await run(() => createMasterData(token, "product-categories", { code: code.trim().toUpperCase(), name: name.trim(), description: description.trim() || null }));
       } else if (resource === "products") {
         await run(() => createMasterData(token, "products", {
           code: code.trim().toUpperCase(), name: name.trim(), description: description.trim(), category_id: text(data, "category_id"),
@@ -138,6 +140,14 @@ export function MasterCreatePanel({ resource, token, categories, units, hsnCodes
         <label>Effective from<input name="effective_from" type="date" defaultValue={today()} required /></label>
       </>}
 
+      {resource === "product-categories" && <>
+        <p className="rm-form-hint">Categories group your products. Pick a suggestion for networking, cabling, signalling or telecom equipment, or enter your own.</p>
+        <label>Suggested category<select value="" onChange={(event) => { const found = CATEGORY_SUGGESTIONS.flatMap((group) => group.items).find(([itemCode]) => itemCode === event.target.value); if (found) { setCode(found[0]); setName(found[1]); setDescription(found[2]); } }}><option value="">Choose a suggestion…</option>{CATEGORY_SUGGESTIONS.map((group) => <optgroup key={group.group} label={group.group}>{group.items.filter(([itemCode, itemName]) => !categories.some((existing) => String(existing.data.code).toUpperCase() === itemCode || String(existing.data.name).toLowerCase() === itemName.toLowerCase())).map(([itemCode, itemName]) => <option key={itemCode} value={itemCode}>{itemName}</option>)}</optgroup>)}</select></label>
+        <label>Code<input value={code} onChange={(event) => setCode(event.target.value.toUpperCase())} maxLength={30} required /></label>
+        <label>Name<input value={name} onChange={(event) => setName(event.target.value)} maxLength={255} required /></label>
+        <label>Description (optional)<textarea value={description} onChange={(event) => setDescription(event.target.value)} maxLength={500} rows={3} /></label>
+      </>}
+
       {resource === "products" && <>
         <p className="rm-form-hint">A product you buy, supply or track. Its category and unit must exist first.</p>
         {(missingCategory || missingUnit) && <p className="settings-feedback error">Add {missingCategory ? "a Product Category" : ""}{missingCategory && missingUnit ? " and " : ""}{missingUnit ? "a Unit" : ""} first, then come back.</p>}
@@ -156,7 +166,7 @@ export function MasterCreatePanel({ resource, token, categories, units, hsnCodes
 }
 
 function title(resource: string) {
-  return ({ units: "Unit", "hsn-codes": "HSN Code", "payment-terms": "Payment Term", "terms-condition-sets": "Terms & Conditions Set", products: "Product" } as Record<string, string>)[resource] ?? "Record";
+  return ({ units: "Unit", "product-categories": "Product Category", "hsn-codes": "HSN Code", "payment-terms": "Payment Term", "terms-condition-sets": "Terms & Conditions Set", products: "Product" } as Record<string, string>)[resource] ?? "Record";
 }
 function message(exception: unknown) {
   return exception instanceof ApiError ? exception.message : "Unable to save.";

@@ -59,3 +59,12 @@ test("a product needs an existing category and unit", () => {
   render(<MasterCreatePanel {...base} resource="products" categories={[record("c1", { name: "Cables" })]} units={[record("u1", { name: "Meters", code: "MTR" })]} />);
   expect(screen.getByRole("button", { name: "Create" })).toBeEnabled();
 });
+
+test("a suggested product category fills the form and hides categories that already exist", async () => {
+  render(<MasterCreatePanel {...base} resource="product-categories" categories={[record("c1", { code: "NET-ROUTER", name: "Routers" })]} />);
+  expect(screen.queryByRole("option", { name: "Routers" })).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Suggested category"), { target: { value: "NET-SWITCH" } });
+  expect(screen.getByLabelText("Name")).toHaveValue("Network Switches");
+  submit();
+  await waitFor(() => expect(createMasterData).toHaveBeenCalledWith("t", "product-categories", expect.objectContaining({ code: "NET-SWITCH", name: "Network Switches" })));
+});

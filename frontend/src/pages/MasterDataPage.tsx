@@ -63,7 +63,7 @@ export function MasterDataPage() {
     try {
       setError(null);
       setRecords((await listMasterData(token, resource)).items);
-      if (["products", "units", "hsn-codes"].includes(resource)) {
+      if (["products", "units", "hsn-codes", "product-categories"].includes(resource)) {
         const names = ["product-categories", "units", "hsn-codes"];
         const lists = await Promise.all(names.map((name) => listMasterData(token, name)));
         setLookups(Object.fromEntries(names.map((name, index) => [name, lists[index].items])));
@@ -147,9 +147,9 @@ export function MasterDataPage() {
   }
 
   const railwayResource = ["railway-zones", "railway-divisions", "railway-authorities"].includes(resource);
-  const simpleCreate = ["organizations", "product-categories"].includes(resource);
+  const simpleCreate = ["organizations"].includes(resource);
   const isParties = resource === "parties";
-  const panelResources = ["units", "hsn-codes", "payment-terms", "terms-condition-sets", "products"];
+  const panelResources = ["product-categories", "units", "hsn-codes", "payment-terms", "terms-condition-sets", "products"];
   const hasPanel = panelResources.includes(resource);
   const zones = railwayMasters["railway-zones"] ?? [];
   const divisions = railwayMasters["railway-divisions"] ?? [];
@@ -296,7 +296,8 @@ export function MasterDataPage() {
                 {hasPanel && (() => {
                   const d = record.data;
                   const lookup = (name: string, id: unknown) => lookups[name]?.find((item) => item.id === id);
-                  const facts: Array<[string, string]> = resource === "units" ? [["Symbol", String(d.symbol ?? "")], ["Decimals", String(d.decimal_places ?? 0)]]
+                  const facts: Array<[string, string]> = resource === "product-categories" ? [["Description", String(d.description ?? "")]]
+                    : resource === "units" ? [["Symbol", String(d.symbol ?? "")], ["Decimals", String(d.decimal_places ?? 0)]]
                     : resource === "hsn-codes" ? [["Description", String(d.description ?? "")]]
                     : resource === "payment-terms" ? [["Due", d.due_days == null ? "—" : d.due_days === 0 ? "Immediately" : `${d.due_days} days`], ["Wording", String(d.description ?? "")]]
                     : resource === "terms-condition-sets" ? [["Used for", TERMS_CONTEXTS.find(([value]) => value === d.context)?.[1] ?? String(d.context ?? "")]]
