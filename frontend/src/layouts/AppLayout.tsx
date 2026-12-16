@@ -10,7 +10,7 @@ const exports = [[/^\/quotations\/([^/]+)$/, "quotation"],[/^\/purchase-orders\/
 const navGroups = [
   ["Overview", [["/","Dashboard","dashboard"]]],
   ["Contracts", [["/projects","Projects & LOAs","projects"]]],
-  ["Supply Chain", [["/procurement","Procurement & POs","cart"],["/receiving","GRN / Receipts","receipt"],["/assets","Assets","asset"],["/dispatch","Supply Challans","truck"]]],
+  ["Supply Chain", [["/procurement","Procurement & POs","cart"],["/receiving","GRN / Material Receipts","receipt"],["/assets","Assets","asset"],["/dispatch","Supply Challans","truck"]]],
   ["Sales & Finance", [["/quotations","Quotations","quote"],["/proforma-invoices","Proforma Invoices","invoice"],["/tax-invoices","Tax Invoices","taxinvoice"],["/payments","Payments","payment"],["/receivables","Receivables","coins"]]],
   ["Insights", [["/alerts","Alerts","bell"],["/reports","Reports","report"],["/master-data","Master Data","master"]]],
 ] as const;
