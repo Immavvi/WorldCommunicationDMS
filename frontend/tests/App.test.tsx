@@ -58,7 +58,7 @@ vi.mock("../src/api/loaImports", () => ({
       message: "Schedule A - Sn. 12 remains needs review." }],
     work_description: "Railway communication supply", contract_value: "2469.00",
     schedules: [{ id: "schedule-1", sequence: 1, source_key: "schedule-a",
-      title_raw: "Schedule A", title_normalized: "Schedule A", reconciliation_status: "NEEDS_REVIEW",
+      title_raw: "Schedule A", title_normalized: "A", reconciliation_status: "NEEDS_REVIEW",
       groups: [{ id: "group-1", sequence: 1, source_key: "group-1",
         title_raw: "Awarded Quantities And Rates", title_normalized: "Awarded Quantities And Rates",
         source_kind: "AWARDED", reconciliation_status: "NEEDS_REVIEW" }] }],
@@ -558,17 +558,21 @@ test("shows extracted Railway LOA fields and BOQ in mandatory review", async () 
   expect(screen.getByRole("heading", { name: "BOQ / Item Schedule" })).toBeInTheDocument();
   expect(screen.getByRole("columnheader", { name: "Schedule" })).toBeInTheDocument();
   expect(screen.getByRole("columnheader", { name: "Sn. No." })).toBeInTheDocument();
+  expect(screen.queryByText(/% confidence/)).not.toBeInTheDocument();
+  expect(document.querySelectorAll(".row-check").length).toBeGreaterThan(0);
   expect(screen.queryByRole("columnheader", { name: "Item code" })).not.toBeInTheDocument();
-  expect(screen.getAllByText("Schedule A").length).toBeGreaterThan(0);
+  expect(screen.getAllByRole("cell", { name: "A" }).length).toBeGreaterThan(0);
   expect(screen.getAllByLabelText("Reviewed Sn. No.")).toHaveLength(12);
-  expect(screen.getByRole("columnheader", { name: "Outcome" })).toBeInTheDocument();
+  expect(screen.queryByRole("columnheader", { name: "Outcome" })).not.toBeInTheDocument();
   expect(screen.getByDisplayValue("IP communication terminal 1")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "View Extraction Details" }));
   expect(screen.getByText(/Semantic LOA date label/)).toBeInTheDocument();
   expect(screen.getAllByText(/SSE\/TELE\/STORE/).length).toBeGreaterThan(0);
   expect(screen.getByText("✓ Matched with Railway Zone Master")).toBeInTheDocument();
   expect(screen.getByText("✓ Matched with Railway Division Master")).toBeInTheDocument();
-  expect(screen.getByText(/Master mapping: Not configured \(optional\)/)).toBeInTheDocument();
+  expect(screen.queryByText(/Master mapping/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Not explicitly identified/)).not.toBeInTheDocument();
+  expect(screen.queryByLabelText(/Consignee master mapping/)).not.toBeInTheDocument();
   expect(screen.queryByText(/Railway Customer mapping required/)).not.toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "Required Before Registration" })).toBeInTheDocument();
   expect(screen.getByText("BOQ Items — All")).toBeInTheDocument();
@@ -640,7 +644,7 @@ test("refreshes Railway master matches with loading, immediate state, and errors
     })),
   });
   expect(await screen.findByText("Railway Master matches refreshed.")).toBeInTheDocument();
-  expect(screen.getByText(/Exactly one active authority matched/)).toBeInTheDocument();
+  expect(screen.getByText(/Source:/)).toBeInTheDocument();
   expect(vi.mocked(resolveLoaImportMasters)).toHaveBeenLastCalledWith("valid-token", "import-1");
 });
 
