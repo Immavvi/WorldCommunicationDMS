@@ -9,6 +9,7 @@ import {
   type RegistrationPosition,
 } from "../api/assets";
 import { useAuth } from "../auth/AuthContext";
+import { PageHero } from "../components/PageHero";
 
 export function AssetsPage() {
   const { token, user } = useAuth();
@@ -68,7 +69,7 @@ export function AssetsPage() {
 
   return (
     <section className="space-y-6">
-      <h1 className="text-2xl font-semibold">Assets</h1>
+      <PageHero eyebrow="SUPPLY CHAIN" title="Assets" description="Serial-numbered equipment from receipt to installation." />
       {error && <p role="alert" className="text-red-300">{error}</p>}
       <form className="rounded border border-slate-700 p-4" onSubmit={submit}>
         <h2 className="mb-3 font-semibold">Register serial numbers from accepted receipt</h2>

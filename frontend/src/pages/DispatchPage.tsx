@@ -4,6 +4,7 @@ import { listLoas, listProjects, type Loa, type Project } from "../api/contracts
 import { createChallan, getDispatchAvailability, listChallans, type DispatchAvailability, type SupplyChallan } from "../api/dispatch";
 import { listMasterData, type MasterRecord } from "../api/masterData";
 import { useAuth } from "../auth/AuthContext";
+import { PageHero } from "../components/PageHero";
 
 const label = (record: MasterRecord) => String(record.data.name ?? record.data.label ?? record.data.legal_name ?? record.id);
 const resources = ["party-addresses", "organization-addresses", "railway-divisions", "railway-authorities", "railway-authority-addresses"];
@@ -47,7 +48,7 @@ export function DispatchPage() {
     });
     form.reset(); setProjectId(""); await load();
   }
-  return <section className="space-y-8"><div><p className="text-sm tracking-[.2em] text-cyan-400">PHASE 07</p><h1 className="text-3xl font-semibold">Supply Challan & Dispatch</h1><p>Dispatch only verified, accepted material. Commercial purchase data is not shown.</p></div>
+  return <section className="space-y-8"><PageHero eyebrow="SUPPLY CHAIN" title={"Supply Challan & Dispatch"} description="Dispatch only verified, accepted material. Commercial purchase data is not shown." />
     <form onSubmit={create} className="grid gap-2 rounded border p-4 md:grid-cols-3"><h2 className="text-xl md:col-span-3">Create supply challan</h2>
       <select aria-label="Project" value={projectId} onChange={(event) => setProjectId(event.target.value)} required><option value="">Select project</option>{projects.map((item) => <option key={item.id} value={item.id}>{item.code} — {item.name}</option>)}</select>
       <select name="loa" aria-label="LOA"><option value="">No LOA</option>{projectLoas.map((item) => <option key={item.id} value={item.id}>{item.loa_number}</option>)}</select>
