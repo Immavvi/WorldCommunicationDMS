@@ -368,3 +368,45 @@ async def test_railway_master_delete_is_restricted_and_reference_safe(
     )
     assert denied.status_code == 405
     assert denied.json()["error"]["code"] == "master_delete_not_allowed"
+
+
+@pytest.mark.asyncio
+async def test_party_with_registered_address_contact_and_gstin(client: AsyncClient) -> None:
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
+    party = (
+        await client.post(
+            "/api/v1/master-data/parties",
+            json={
+                "code": "ACME", "legal_name": "Acme Telecom Pvt Ltd", "pan": "ABCDE1234F",
+                "email": "accounts@acme.example", "phone": "9000000000",
+                "roles": ["VENDOR", "OEM"],
+            },
+            headers=authorization(admin),
+        )
+    ).json()
+    address = await client.post(
+        "/api/v1/master-data/party-addresses",
+        json={
+            "party_id": party["id"], "address_type": "REGISTERED", "label": "Registered Office",
+            "address_line_1": "12 Park Street", "city": "Kolkata", "state": "West Bengal",
+            "state_code": "19", "postal_code": "700016", "contact_name": "A. Buyer",
+            "is_default": True,
+        },
+        headers=authorization(admin),
+    )
+    assert address.status_code == 201, address.text
+    gst = {
+        "party_id": party["id"], "gstin": "19ABCDE1234F1Z5",
+        "registered_name": "Acme Telecom Pvt Ltd", "state": "West Bengal", "state_code": "19",
+        "effective_from": "2026-12-17", "is_default": True,
+    }
+    assert (
+        await client.post(
+            "/api/v1/master-data/gst-registrations", json=gst, headers=authorization(admin)
+        )
+    ).status_code == 403
+    recorded = await client.post(
+        "/api/v1/master-data/gst-registrations", json=gst, headers=authorization(super_admin)
+    )
+    assert recorded.status_code == 201, recorded.text

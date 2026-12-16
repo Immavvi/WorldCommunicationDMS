@@ -10,6 +10,7 @@ import {
   type MasterRecord,
 } from "../api/masterData";
 import { ApiError } from "../api/client";
+import { PartyCreateForm } from "../components/PartyCreateForm";
 import { useAuth } from "../auth/AuthContext";
 
 const resources = [
@@ -38,7 +39,7 @@ function displayName(record: MasterRecord): string {
 }
 
 export function MasterDataPage() {
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const [searchParams] = useSearchParams();
   const requestedReturn = searchParams.get("returnTo");
   const returnTo = requestedReturn?.startsWith("/loa-imports/") ? requestedReturn : null;
@@ -46,6 +47,9 @@ export function MasterDataPage() {
   const [resource, setResource] = useState<string>(resources.some(([value]) => value === requestedResource) ? requestedResource! : resources[0][0]);
   const [records, setRecords] = useState<MasterRecord[]>([]);
   const [railwayMasters, setRailwayMasters] = useState<Record<string, MasterRecord[]>>({});
+  const [partyAddresses, setPartyAddresses] = useState<MasterRecord[]>([]);
+  const [showPartyForm, setShowPartyForm] = useState(false);
+  const [partyGst, setPartyGst] = useState<MasterRecord[]>([]);
   const [editing, setEditing] = useState<MasterRecord | null>(null);
   const [search, setSearch] = useState("");
   const [railwayZoneFilter, setRailwayZoneFilter] = useState("");
@@ -56,6 +60,11 @@ export function MasterDataPage() {
     try {
       setError(null);
       setRecords((await listMasterData(token, resource)).items);
+      if (resource === "parties") {
+        const [addresses, gst] = await Promise.all([listMasterData(token, "party-addresses"), listMasterData(token, "gst-registrations")]);
+        setPartyAddresses(addresses.items);
+        setPartyGst(gst.items.filter((item) => item.data.party_id));
+      }
       if (resource.startsWith("railway-")) {
         const related = ["railway-zones", "railway-divisions", "railway-authorities"];
         const lists = await Promise.all(related.map((name) => listMasterData(token, name)));
@@ -130,7 +139,8 @@ export function MasterDataPage() {
   }
 
   const railwayResource = ["railway-zones", "railway-divisions", "railway-authorities"].includes(resource);
-  const simpleCreate = ["organizations", "parties", "product-categories"].includes(resource);
+  const simpleCreate = ["organizations", "product-categories"].includes(resource);
+  const isParties = resource === "parties";
   const zones = railwayMasters["railway-zones"] ?? [];
   const divisions = railwayMasters["railway-divisions"] ?? [];
   const authorities = railwayMasters["railway-authorities"] ?? [];
@@ -257,21 +267,38 @@ export function MasterDataPage() {
       </header>
       {masterNavigation}
       {error && <p className="settings-feedback error" role="alert">{error}</p>}
+      {isParties && token && <div className="party-add">
+        {showPartyForm
+          ? <><PartyCreateForm token={token} canRecordGstin={Boolean(user?.roles.some((role) => role.name === "SUPER-ADMIN"))} onCreated={(message) => { if (message) setShowPartyForm(false); void load(); }} /><button className="button-secondary" type="button" onClick={() => setShowPartyForm(false)}>Cancel</button></>
+          : <button className="button-primary" type="button" onClick={() => setShowPartyForm(true)}>＋ Add Customer / Vendor / OEM</button>}
+      </div>}
       <div className={simpleCreate ? "rm-layout" : "rm-layout single"}>
         <div className="rm-list">
           <div className="rm-toolbar"><label>Search<input aria-label="Search master data" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search code or name" /></label></div>
           {filteredRecords.length === 0
-            ? <div className="rm-empty"><strong>No {title} configured{search ? " for this search" : ""}</strong><span>{simpleCreate ? "Add the first record using the form." : "Records appear here once they are created."}</span></div>
+            ? <div className="rm-empty"><strong>No {title} configured{search ? " for this search" : ""}</strong><span>{simpleCreate || isParties ? "Add the first record using the form." : "Records appear here once they are created."}</span></div>
             : <div className="rm-grid">{filteredRecords.map((record) => {
               const roles = Array.isArray(record.data.roles) ? record.data.roles.map(String) : [];
               return <article key={record.id} className={`rm-card${record.is_active ? "" : " inactive"}`}>
                 <header><span className="rm-code">{String(record.data.code ?? "—")}</span><span className={`rm-status${record.is_active ? " on" : ""}`}>{record.is_active ? "Active" : "Inactive"}</span></header>
                 <h3>{displayName(record)}</h3>
                 {roles.length > 0 && <ul className="rm-chips">{roles.map((role) => <li className="role" key={role}>{role.replaceAll("_", " ")}</li>)}</ul>}
+                {isParties && (() => {
+                  const address = partyAddresses.find((item) => item.data.party_id === record.id && item.is_active);
+                  const gst = partyGst.find((item) => item.data.party_id === record.id);
+                  const contact = [record.data.phone, record.data.email].filter(Boolean).join(" · ");
+                  return <dl className="party-facts">
+                    {gst && <div><dt>GSTIN</dt><dd>{String(gst.data.gstin)}</dd></div>}
+                    {record.data.pan ? <div><dt>PAN</dt><dd>{String(record.data.pan)}</dd></div> : null}
+                    {address && <div><dt>Address</dt><dd>{[address.data.address_line_1, address.data.address_line_2, address.data.city, address.data.state, address.data.postal_code].filter(Boolean).map(String).join(", ")}</dd></div>}
+                    {address?.data.contact_name ? <div><dt>Contact</dt><dd>{String(address.data.contact_name)}</dd></div> : null}
+                    {contact && <div><dt>Phone / Email</dt><dd>{contact}</dd></div>}
+                  </dl>;
+                })()}
                 <footer><button className="button-secondary" onClick={() => void toggle(record)} type="button">{record.is_active ? "Deactivate" : "Activate"}</button></footer>
               </article>;
             })}</div>}
-          {!simpleCreate && <p className="page-note">This master uses structured relationships and is managed through its validated API in this foundation release.</p>}
+          {!simpleCreate && !isParties && <p className="page-note">This master uses structured relationships and is managed through its validated API in this foundation release.</p>}
         </div>
         {simpleCreate && <aside className="rm-side">
           <form className="rm-form" onSubmit={create}>
