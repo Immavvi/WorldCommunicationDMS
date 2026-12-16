@@ -24,9 +24,14 @@ const resources = [
   ["hsn-codes", "HSN Codes"],
   ["payment-terms", "Payment Terms"],
   ["terms-condition-sets", "Terms & Conditions"],
-  ["projects", "Projects"],
-  ["loas", "LOA References"],
 ] as const;
+
+const masterMenu: ReadonlyArray<readonly [string, string]> = [
+  ...resources.filter(([value]) => !value.startsWith("railway-")).slice(0, 2),
+  ["railways", "Railways"],
+  ...resources.filter(([value]) => !value.startsWith("railway-")).slice(2),
+];
+const menuValue = (resource: string) => (resource.startsWith("railway-") ? "railways" : resource);
 
 function displayName(record: MasterRecord): string {
   return String(record.data.name ?? record.data.legal_name ?? record.data.loa_number ?? record.id);
@@ -182,7 +187,7 @@ export function MasterDataPage() {
         {resource === "railway-zones" && records.some((record) => record.data.classification_warning) && <div className="settings-feedback error"><strong>Railway hierarchy review required</strong><ul>{records.filter((record) => record.data.classification_warning).map((record) => <li key={record.id}>{displayName(record)}: {String(record.data.classification_warning)}</li>)}</ul></div>}
         <div className="rm-layout">
           <div className="rm-list">
-            <div className="rm-toolbar"><label>Master type<select aria-label="Master type" value={resource} onChange={(event) => setResource(event.target.value)}>{resources.map(([value, title]) => <option key={value} value={value}>{title}</option>)}</select></label>
+            <div className="rm-toolbar"><label>Master type<select aria-label="Master type" value={menuValue(resource)} onChange={(event) => setResource(event.target.value === "railways" ? "railway-zones" : event.target.value)}>{masterMenu.map(([value, title]) => <option key={value} value={value}>{title}</option>)}</select></label>
               <label>Search<input aria-label="Search master data" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search code, name or alias" /></label>
               {resource !== "railway-zones" && <label>Zone<select aria-label="Filter by Railway Zone" value={railwayZoneFilter} onChange={(event) => setRailwayZoneFilter(event.target.value)}><option value="">All Railway Zones</option>{zones.map((zone) => <option key={zone.id} value={zone.id}>{displayName(zone)}</option>)}</select></label>}
             </div>
@@ -224,7 +229,7 @@ export function MasterDataPage() {
   </Link>
 )}
       <div><p className="text-sm tracking-[0.2em] text-cyan-400">MASTER DATA</p><h1 className="mt-2 text-3xl font-semibold">Master Data Foundation</h1></div>
-      <label className="block max-w-md">Master type<select aria-label="Master type" className="mt-1 w-full rounded bg-slate-800 p-2" value={resource} onChange={(event) => setResource(event.target.value)}>{resources.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+      <label className="block max-w-md">Master type<select aria-label="Master type" className="mt-1 w-full rounded bg-slate-800 p-2" value={menuValue(resource)} onChange={(event) => setResource(event.target.value === "railways" ? "railway-zones" : event.target.value)}>{masterMenu.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
       {error && <p className="text-rose-400" role="alert">{error}</p>}
       {suggestedName && <p className="settings-feedback">Extracted suggestion — confirm or edit the canonical Railway master data before saving.</p>}
       {resource === "railway-zones" && records.some((record) => record.data.classification_warning) && <div className="settings-feedback error"><strong>Railway hierarchy review required</strong><ul>{records.filter((record) => record.data.classification_warning).map((record) => <li key={record.id}>{displayName(record)}: {String(record.data.classification_warning)}</li>)}</ul></div>}
