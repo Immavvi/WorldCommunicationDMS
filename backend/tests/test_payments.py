@@ -44,6 +44,11 @@ async def test_partial_payment_confirmation_receivable_and_reversal(client: Asyn
     admin = await login(client, "admin@example.com", "admin-user-password")
     super_admin = await login(client, "superadmin@example.com", "super-admin-password")
     data, invoice = await issued_invoice(client, admin, super_admin)
+    # The fixture invoice has a fixed due date; keep it in the future so the receivable
+    # starts as UNPAID regardless of when the suite runs.
+    async with client._session_factory.begin() as session:  # type: ignore[attr-defined]
+        stored = await session.get(TaxInvoice, UUID(invoice["id"]))
+        stored.due_date = date.today() + timedelta(days=30)
     created = await client.post(
         "/api/v1/payments", json=payment_payload(data, "200.00"), headers=auth(admin)
     )
