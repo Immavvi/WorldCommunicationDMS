@@ -58,15 +58,15 @@ export function QuotationsPage() {
   const gst = gstRegs.find((x) => x.data.is_default) ?? gstRegs[0];
 
   const hasIndianRailways = (masters.parties ?? []).some((x) => /indian\s+railways?/i.test(label(x)) && Array.isArray(x.data.roles) && x.data.roles.includes("CUSTOMER"));
-  async function addCustomer(name: string, code?: string) {
+  async function addCustomer(name: string, code?: string, scope?: string) {
     if (!token || !name.trim()) return;
     try {
       const made = (code ?? name.trim().toUpperCase().replace(/[^A-Z0-9]+/g, "-").slice(0, 25)) || "CUST";
-      const created = await createMasterData(token, "parties", { code: made, legal_name: name.trim(), roles: ["CUSTOMER"] });
+      const created = await createMasterData(token, "parties", { code: made, legal_name: name.trim(), roles: ["CUSTOMER"], business_scope: scope });
       await load(); setCustomer(created.id); setNewCustomer(null); setError(null);
     } catch (e) { setError(e instanceof ApiError ? e.message : "Unable to add the customer."); }
   }
-  const addIndianRailways = () => addCustomer("Indian Railways", "INDIAN-RLY");
+  const addIndianRailways = () => addCustomer("Indian Railways", "INDIAN-RLY", "RAILWAY");
   const customers = (masters.parties ?? []).filter((x) => Array.isArray(x.data.roles) && x.data.roles.includes("CUSTOMER"));
   const railway = scope === "RAILWAY";
   const divisions = (masters["railway-divisions"] ?? []).filter((x) => !zoneId || x.data.zone_id === zoneId);
