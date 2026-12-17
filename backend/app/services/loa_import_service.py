@@ -18,7 +18,12 @@ from app.models.loa_imports import (
     RailwayLoaImportLine,
     RailwayLoaImportSchedule,
 )
-from app.models.master_data import RailwayDivision, RailwayZone
+from app.models.master_data import (
+    RailwayAuthority,
+    RailwayAuthorityRole,
+    RailwayDivision,
+    RailwayZone,
+)
 from app.repositories.contract_repository import ContractRepository
 from app.repositories.loa_import_repository import RailwayLoaImportRepository
 from app.schemas.contracts import LoaCreate, LoaItemCreate
@@ -726,6 +731,55 @@ class RailwayLoaImportService:
         record.railway_division_id = division.id
         self.repository.audit(actor_id, "create_railway_master_from_loa", record.id, None, created)
 
+    async def _ensure_authorities(self, record: RailwayLoaImport, actor_id: UUID) -> None:
+        """Add the officers named in the LOA to Railway Master when no master matches."""
+        if record.railway_division_id is None:
+            return
+        created: list[str] = []
+        candidates = []
+        for stored in record.authority_candidates or []:
+            candidate = dict(stored)
+            text = str(candidate.get("text") or "").strip()
+            role = candidate.get("role")
+            if candidate.get("master_id") or not text or role not in {
+                "ISSUING_AUTHORITY",
+                "EXECUTION_AUTHORITY",
+                "CONSIGNEE",
+            }:
+                candidates.append(candidate)
+                continue
+            code = re.sub(r"[^A-Z0-9]", "", text.upper())[:30]
+            try:
+                async with self.repository.session.begin_nested():
+                    authority = RailwayAuthority(
+                        division_id=record.railway_division_id,
+                        code=code,
+                        name=text,
+                        designation=text,
+                        aliases=[text],
+                    )
+                    authority.roles = [RailwayAuthorityRole(role=role)]
+                    await self.repository.save(authority)
+            except IntegrityError:
+                candidates.append(candidate)  # Already exists elsewhere; leave it unmapped.
+                continue
+            candidate["master_id"] = str(authority.id)
+            candidate["master_status"] = "MATCHED"
+            candidate["master_detail"] = "Added to Railway Master from this LOA on approval."
+            if role == "CONSIGNEE":
+                record.authority_id = authority.id
+            created.append(text)
+            candidates.append(candidate)
+        record.authority_candidates = candidates
+        if created:
+            self.repository.audit(
+                actor_id,
+                "create_railway_authorities_from_loa",
+                record.id,
+                None,
+                {"authorities": created},
+            )
+
     @staticmethod
     def _ready(record: RailwayLoaImport) -> bool:
         return bool(
@@ -883,6 +937,7 @@ class RailwayLoaImportService:
                 422, "loa_import_unresolved", "Mandatory LOA or BOQ fields still need review."
             )
         await self._ensure_railway_masters(record, actor_id)
+        await self._ensure_authorities(record, actor_id)
         loa = await contract_service.create_loa(
             LoaCreate(
                 project_id=project_id,

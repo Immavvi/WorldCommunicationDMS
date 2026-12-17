@@ -1068,6 +1068,14 @@ async def test_approval_creates_the_zone_and_division_named_in_the_loa(
     created = next(item for item in divisions if item["id"] == division_id)
     assert created["data"]["name"] == "Beta"
     assert created["data"]["zone_id"] == masters["zone"]
+    authorities = (
+        await client.get("/api/v1/master-data/railway-authorities", headers=auth(token))
+    ).json()["items"]
+    added = [
+        item for item in authorities if item["data"]["division_id"] == division_id
+    ]
+    assert added, "authorities named in the LOA should be added to Railway Master"
+    assert all(item["data"]["roles"] for item in added)
 
 
 def test_zone_and_division_names_are_derived_without_guessing() -> None:
