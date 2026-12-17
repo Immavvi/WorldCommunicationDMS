@@ -1,5 +1,6 @@
 {
   "terminal.integrated.env.osx": {
     "PATH": "${workspaceFolder}/scripts:${env:PATH}"
-  }
+  },
+  "python.terminal.useEnvFile": true
 }
