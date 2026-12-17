@@ -1,5 +1,7 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { expect, test, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+
+afterEach(cleanup);
 import { PurchaseOrderForm } from "../src/components/PurchaseOrderForm";
 
 vi.mock("../src/auth/AuthContext", () => ({ useAuth: () => ({ token: "t" }) }));
