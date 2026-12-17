@@ -92,6 +92,18 @@ async def delete_line(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+@router.delete("/quotations/{quotation_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_quotation(
+    quotation_id: UUID,
+    user: User = Manager,
+    service: QuotationService = Depends(get_service),
+):
+    await service.delete_quotation(
+        quotation_id, user.id, any(role.name == SUPER_ADMIN_ROLE for role in user.roles)
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 @router.post("/quotations/{quotation_id}/actions", response_model=QuotationResponse)
 async def quotation_action(
     quotation_id: UUID,

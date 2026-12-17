@@ -28,6 +28,7 @@ import { ProformaInvoiceDetailPage } from "./pages/ProformaInvoiceDetailPage";
 import { DispatchPage } from "./pages/DispatchPage";
 import { ChallanDetailPage } from "./pages/ChallanDetailPage";
 import { QuotationsPage } from "./pages/QuotationsPage";
+import { QuotationRegisterPage } from "./pages/QuotationRegisterPage";
 import { QuotationDetailPage } from "./pages/QuotationDetailPage";
 import { AlertsPage } from "./pages/AlertsPage";
 import { PaymentsPage } from "./pages/PaymentsPage";
@@ -64,6 +65,7 @@ export default function App() {
               <Route path="/tax-invoices" element={<TaxInvoicesPage />} />
               <Route path="/tax-invoices/:invoiceId" element={<TaxInvoiceDetailPage />} />
               <Route path="/quotations" element={<QuotationsPage />} />
+              <Route path="/quotation-register" element={<QuotationRegisterPage />} />
               <Route path="/quotations/:quotationId" element={<QuotationDetailPage />} />
               <Route path="/profile" element={<ProfilePage />} />
             </Route>

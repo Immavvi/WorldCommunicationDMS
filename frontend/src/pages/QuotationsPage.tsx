@@ -4,13 +4,12 @@ import { Link } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { createMasterData, listMasterData, listTermsVersions, type MasterRecord, type TermsVersion } from "../api/masterData";
 import { listLoas, listProjects, type Loa, type Project } from "../api/contracts";
-import { createQuotation, listQuotations, type Quotation } from "../api/quotations";
+import { createQuotation } from "../api/quotations";
 import { useAuth } from "../auth/AuthContext";
 import { FormField, FormSection } from "../components/FormField";
 import { useGstStates } from "../components/useGstStates";
 import { QuickAddAddress } from "../components/QuickAddAddress";
 import { PageHero } from "../components/PageHero";
-import { RegisterRow } from "../components/RegisterRow";
 
 const resources = ["parties", "party-addresses", "organizations", "gst-registrations", "payment-terms", "terms-condition-sets", "products", "units", "railway-zones", "railway-divisions", "railway-authorities", "railway-authority-addresses"];
 const label = (x?: MasterRecord) => String(x?.data.legal_name ?? x?.data.name ?? x?.data.label ?? x?.data.registered_name ?? x?.data.code ?? x?.id ?? "");
@@ -22,7 +21,6 @@ const blank = (unitId = ""): Row => ({ productId: "", description: "", model: ""
 
 export function QuotationsPage() {
   const { token } = useAuth();
-  const [items, setItems] = useState<Quotation[]>([]);
   const [masters, setMasters] = useState<Record<string, MasterRecord[]>>({});
   const [versions, setVersions] = useState<TermsVersion[]>([]);
   const [scope, setScope] = useState("RAILWAY");
@@ -48,8 +46,7 @@ export function QuotationsPage() {
   const load = useCallback(async () => {
     if (!token) return;
     try {
-      const [quotes, ...lists] = await Promise.all([listQuotations(token), ...resources.map((r) => listMasterData(token, r))]);
-      setItems(quotes);
+      const lists = await Promise.all(resources.map((r) => listMasterData(token, r)));
       try { const [loas, projects] = await Promise.all([listLoas(token), listProjects(token)]); setContracts({ loas, projects }); } catch { /* the reference list is optional */ }
       const mapped = Object.fromEntries(resources.map((r, i) => [r, lists[i].items])) as Record<string, MasterRecord[]>;
       setMasters(mapped);
@@ -217,7 +214,7 @@ export function QuotationsPage() {
       </div>
       <footer className="po-form-actions"><button className="button-primary" disabled={busy}>{busy ? "Saving…" : "Create draft quotation"}</button></footer>
     </form>
-    <section className="module-register"><h2>Quotation register</h2>{items.map((x) => <RegisterRow key={x.id} to={`/quotations/${x.id}`} title={`${x.quotation_number} / Rev ${x.revision_number}`} meta={[x.customer_snapshot.legal_name]} amount={`₹${x.grand_total}`} status={x.status} badge={x.is_latest ? "Latest" : undefined} />)}</section>
+    <p className="po-list-link"><Link to="/quotation-register">View the Quotation Register →</Link></p>
     <p className="po-list-link"><Link to="/master-data">Manage customers, authorities and addresses in Master Data →</Link></p>
   </section>;
 }

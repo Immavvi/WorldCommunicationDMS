@@ -19,6 +19,10 @@ class QuotationRepository:
         await self.session.flush()
         return record
 
+    async def delete(self, record):
+        await self.session.delete(record)
+        await self.session.flush()
+
     async def get(self, model, record_id: UUID):
         statement = select(model).where(model.id == record_id)
         if model is Party:

@@ -11,7 +11,7 @@ const navGroups = [
   ["Overview", [["/","Dashboard","dashboard"]]],
   ["Contracts", [["/projects","Projects & LOAs","projects"]]],
   ["Supply Chain", [["/procurement","Procurement","cart"],["/purchase-orders","View Purchase Orders","invoice"],["/receiving","GRN / Material Receipts","receipt"],["/dispatch","Supply Challans","truck"]]],
-  ["Sales & Finance", [["/quotations","Quotations","quote"],["/proforma-invoices","Proforma Invoices","invoice"],["/tax-invoices","Tax Invoices","taxinvoice"],["/payments","Payments","payment"],["/receivables","Receivables","coins"]]],
+  ["Sales & Finance", [["/quotations","Quotations","quote"],["/quotation-register","Quotation Register","invoice"],["/proforma-invoices","Proforma Invoices","invoice"],["/tax-invoices","Tax Invoices","taxinvoice"],["/payments","Payments","payment"],["/receivables","Receivables","coins"]]],
   ["Insights", [["/alerts","Alerts","bell"],["/reports","Reports","report"],["/master-data","Master Data","master"]]],
 ] as const;
 

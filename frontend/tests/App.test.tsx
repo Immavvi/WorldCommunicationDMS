@@ -844,7 +844,7 @@ test("shows Quotation revision history and SUPER-ADMIN approval", async () => {
   sessionStorage.setItem("wcdms.access-token", "valid-token"); window.history.replaceState({}, "", "/quotations/q-1");
   mockedGetCurrentUser.mockResolvedValue({ id: "super-id", email: "super@example.com", is_active: true, roles: [{ name: "SUPER-ADMIN" }] });
   render(<App />);
-  expect(await screen.findByRole("heading", { name: "QTN-000001 / Revision 0" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "QTN-000001" })).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "Revision history" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument();
 });

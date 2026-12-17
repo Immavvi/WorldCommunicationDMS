@@ -244,6 +244,43 @@ class QuotationService:
         )
         return await self.repository.get_quotation(quotation.id)
 
+    async def delete_quotation(self, quotation_id, actor_id, is_super_admin: bool):
+        """Permanently remove a quotation (audited). Only the latest revision can be removed."""
+        quotation = await self.repository.get_quotation(quotation_id)
+        if not quotation:
+            raise AppError(404, "quotation_not_found", "Quotation does not exist.")
+        if quotation.status in {"ISSUED", "ACCEPTED"} and not is_super_admin:
+            raise AppError(403, "authorization_denied", "SUPER-ADMIN access is required.")
+        if not quotation.is_latest:
+            raise AppError(
+                409,
+                "quotation_has_later_revision",
+                "A later revision exists. Delete the latest revision first.",
+            )
+        snapshot_value = {
+            "quotation_number": quotation.quotation_number,
+            "revision_number": quotation.revision_number,
+            "status": quotation.status,
+            "subject": quotation.subject,
+            "customer": (quotation.customer_snapshot or {}).get("legal_name"),
+            "grand_total": str(quotation.grand_total),
+            "lines": [
+                {
+                    "line_number": line.line_number,
+                    "description": line.description_snapshot,
+                    "quantity": str(line.quantity),
+                    "rate": str(line.quoted_rate),
+                }
+                for line in quotation.lines
+            ],
+        }
+        self.repository.audit(actor_id, "delete", "quotation", quotation.id, old=snapshot_value)
+        if quotation.previous_revision_id:
+            previous = await self.repository.get_quotation(quotation.previous_revision_id)
+            if previous:
+                previous.is_latest = True
+        await self.repository.delete(quotation)
+
     async def delete_line(self, quotation_id, line_id, actor_id):
         quotation = await self._draft(quotation_id)
         line = next((x for x in quotation.lines if x.id == line_id), None)

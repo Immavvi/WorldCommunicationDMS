@@ -136,6 +136,26 @@ async def test_non_railway_quotation_calculation_snapshots_workflow_and_revision
     assert {"assign_number", "create", "submit", "approve", "issue", "create_revision"}.issubset(
         actions
     )
+    # Only the latest revision can be deleted, and no reason is needed.
+    denied = await client.delete(f"/api/v1/quotations/{quotation['id']}", headers=auth(admin))
+    assert denied.status_code == 403  # issued quotations need SUPER-ADMIN
+    blocked = await client.delete(
+        f"/api/v1/quotations/{quotation['id']}", headers=auth(super_admin)
+    )
+    assert blocked.status_code == 409
+    removed = await client.delete(f"/api/v1/quotations/{revision['id']}", headers=auth(admin))
+    assert removed.status_code == 204
+    restored = await client.get(f"/api/v1/quotations/{quotation['id']}", headers=auth(admin))
+    assert restored.json()["is_latest"] is True
+    assert (
+        await client.get(f"/api/v1/quotations/{revision['id']}", headers=auth(admin))
+    ).status_code == 404
+    async with client._session_factory() as session:  # type: ignore[attr-defined]
+        assert await session.scalar(
+            select(AuditLog.id).where(
+                AuditLog.entity_type == "quotation", AuditLog.action == "delete"
+            )
+        )
 
 
 @pytest.mark.asyncio
