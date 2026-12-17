@@ -475,3 +475,36 @@ async def test_gst_state_master_can_be_added_edited_and_removed(client: AsyncCli
     assert removed.status_code == 204
     listed = await client.get("/api/v1/master-data/gst-states", headers=headers)
     assert listed.json()["total"] == 0
+
+
+@pytest.mark.asyncio
+async def test_super_admin_can_register_a_gstin_against_a_railway_zone(client: AsyncClient) -> None:
+    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
+    headers = authorization(super_admin)
+    zone = await client.post(
+        "/api/v1/master-data/railway-zones",
+        json={"code": "TZ", "name": "Test Zone"},
+        headers=headers,
+    )
+    assert zone.status_code == 201, zone.text
+    payload = {
+        "railway_zone_id": zone.json()["id"],
+        "gstin": "19AAAGM0289C1ZX",
+        "registered_name": "Test Zone",
+        "state": "West Bengal",
+        "state_code": "19",
+        "effective_from": "2017-07-01",
+        "is_default": True,
+    }
+    created = await client.post(
+        "/api/v1/master-data/gst-registrations", json=payload, headers=headers
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["data"]["railway_zone_id"] == zone.json()["id"]
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    denied = await client.post(
+        "/api/v1/master-data/gst-registrations",
+        json={**payload, "gstin": "19AAAGM0289C1ZW"},
+        headers=authorization(admin),
+    )
+    assert denied.status_code == 403
