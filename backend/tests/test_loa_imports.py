@@ -1078,6 +1078,50 @@ async def test_approval_creates_the_zone_and_division_named_in_the_loa(
     assert all(item["data"]["roles"] for item in added)
 
 
+@pytest.mark.asyncio
+async def test_new_project_is_created_with_the_division_added_from_the_loa(
+    client: AsyncClient, tmp_path, monkeypatch
+) -> None:
+    token = await login(client, "admin@example.com", "admin-user-password")
+    masters = await create_foundation(client, token)
+    monkeypatch.setattr(get_settings(), "document_storage_root", tmp_path / "documents")
+    uploaded = await client.post(
+        "/api/v1/railway-loa-imports",
+        files={"file": ("New.xlsx", railway_loa_workbook(division="Gamma Division"))},
+        headers=auth(token),
+    )
+    imported = uploaded.json()
+    reviewed = await client.patch(
+        f"/api/v1/railway-loa-imports/{imported['id']}",
+        json={
+            "issuing_party_id": masters["party"],
+            "lines": [{**imported["lines"][0], "unit_id": masters["unit"], "id": None}],
+        },
+        headers=auth(token),
+    )
+    assert reviewed.status_code == 200, reviewed.text
+    approved = await client.post(
+        f"/api/v1/railway-loa-imports/{imported['id']}/approve",
+        json={
+            "new_project": {
+                "code": "GAMMA-1", "name": "Gamma works", "business_scope": "RAILWAY",
+                "customer_party_id": None, "railway_zone_id": None,
+                "railway_division_id": None, "status": "ACTIVE",
+            }
+        },
+        headers=auth(token),
+    )
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["railway_division_id"]
+
+
+def test_item_numbers_keep_the_schedule_when_serials_repeat() -> None:
+    number = RailwayLoaImportService._item_number
+    assert number("B", "1", True) == "B-1"
+    assert number("B", "1", False) == "1"
+    assert number(None, "1", True) == "1"
+
+
 def test_zone_and_division_names_are_derived_without_guessing() -> None:
     names = RailwayLoaImportService._master_names
     assert names("SOUTH EASTERN", zone=True) == ("SER", "South Eastern Railway", ["SOUTH EASTERN"])

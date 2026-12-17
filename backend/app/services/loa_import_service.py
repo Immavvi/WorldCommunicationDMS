@@ -741,11 +741,16 @@ class RailwayLoaImportService:
             candidate = dict(stored)
             text = str(candidate.get("text") or "").strip()
             role = candidate.get("role")
-            if candidate.get("master_id") or not text or role not in {
-                "ISSUING_AUTHORITY",
-                "EXECUTION_AUTHORITY",
-                "CONSIGNEE",
-            }:
+            if (
+                candidate.get("master_id")
+                or not text
+                or role
+                not in {
+                    "ISSUING_AUTHORITY",
+                    "EXECUTION_AUTHORITY",
+                    "CONSIGNEE",
+                }
+            ):
                 candidates.append(candidate)
                 continue
             code = re.sub(r"[^A-Z0-9]", "", text.upper())[:30]
@@ -865,6 +870,11 @@ class RailwayLoaImportService:
         return issues
 
     @staticmethod
+    def _item_number(schedule: str | None, serial: str, prefix_schedule: bool) -> str:
+        """Plain Sn. No., or ``B-1`` when several Schedules reuse the same serial."""
+        return f"{schedule}-{serial}" if prefix_schedule and schedule else serial
+
+    @staticmethod
     def _line_identity(
         schedule: str | None, source_serial: str | None, candidate_key: str | None
     ) -> str:
@@ -914,8 +924,18 @@ class RailwayLoaImportService:
                 "Possible existing LOA found. Confirm after owner review.",
             )
         contract_service = ContractService(ContractRepository(self.repository.session))
+        await self._ensure_railway_masters(record, actor_id)
         project_id = record.project_id
         if project_id is None and payload.new_project:
+            payload.new_project.railway_zone_id = (
+                payload.new_project.railway_zone_id or record.railway_zone_id
+            )
+            payload.new_project.railway_division_id = (
+                payload.new_project.railway_division_id or record.railway_division_id
+            )
+            payload.new_project.customer_party_id = (
+                payload.new_project.customer_party_id or record.issuing_party_id
+            )
             project = await contract_service.create_project(payload.new_project, actor_id)
             project_id = project.id
             record.project_id = project.id
@@ -936,7 +956,6 @@ class RailwayLoaImportService:
             raise AppError(
                 422, "loa_import_unresolved", "Mandatory LOA or BOQ fields still need review."
             )
-        await self._ensure_railway_masters(record, actor_id)
         await self._ensure_authorities(record, actor_id)
         loa = await contract_service.create_loa(
             LoaCreate(
@@ -956,6 +975,19 @@ class RailwayLoaImportService:
             ),
             actor_id,
         )
+        schedule_by_group = {
+            group.id: schedule.title_normalized
+            for schedule in getattr(record, "schedules", [])
+            for group in getattr(schedule, "groups", [])
+        }
+        included = [
+            line
+            for line in record.lines
+            if line.extraction_outcome != "EXPLICITLY_IGNORED_BY_OWNER"
+        ]
+        serials = [line.source_serial for line in included if line.source_serial]
+        # Each Schedule restarts its own Sn. numbering, but item numbers are unique per LOA.
+        prefix_schedule = len(serials) != len(set(serials))
         for line in record.lines:
             if line.extraction_outcome == "EXPLICITLY_IGNORED_BY_OWNER":
                 continue
@@ -968,7 +1000,9 @@ class RailwayLoaImportService:
             await contract_service.create_item(
                 loa.id,
                 LoaItemCreate(
-                    item_number=line.source_serial,
+                    item_number=self._item_number(
+                        schedule_by_group.get(line.group_id), line.source_serial, prefix_schedule
+                    ),
                     product_id=line.product_id,
                     description=line.description,
                     hsn_code_id=line.hsn_code_id,

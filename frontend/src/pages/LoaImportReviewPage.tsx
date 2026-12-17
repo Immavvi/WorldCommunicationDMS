@@ -26,6 +26,7 @@ export function LoaImportReviewPage() {
   const [error, setError] = useState<string | null>(null); const [message, setMessage] = useState<string | null>(null);
   const load = useCallback(async () => { if (!token) return; try { const resources = ["railway-zones", "railway-divisions", "railway-authorities", "units", "hsn-codes"]; const [record, projectList, ...lists] = await Promise.all([getLoaImport(token, importId), listProjects(token), ...resources.map((resource) => listMasterData(token, resource))]); record.project_candidates ??= []; record.authority_candidates ??= []; record.boq_reconciliation ??= {}; record.lines = record.lines.map((line) => ({ ...line, extraction_outcome: line.extraction_outcome ?? "EXTRACTED" })); setItem(record); setLines(record.lines); setProjects(projectList); setMasters(Object.fromEntries(resources.map((resource, index) => [resource, lists[index].items]))); setProjectMode(record.project_id ? "existing" : "new"); } catch (reason) { setError(reason instanceof ApiError ? reason.message : "Unable to load Railway LOA review."); } }, [importId, token]);
   useEffect(() => void load(), [load]);
+  useEffect(() => { if (error) document.querySelector<HTMLElement>("[role=alert]")?.scrollIntoView?.({ behavior: "smooth", block: "center" }); }, [error]);
   useEffect(() => {
     const trackProjectCode = (event: Event) => {
       const target = event.target;
