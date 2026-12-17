@@ -956,6 +956,39 @@ class RailwayLoaImportService:
         """Plain Sn. No., or ``B-1`` when several Schedules reuse the same serial."""
         return f"{schedule}-{serial}" if prefix_schedule and schedule else serial
 
+    @classmethod
+    def _assign_item_numbers(cls, lines, schedule_by_group, group_sequence) -> dict:
+        """Unique item numbers per LOA, as plain as the LOA's own numbering allows.
+
+        Sn. No. alone, else ``B-4`` (Schedule + Sn.), else ``B.2-4`` when a Schedule has several
+        item groups that each restart their Sn. numbering. A Sn. repeated inside one group gets a
+        running suffix so registration can never collide.
+        """
+        keyed = [line for line in lines if line.source_serial]
+
+        def schedule_of(line):
+            return schedule_by_group.get(line.group_id)
+
+        def with_schedule(line):
+            return cls._item_number(schedule_of(line), line.source_serial, True)
+
+        def with_group(line):
+            schedule, sequence = schedule_of(line), group_sequence.get(line.group_id)
+            head = f"{schedule}.{sequence}" if schedule and sequence else schedule
+            return f"{head}-{line.source_serial}" if head else line.source_serial
+
+        for build in (lambda line: line.source_serial, with_schedule, with_group):
+            numbers = {line.id: build(line) for line in keyed}
+            if len(set(numbers.values())) == len(numbers):
+                return numbers
+        seen: dict[str, int] = {}
+        for line in keyed:
+            base = numbers[line.id]
+            seen[base] = seen.get(base, 0) + 1
+            if seen[base] > 1:
+                numbers[line.id] = f"{base}#{seen[base]}"
+        return numbers
+
     @staticmethod
     def _line_identity(
         schedule: str | None, source_serial: str | None, candidate_key: str | None
@@ -1067,9 +1100,12 @@ class RailwayLoaImportService:
             for line in record.lines
             if line.extraction_outcome != "EXPLICITLY_IGNORED_BY_OWNER"
         ]
-        serials = [line.source_serial for line in included if line.source_serial]
-        # Each Schedule restarts its own Sn. numbering, but item numbers are unique per LOA.
-        prefix_schedule = len(serials) != len(set(serials))
+        group_sequence = {
+            group.id: group.sequence
+            for schedule in getattr(record, "schedules", [])
+            for group in getattr(schedule, "groups", [])
+        }
+        item_numbers = self._assign_item_numbers(included, schedule_by_group, group_sequence)
         for line in record.lines:
             if line.extraction_outcome == "EXPLICITLY_IGNORED_BY_OWNER":
                 continue
@@ -1082,9 +1118,7 @@ class RailwayLoaImportService:
             await contract_service.create_item(
                 loa.id,
                 LoaItemCreate(
-                    item_number=self._item_number(
-                        schedule_by_group.get(line.group_id), line.source_serial, prefix_schedule
-                    ),
+                    item_number=item_numbers[line.id],
                     product_id=line.product_id,
                     description=line.description,
                     hsn_code_id=line.hsn_code_id,

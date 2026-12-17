@@ -1785,3 +1785,33 @@ def test_unit_matching_is_exact_and_never_picks_kilometre_for_metre() -> None:
     assert match("Metre", [unit("KME", "Kilometre"), unit("NOS", "Numbers")]) is None
     assert match("Furlong", units) is None
     assert match(None, units) is None
+
+
+def test_item_numbers_stay_unique_when_a_schedule_has_several_restarting_groups() -> None:
+    from types import SimpleNamespace
+
+    assign = RailwayLoaImportService._assign_item_numbers
+
+    def line(identifier, serial, group):
+        return SimpleNamespace(id=identifier, source_serial=serial, group_id=group)
+
+    schedule_of = {"g1": "A", "g2": "B", "g3": "B", "g4": "B"}
+    sequence = {"g1": 1, "g2": 1, "g3": 2, "g4": 3}
+    # Plain serials when they never repeat.
+    assert assign([line(1, "1", "g1"), line(2, "2", "g1")], schedule_of, sequence) == {
+        1: "1",
+        2: "2",
+    }
+    # Serials repeat across Schedules only: Schedule prefix.
+    numbers = assign([line(1, "1", "g1"), line(2, "1", "g2")], schedule_of, sequence)
+    assert numbers == {1: "A-1", 2: "B-1"}
+    # Serials repeat across the groups of one Schedule: Schedule.group prefix.
+    numbers = assign(
+        [line(1, "1", "g2"), line(2, "1", "g3"), line(3, "1", "g4"), line(4, "1", "g1")],
+        schedule_of,
+        sequence,
+    )
+    assert numbers == {1: "B.1-1", 2: "B.2-1", 3: "B.3-1", 4: "A.1-1"}
+    # A serial repeated inside one group still gets a unique number.
+    numbers = assign([line(1, "3", "g2"), line(2, "3", "g2")], schedule_of, sequence)
+    assert len(set(numbers.values())) == 2
