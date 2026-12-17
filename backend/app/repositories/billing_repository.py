@@ -1,7 +1,7 @@
 from datetime import date
 from uuid import UUID
 
-from sqlalchemy import case, func, or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -9,6 +9,7 @@ from app.models.auth import AuditLog
 from app.models.billing import ProformaInvoice, ProformaInvoiceLine
 from app.models.dispatch import SupplyChallan, SupplyChallanLine
 from app.models.master_data import GstRegistration, Party, RailwayAuthority, TermsConditionVersion
+from app.repositories.gst_lookup import find_customer_gst, zone_of_division
 
 COMMITTED_PI_STATUSES = ("APPROVED", "ISSUED")
 
@@ -40,14 +41,28 @@ class BillingRepository:
         )
 
     async def effective_gst(
-        self, on_date: date, *, party_id=None, organization_id=None, state_code=None, strict=False
+        self,
+        on_date: date,
+        *,
+        party_id=None,
+        organization_id=None,
+        state_code=None,
+        railway=False,
+        zone_id=None,
     ):
-        record = await self.session.scalar(
+        if party_id:
+            return await find_customer_gst(
+                self.session,
+                party_id=party_id,
+                on_date=on_date,
+                state_code=state_code,
+                railway=railway,
+                zone_id=zone_id,
+            )
+        return await self.session.scalar(
             select(GstRegistration)
             .where(
-                GstRegistration.party_id == party_id
-                if party_id
-                else GstRegistration.organization_id == organization_id,
+                GstRegistration.organization_id == organization_id,
                 GstRegistration.is_active.is_(True),
                 GstRegistration.effective_from <= on_date,
                 or_(
@@ -55,15 +70,11 @@ class BillingRepository:
                     GstRegistration.effective_to >= on_date,
                 ),
             )
-            .order_by(
-                case((GstRegistration.state_code == state_code, 0), else_=1),
-                GstRegistration.is_default.desc(),
-                GstRegistration.effective_from.desc(),
-            )
+            .order_by(GstRegistration.is_default.desc(), GstRegistration.effective_from.desc())
         )
-        if strict and state_code and record is not None and record.state_code != state_code:
-            return None
-        return record
+
+    async def zone_of_division(self, division_id):
+        return await zone_of_division(self.session, division_id)
 
     async def list_pis(self):
         result = await self.session.scalars(

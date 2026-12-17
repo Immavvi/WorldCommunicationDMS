@@ -1,14 +1,15 @@
 from datetime import date
 from uuid import UUID
 
-from sqlalchemy import case, func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models.auth import AuditLog
 from app.models.billing import ProformaInvoice, ProformaInvoiceLine
 from app.models.invoicing import TaxInvoice, TaxInvoiceLine
-from app.models.master_data import GstRegistration, Party, RailwayAuthority, TermsConditionVersion
+from app.models.master_data import Party, RailwayAuthority, TermsConditionVersion
+from app.repositories.gst_lookup import find_customer_gst, zone_of_division
 
 COMMITTED_INVOICE_STATUSES = ("APPROVED", "ISSUED")
 
@@ -80,28 +81,20 @@ class InvoicingRepository:
         party_id: UUID,
         on_date: date,
         state_code: str | None = None,
-        strict: bool = False,
+        railway: bool = False,
+        zone_id: UUID | None = None,
     ):
-        """Customer GSTIN for the state; strict (Railways) never falls back to another state."""
-        record = await self.session.scalar(
-            select(GstRegistration)
-            .where(
-                GstRegistration.party_id == party_id,
-                GstRegistration.is_active.is_(True),
-                GstRegistration.effective_from <= on_date,
-                or_(
-                    GstRegistration.effective_to.is_(None), GstRegistration.effective_to >= on_date
-                ),
-            )
-            .order_by(
-                case((GstRegistration.state_code == state_code, 0), else_=1),
-                GstRegistration.is_default.desc(),
-                GstRegistration.effective_from.desc(),
-            )
+        return await find_customer_gst(
+            self.session,
+            party_id=party_id,
+            on_date=on_date,
+            state_code=state_code,
+            railway=railway,
+            zone_id=zone_id,
         )
-        if strict and state_code and record is not None and record.state_code != state_code:
-            return None
-        return record
+
+    async def zone_of_division(self, division_id: UUID | None):
+        return await zone_of_division(self.session, division_id)
 
     def audit(self, actor_id, action, entity_type, entity_id, old=None, new=None, reason=None):
         self.session.add(

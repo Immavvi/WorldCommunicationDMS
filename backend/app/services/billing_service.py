@@ -115,16 +115,17 @@ class BillingService:
                 "Bank account must be active and belong to the organization.",
             )
         division, authority, bill_to, ship_to = await self._addresses(payload)
-        customer_gst = await self.repository.effective_gst(
-            payload.pi_date,
-            party_id=customer.id,
-            state_code=bill_to.state_code,
-            strict=payload.business_scope == "RAILWAY",
-        )
         zone = await self._optional(RailwayZone, project.railway_zone_id)
         contract_division = division or await self._optional(
             RailwayDivision,
             loa.railway_division_id if loa else project.railway_division_id,
+        )
+        customer_gst = await self.repository.effective_gst(
+            payload.pi_date,
+            party_id=customer.id,
+            state_code=bill_to.state_code,
+            railway=payload.business_scope == "RAILWAY",
+            zone_id=zone.id if zone else (contract_division.zone_id if contract_division else None),
         )
         payment = await self._optional(PaymentTerm, payload.payment_term_id)
         terms = await self._optional(TermsConditionVersion, payload.terms_version_id)
@@ -205,7 +206,8 @@ class BillingService:
             record.pi_date,
             party_id=record.customer_party_id,
             state_code=state_code,
-            strict=record.business_scope == "RAILWAY",
+            railway=record.business_scope == "RAILWAY",
+            zone_id=await self.repository.zone_of_division(record.railway_division_id),
         )
         old = record.customer_gst_snapshot
         record.customer_gst_snapshot = gst_snapshot_values(gst) if gst else None

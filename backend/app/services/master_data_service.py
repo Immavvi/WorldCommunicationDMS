@@ -191,6 +191,7 @@ RESOURCE_FIELDS = {
     "gst-registrations": {
         "organization_id",
         "party_id",
+        "railway_zone_id",
         "gstin",
         "registered_name",
         "state",

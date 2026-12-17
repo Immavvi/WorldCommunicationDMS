@@ -14,6 +14,8 @@ from app.models.master_data import (
     Party,
     Product,
     ProductCategory,
+    RailwayDivision,
+    RailwayZone,
     UnitOfMeasure,
 )
 from app.repositories.quotation_repository import QuotationRepository
@@ -256,9 +258,12 @@ async def test_railway_pre_contract_quotation_without_project_or_loa(client: Asy
     empty = await client.post(url, headers=auth(admin))
     assert empty.status_code == 200 and empty.json()["customer_gst_snapshot"] is None
     async with client._session_factory.begin() as session:  # type: ignore[attr-defined]
+        zone_id = await session.scalar(
+            select(RailwayDivision.zone_id).where(RailwayDivision.id == pi.railway_division_id)
+        )
         session.add(
             GstRegistration(
-                party_id=pi.customer_party_id,
+                railway_zone_id=zone_id,
                 gstin="19AAAGM0289C1ZX",
                 registered_name="Railway Body",
                 state="West Bengal",
@@ -303,9 +308,26 @@ async def test_customer_gstin_follows_the_state_of_the_bill_to_address(client: A
         today = date(2026, 8, 28)
         assert (await repository.customer_gst(party.id, today, "19")).gstin == "19AAAGM0289C1ZX"
         assert (await repository.customer_gst(party.id, today, "10")).gstin == "10AAAGM0289C1ZY"
-        # No registration for the state: ordinary customers fall back to their default GSTIN,
-        # but a strict (Railway) lookup never shows another state's GSTIN.
+        # No registration for the state: ordinary customers fall back to their default GSTIN.
         assert (await repository.customer_gst(party.id, today, "27")).gstin == "10AAAGM0289C1ZY"
-        assert await repository.customer_gst(party.id, today, "27", True) is None
-        strict_wb = await repository.customer_gst(party.id, today, "19", True)
-        assert strict_wb.gstin == "19AAAGM0289C1ZX"
+        # Railway documents use only the GSTIN registered against the zone.
+        assert await repository.customer_gst(party.id, today, "10", True, None) is None
+        zone = RailwayZone(code="TZ", name="Test Zone")
+        other = RailwayZone(code="OZ", name="Other Zone")
+        session.add_all([zone, other])
+        await session.flush()
+        session.add(
+            GstRegistration(
+                railway_zone_id=zone.id,
+                gstin="19AAAGM0289C1ZW",
+                registered_name="Test Zone",
+                state="West Bengal",
+                state_code="19",
+                effective_from=date(2017, 7, 1),
+                is_default=True,
+            )
+        )
+        await session.flush()
+        zone_gst = await repository.customer_gst(party.id, today, "27", True, zone.id)
+        assert zone_gst.gstin == "19AAAGM0289C1ZW"
+        assert await repository.customer_gst(party.id, today, "19", True, other.id) is None
