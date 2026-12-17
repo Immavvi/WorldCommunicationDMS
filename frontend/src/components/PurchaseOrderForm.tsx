@@ -24,6 +24,7 @@ export function PurchaseOrderForm({ lookups, onCreate, onAddressAdded }: { looku
   const [projectId, setProjectId] = useState("");
   const [rows, setRows] = useState<Row[]>([blankRow("")]);
   const [taxMode, setTaxMode] = useState("INTER_STATE");
+  const [courier, setCourier] = useState("");
   const [gstRate, setGstRate] = useState("18");
   const [commitments, setCommitments] = useState<Commitment[]>([]);
   const [busy, setBusy] = useState(false);
@@ -44,7 +45,11 @@ export function PurchaseOrderForm({ lookups, onCreate, onAddressAdded }: { looku
   const amount = (r: Row) => (Number(r.quantity) || 0) * (Number(r.rate) || 0);
   const subtotal = useMemo(() => rows.reduce((sum, r) => sum + amount(r), 0), [rows]);
   const rate = Number(gstRate) || 0;
-  const gst = subtotal * rate / 100;
+  const courierAmount = Number(courier) || 0;
+  const COURIER_GST = 18;
+  const itemGst = subtotal * rate / 100;
+  const courierGst = courierAmount * COURIER_GST / 100;
+  const gst = itemGst + courierGst;
   const billTo = addresses.filter((a) => ["BILL_TO", "OFFICE", "REGISTERED"].includes(String(a.data.address_type)) && (!organizationId || a.data.organization_id === organizationId));
   const shipTo = addresses.filter((a) => ["SHIP_TO", "OFFICE", "REGISTERED"].includes(String(a.data.address_type)) && (!organizationId || a.data.organization_id === organizationId));
 
@@ -70,7 +75,7 @@ export function PurchaseOrderForm({ lookups, onCreate, onAddressAdded }: { looku
         organization_id: d.get("organization_id"), billing_organization_address_id: d.get("billing_id"), ship_to_organization_address_id: shipId || d.get("shipping_id"),
         payment_term_id: d.get("payment_term_id") || undefined, terms_version_id: d.get("terms_version_id") || undefined,
         special_instructions: d.get("special_instructions") || undefined, tax_mode: taxMode,
-        round_off: d.get("round_off") || "0",
+        round_off: d.get("round_off") || "0", courier_charges: courier || "0",
         lines: rows.map((r) => {
           const [origin, id] = r.source.split(":");
           return { description: r.description, model_number: r.model || undefined, unit_id: r.unit_id, ordered_quantity: r.quantity, unit_rate: r.rate,
@@ -78,7 +83,7 @@ export function PurchaseOrderForm({ lookups, onCreate, onAddressAdded }: { looku
             ...(origin === "ORIGINAL_LOA" ? { loa_item_id: id } : origin === "VARIATION" ? { variation_line_id: id } : {}) };
         }),
       });
-      form.reset(); setVendorId(""); setLoaId(""); setProjectId(""); setRows([blankRow(units[0]?.id ?? "")]);
+      form.reset(); setVendorId(""); setLoaId(""); setProjectId(""); setRows([blankRow(units[0]?.id ?? "")]); setCourier("");
     } finally { setBusy(false); }
   }
 
@@ -137,10 +142,12 @@ export function PurchaseOrderForm({ lookups, onCreate, onAddressAdded }: { looku
       <FormSection title="7 · Tax & totals">
         <FormField label="GST mode"><select aria-label="Tax mode" value={taxMode} onChange={(e) => setTaxMode(e.target.value)}><option value="INTRA_STATE">Intra-state (CGST + SGST)</option><option value="INTER_STATE">Inter-state (IGST)</option></select></FormField>
         <FormField label="GST rate (%)"><input aria-label="GST rate" type="number" min="0" max="100" step="0.01" value={gstRate} onChange={(e) => setGstRate(e.target.value)} /></FormField>
+        <FormField label="Courier / other charges (₹)" hint="Taxed at 18% GST"><input aria-label="Courier charges" type="number" min="0" step="0.01" value={courier} onChange={(e) => setCourier(e.target.value)} /></FormField>
         <FormField label="Round off (₹)"><input name="round_off" type="number" step="0.01" min="-0.99" max="0.99" defaultValue="0" /></FormField>
         <dl className="po-totals"><div><dt>Sub total</dt><dd>{inr(subtotal)}</dd></div>
-          {taxMode === "INTRA_STATE" ? <><div><dt>CGST @ {rate / 2}%</dt><dd>{inr(gst / 2)}</dd></div><div><dt>SGST @ {rate / 2}%</dt><dd>{inr(gst / 2)}</dd></div></> : <div><dt>IGST @ {rate}%</dt><dd>{inr(gst)}</dd></div>}
-          <div className="grand"><dt>Estimated total</dt><dd>{inr(subtotal + gst)}</dd></div></dl>
+          {courierAmount > 0 && <><div><dt>Courier / other charges</dt><dd>{inr(courierAmount)}</dd></div><div><dt>Taxable amount</dt><dd>{inr(subtotal + courierAmount)}</dd></div></>}
+          {taxMode === "INTRA_STATE" ? <><div><dt>CGST (items @ {rate / 2}%{courierAmount > 0 ? ", courier @ 9%" : ""})</dt><dd>{inr(gst / 2)}</dd></div><div><dt>SGST (items @ {rate / 2}%{courierAmount > 0 ? ", courier @ 9%" : ""})</dt><dd>{inr(gst / 2)}</dd></div></> : <div><dt>IGST (items @ {rate}%{courierAmount > 0 ? ", courier @ 18%" : ""})</dt><dd>{inr(gst)}</dd></div>}
+          <div className="grand"><dt>Estimated total</dt><dd>{inr(subtotal + courierAmount + gst)}</dd></div></dl>
         <p className="form-section-hint wide">Final amounts, round-off and amount in words are calculated by the server when the PO is saved.</p>
       </FormSection>
     </div>

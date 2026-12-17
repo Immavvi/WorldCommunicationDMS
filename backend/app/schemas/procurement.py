@@ -108,6 +108,7 @@ class PurchaseOrderCreate(BaseModel):
     tax_mode: str = Field(pattern="^(INTRA_STATE|INTER_STATE)$")
     delivery_date: date | None = None
     delivery_terms: str | None = Field(default=None, max_length=200)
+    courier_charges: Decimal = Field(default=Decimal("0"), ge=0, max_digits=18, decimal_places=2)
     special_instructions: str | None = Field(default=None, max_length=10000)
     terms_override_text: str | None = Field(default=None, max_length=50000)
     round_off: Decimal = Field(
@@ -182,6 +183,8 @@ class PurchaseOrderResponse(BaseModel):
     status: str
     subtotal: Decimal
     discount_amount: Decimal
+    courier_charges: Decimal
+    courier_gst_percent: Decimal
     taxable_amount: Decimal
     cgst_amount: Decimal
     sgst_amount: Decimal

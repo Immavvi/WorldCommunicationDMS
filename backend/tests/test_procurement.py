@@ -527,3 +527,43 @@ async def test_oem_can_be_the_supplier_and_an_office_address_can_be_billed_and_s
     customer = dict(payload, vendor_party_id=data["customer"]["id"])
     rejected = await client.post("/api/v1/purchase-orders", json=customer, headers=auth(admin))
     assert rejected.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_courier_charges_are_taxed_at_18_percent_in_both_tax_modes(client: AsyncClient):
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    data = await foundation(client, admin)
+    inter = po_payload(data, "7", "INTER_STATE")
+    inter["lines"][0]["unit_rate"] = "102000"
+    inter["lines"][0]["igst_percent"] = "18"
+    inter["lines"][0]["discount_percent"] = "0"
+    inter["courier_charges"] = "1000.00"
+    response = await client.post("/api/v1/purchase-orders", json=inter, headers=auth(admin))
+    assert response.status_code == 201, response.text
+    po = response.json()
+    assert po["subtotal"] == "714000.00"
+    assert po["courier_charges"] == "1000.00"
+    assert po["taxable_amount"] == "715000.00"
+    assert po["igst_amount"] == "128700.00"  # 18% of 714000 + 18% of 1000
+    assert po["grand_total"] == "843700.00"
+
+    intra = po_payload(data, "1", "INTRA_STATE")
+    intra["lines"][0]["unit_rate"] = "100"
+    intra["lines"][0]["discount_percent"] = "0"
+    intra["lines"][0]["cgst_percent"] = "9"
+    intra["lines"][0]["sgst_percent"] = "9"
+    intra["courier_charges"] = "50.00"
+    second = await client.post("/api/v1/purchase-orders", json=intra, headers=auth(admin))
+    assert second.status_code == 201, second.text
+    po = second.json()
+    assert po["cgst_amount"] == "13.50"  # 9 on the item + 4.50 on courier
+    assert po["sgst_amount"] == "13.50"
+    assert po["igst_amount"] == "0.00"
+    assert po["grand_total"] == "177.00"  # 100 + 50 + 27 GST
+
+    none = po_payload(data, "1", "INTER_STATE")
+    third = await client.post("/api/v1/purchase-orders", json=none, headers=auth(admin))
+    assert third.json()["courier_charges"] == "0.00"
+    negative = dict(none, courier_charges="-1")
+    rejected = await client.post("/api/v1/purchase-orders", json=negative, headers=auth(admin))
+    assert rejected.status_code == 422

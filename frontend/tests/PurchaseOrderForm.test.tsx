@@ -29,6 +29,9 @@ test("builds a multi-item PO payload with free-text model, delivery terms and no
   fireEvent.change(screen.getByLabelText("Rate 1"), { target: { value: "102000" } });
   expect(screen.getAllByText("₹7,14,000.00").length).toBeGreaterThan(0);
   expect(screen.getByText("₹8,42,520.00")).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Courier charges"), { target: { value: "1000" } });
+  expect(screen.getByText("₹8,43,700.00")).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Courier charges"), { target: { value: "" } });
   fireEvent.click(screen.getByRole("button", { name: "+ Add item" }));
   expect(screen.getByLabelText("Description 2")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Remove item 2" }));

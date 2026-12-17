@@ -144,6 +144,12 @@ class PurchaseOrder(Base):
     status: Mapped[str] = mapped_column(String(30), default="DRAFT", server_default="DRAFT")
     subtotal: Mapped[Decimal] = mapped_column(Numeric(18, 2), default=Decimal("0"))
     discount_amount: Mapped[Decimal] = mapped_column(Numeric(18, 2), default=Decimal("0"))
+    courier_charges: Mapped[Decimal] = mapped_column(
+        Numeric(18, 2), default=Decimal("0"), server_default="0"
+    )
+    courier_gst_percent: Mapped[Decimal] = mapped_column(
+        Numeric(7, 4), default=Decimal("18"), server_default="18"
+    )
     taxable_amount: Mapped[Decimal] = mapped_column(Numeric(18, 2), default=Decimal("0"))
     cgst_amount: Mapped[Decimal] = mapped_column(Numeric(18, 2), default=Decimal("0"))
     sgst_amount: Mapped[Decimal] = mapped_column(Numeric(18, 2), default=Decimal("0"))

@@ -73,6 +73,7 @@ def _totals(record):
     names = (
         ("Subtotal", "subtotal"),
         ("Discount", "discount_amount"),
+        ("Courier / Other Charges", "courier_charges"),
         ("Taxable Amount", "taxable_amount"),
         ("CGST", "cgst_amount"),
         ("SGST", "sgst_amount"),

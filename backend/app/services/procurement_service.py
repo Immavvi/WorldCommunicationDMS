@@ -397,9 +397,25 @@ class ProcurementService:
         po.cgst_amount = money(sum((line.cgst_amount for line in po.lines), Decimal("0")))
         po.sgst_amount = money(sum((line.sgst_amount for line in po.lines), Decimal("0")))
         po.igst_amount = money(sum((line.igst_amount for line in po.lines), Decimal("0")))
+        # Courier / other charges are taxed at the PO's courier GST rate, split by tax mode.
+        courier = money(po.courier_charges or Decimal("0"))
+        rate = po.courier_gst_percent if po.courier_gst_percent is not None else Decimal("18")
+        courier_tax = money(courier * rate / Decimal("100"))
+        po.courier_charges = courier
+        po.courier_gst_percent = rate
+        po.taxable_amount = money(po.taxable_amount + courier)
+        if po.tax_mode == "INTRA_STATE":
+            half = money(courier_tax / Decimal("2"))
+            po.cgst_amount = money(po.cgst_amount + half)
+            po.sgst_amount = money(po.sgst_amount + courier_tax - half)
+        else:
+            po.igst_amount = money(po.igst_amount + courier_tax)
         po.round_off = money(round_off)
         po.grand_total = money(
-            sum((line.line_total for line in po.lines), Decimal("0")) + po.round_off
+            sum((line.line_total for line in po.lines), Decimal("0"))
+            + courier
+            + courier_tax
+            + po.round_off
         )
 
     async def _validate_po_commitments(self, po):
