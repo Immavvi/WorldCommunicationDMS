@@ -1124,10 +1124,33 @@ def test_item_numbers_keep_the_schedule_when_serials_repeat() -> None:
 
 def test_zone_and_division_names_are_derived_without_guessing() -> None:
     names = RailwayLoaImportService._master_names
-    assert names("SOUTH EASTERN", zone=True) == ("SER", "South Eastern Railway", ["SOUTH EASTERN"])
+    south_eastern = names("SOUTH EASTERN", zone=True)
+    assert south_eastern[:2] == ("SER", "South Eastern Railway")
+    assert {"SER", "S E", "SOUTH EASTERN"} <= set(south_eastern[2])
     assert names("South Eastern Rly", zone=True)[:2] == ("SER", "South Eastern Railway")
-    assert names("CKP", zone=False) == ("CKP", "CKP", ["CKP"])
-    assert names("Chakradharpur", zone=False)[:2] == ("CHAKRADHARPUR", "Chakradharpur")
+    # Unknown short forms are kept as written, never guessed.
+    assert names("XYZ", zone=False) == ("XYZ", "XYZ", ["XYZ"])
+    assert names("Beta", zone=False)[:2] == ("BETA", "Beta")
+
+
+def test_railway_abbreviations_resolve_to_official_zone_and_division_names() -> None:
+    from app.services.railway_reference import known_division, known_zone
+
+    names = RailwayLoaImportService._master_names
+    for text in ("N F", "NF", "NFR", "N.F. Railway", "North East Frontier", "Northeast Frontier"):
+        assert names(text, zone=True)[:2] == ("NFR", "Northeast Frontier Railway"), text
+    assert names("SOUTH EASTERN", zone=True)[:2] == ("SER", "South Eastern Railway")
+    assert names("S E", zone=True)[:2] == ("SER", "South Eastern Railway")
+    assert names("S E C", zone=True)[:2] == ("SECR", "South East Central Railway")
+    assert names("CKP", zone=False, zone_code="SER")[:2] == ("CKP", "Chakradharpur")
+    assert names("KGP", zone=False, zone_code="SER")[:2] == ("KGP", "Kharagpur")
+    assert names("KIR", zone=False, zone_code="NFR")[:2] == ("KIR", "Katihar")
+    assert names("KATIHAR", zone=False, zone_code="NFR")[:2] == ("KIR", "Katihar")
+    assert "CKP" in names("CKP", zone=False)[2]
+    # NGP is a division code in two zones: ambiguous without a zone, so it is not guessed.
+    assert known_division("NGP") is None
+    assert known_division("NGP", "CR").name == "Nagpur"
+    assert known_zone("Kharagpur") is None
 
 
 @pytest.mark.asyncio

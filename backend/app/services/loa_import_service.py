@@ -35,6 +35,7 @@ from app.services.loa_extraction import (
     PdfLoaExtractor,
     derive_completion_date,
 )
+from app.services.railway_reference import known_division, known_zone
 
 MONEY = Decimal("0.01")
 ALLOWED_EXTENSIONS = {
@@ -228,8 +229,15 @@ class RailwayLoaImportService:
         record.completion_date_provenance = result.completion_date_provenance
         record.work_description = result.work_description
         record.contract_value = result.contract_value
-        record.extracted_division_text = result.division_text
-        record.extracted_zone_text = result.zone_text
+        zone_known = known_zone(result.zone_text)
+        division_known = known_division(
+            result.division_text, zone_known.code if zone_known else None
+        )
+        # Short forms (N F, CKP, KIR…) are shown and stored as their official names.
+        record.extracted_division_text = (
+            division_known.name if division_known else result.division_text
+        )
+        record.extracted_zone_text = zone_known.name if zone_known else result.zone_text
         record.authority_text = result.authority_text
         record.authority_candidates = result.authority_candidates
         record.boq_reconciliation = result.boq_reconciliation
@@ -345,8 +353,26 @@ class RailwayLoaImportService:
         ]
 
     def _resolve_railway_masters(self, record, divisions, zones, authorities):
-        zone = self._match(record.extracted_zone_text, zones, "code", "name")
+        zone_text = (
+            known_zone(record.extracted_zone_text).name
+            if known_zone(record.extracted_zone_text)
+            else record.extracted_zone_text
+        )
+        zone = self._match(zone_text, zones, "code", "name") or self._match(
+            record.extracted_zone_text, zones, "code", "name"
+        )
+        zone_code = (known_zone(zone.name) or known_zone(zone.code) or (None,))[0] if zone else None
+        division_text = (
+            known_division(record.extracted_division_text, zone_code).name
+            if known_division(record.extracted_division_text, zone_code)
+            else record.extracted_division_text
+        )
         division = self._match(
+            division_text,
+            [item for item in divisions if zone is None or item.zone_id == zone.id],
+            "code",
+            "name",
+        ) or self._match(
             record.extracted_division_text,
             [item for item in divisions if zone is None or item.zone_id == zone.id],
             "code",
@@ -688,10 +714,31 @@ class RailwayLoaImportService:
         )
 
     @staticmethod
-    def _master_names(text: str, *, zone: bool) -> tuple[str, str, list[str]]:
-        """(code, name, aliases) for a Zone or Division named in an LOA, without guessing."""
+    def _master_names(
+        text: str, *, zone: bool, zone_code: str | None = None
+    ) -> tuple[str, str, list[str]]:
+        """(code, name, aliases) for a Zone or Division named in an LOA, without guessing.
+
+        Known Indian Railways abbreviations (N F, CKP, KIR…) resolve to their official names.
+        """
         cleaned = re.sub(r"\s+", " ", text).strip()
         words = re.findall(r"[A-Za-z0-9]+", cleaned)
+        if zone and (known_zone_record := known_zone(cleaned)):
+            aliases = [*known_zone_record.aliases, cleaned]
+            return (
+                known_zone_record.code,
+                known_zone_record.name,
+                list(dict.fromkeys(aliases)),
+            )
+        if not zone and (known_division_record := known_division(cleaned, zone_code)):
+            aliases = [cleaned, known_division_record.name]
+            if known_division_record.code:
+                aliases.append(known_division_record.code)
+            return (
+                known_division_record.code,
+                known_division_record.name,
+                list(dict.fromkeys(aliases)),
+            )
         if zone:
             base = re.sub(r"(?i)\b(?:railways?|rly|zone)\b", "", cleaned).strip().title()
             name = f"{base} Railway"
@@ -716,7 +763,11 @@ class RailwayLoaImportService:
                     zone = RailwayZone(code=code, name=name, aliases=aliases)
                     await self.repository.save(zone)
                     created["zone"] = name
-                code, name, aliases = self._master_names(record.extracted_division_text, zone=False)
+                code, name, aliases = self._master_names(
+                    record.extracted_division_text,
+                    zone=False,
+                    zone_code=(known_zone(zone.name) or known_zone(zone.code) or (None,))[0],
+                )
                 division = RailwayDivision(zone_id=zone.id, code=code, name=name, aliases=aliases)
                 await self.repository.save(division)
                 created["division"] = name
