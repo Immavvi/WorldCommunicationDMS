@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { addQuotationLine, createQuotationRevision, deleteQuotation, deleteQuotationLine, getQuotation, quotationHistory, transitionQuotation, updateQuotation, updateQuotationLine, type Quotation, type QuotationLine } from "../api/quotations";
 import { useAuth } from "../auth/AuthContext";
+import { RefreshGstin } from "../components/RefreshGstin";
 import { StatusPill } from "../components/RegisterRow";
 
 const money = (value?: string | null) => `₹${Number(value ?? 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -124,9 +125,9 @@ export function QuotationDetailPage() {
         <Field label="Customer's enquiry">{[quote.enquiry_reference, quote.enquiry_date ? date(quote.enquiry_date) : ""].filter(Boolean).join(" · ")}</Field>
       </dl></section>
       <section className="po-card"><h2>Customer</h2><dl>
-        <Field label="Name">{quote.customer_snapshot?.legal_name}</Field><Field label="GSTIN">{quote.customer_gst_snapshot?.gstin ?? "Not recorded for this state"}</Field>
+        <Field label="Name">{quote.customer_snapshot?.legal_name}</Field>
         {isRailway && <><Field label="Division">{quote.division_snapshot?.name}</Field><Field label="Addressed to">{quote.authority_snapshot?.name}</Field></>}
-      </dl></section>
+      </dl>{token && <RefreshGstin token={token} path={`/quotations/${quotationId}`} gstin={quote.customer_gst_snapshot?.gstin} draft={draft} onDone={load} />}</section>
       <section className="po-card"><h2>Bill to & Ship to</h2><dl>
         <Field label="Bill to">{addressLine(quote.bill_to_snapshot)}</Field><Field label="Ship to">{addressLine(quote.ship_to_snapshot ?? quote.bill_to_snapshot)}</Field>
       </dl></section>

@@ -251,6 +251,28 @@ async def test_railway_pre_contract_quotation_without_project_or_loa(client: Asy
         value in created.text.lower()
         for value in ("vendor_snapshot", "purchase_order", "purchase_rate", "margin")
     )
+    # Refresh GSTIN: nothing recorded yet, then a GSTIN is added; issued quotations stay frozen.
+    url = f"/api/v1/quotations/{body['id']}/refresh-gstin"
+    assert (await client.post(url, headers=auth(admin))).status_code == 422
+    async with client._session_factory.begin() as session:  # type: ignore[attr-defined]
+        session.add(
+            GstRegistration(
+                party_id=pi.customer_party_id,
+                gstin="19AAAGM0289C1ZX",
+                registered_name="Railway Body",
+                state="West Bengal",
+                state_code="19",
+                effective_from=date(2017, 7, 1),
+                is_default=True,
+            )
+        )
+    refreshed = await client.post(url, headers=auth(admin))
+    assert refreshed.status_code == 200, refreshed.text
+    assert refreshed.json()["customer_gst_snapshot"]["gstin"] == "19AAAGM0289C1ZX"
+    for action in ("SUBMIT", "APPROVE"):
+        token = super_admin if action == "APPROVE" else admin
+        assert (await quotation_action(client, token, body["id"], action)).status_code == 200
+    assert (await client.post(url, headers=auth(admin))).status_code == 409
 
 
 @pytest.mark.asyncio

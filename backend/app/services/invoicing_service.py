@@ -433,6 +433,36 @@ class InvoicingService:
             )
         return record
 
+    async def refresh_customer_gst(self, invoice_id, actor_id):
+        """Re-pick the customer GSTIN for the bill-to state. Drafts only; issued stay frozen."""
+        record = await self._invoice(invoice_id)
+        if record.status != "DRAFT":
+            raise AppError(
+                409,
+                "invoice_not_draft",
+                "Only a draft can be refreshed; issued documents stay as issued.",
+            )
+        state_code = (record.bill_to_snapshot or {}).get("state_code")
+        gst = await self.repository.customer_gst(
+            record.customer_party_id, record.invoice_date, state_code
+        )
+        if gst is None:
+            raise AppError(
+                422, "customer_gstin_missing", "No GSTIN is recorded for this customer."
+            )
+        old = record.customer_gst_snapshot
+        record.customer_gst_snapshot = gst_snapshot(gst)
+        await self.repository.save(record)
+        self.repository.audit(
+            actor_id,
+            "refresh_customer_gstin",
+            "tax_invoice",
+            record.id,
+            old={"gstin": (old or {}).get("gstin")},
+            new={"gstin": record.customer_gst_snapshot["gstin"]},
+        )
+        return await self._invoice(invoice_id)
+
     async def _invoice(self, invoice_id):
         record = await self.repository.get_invoice(invoice_id)
         if record is None:

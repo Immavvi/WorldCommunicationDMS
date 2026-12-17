@@ -246,6 +246,36 @@ class QuotationService:
         )
         return await self.repository.get_quotation(quotation.id)
 
+    async def refresh_customer_gst(self, quotation_id, actor_id):
+        """Re-pick the customer GSTIN for the bill-to state. Drafts only; issued stay frozen."""
+        record = await self._quotation(quotation_id)
+        if record.status != "DRAFT":
+            raise AppError(
+                409,
+                "quotation_not_draft",
+                "Only a draft can be refreshed; issued documents stay as issued.",
+            )
+        state_code = (record.bill_to_snapshot or {}).get("state_code")
+        gst = await self.repository.customer_gst(
+            record.customer_party_id, record.quotation_date, state_code
+        )
+        if gst is None:
+            raise AppError(
+                422, "customer_gstin_missing", "No GSTIN is recorded for this customer."
+            )
+        old = record.customer_gst_snapshot
+        record.customer_gst_snapshot = gst_snapshot(gst)
+        await self.repository.save(record)
+        self.repository.audit(
+            actor_id,
+            "refresh_customer_gstin",
+            "quotation",
+            record.id,
+            old={"gstin": (old or {}).get("gstin")},
+            new={"gstin": record.customer_gst_snapshot["gstin"]},
+        )
+        return await self._quotation(quotation_id)
+
     async def delete_quotation(self, quotation_id, actor_id, is_super_admin: bool):
         """Permanently remove a quotation (audited). Only the latest revision can be removed."""
         quotation = await self.repository.get_quotation(quotation_id)

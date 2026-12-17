@@ -49,6 +49,13 @@ async def get_invoice(
     return record
 
 
+@router.post("/tax-invoices/{invoice_id}/refresh-gstin", response_model=InvoiceResponse)
+async def refresh_invoice_gstin(
+    invoice_id: UUID, user: User = Manager, service: InvoicingService = Depends(get_service)
+):
+    return await service.refresh_customer_gst(invoice_id, user.id)
+
+
 @router.put("/tax-invoices/{invoice_id}/lines/{line_id}", response_model=InvoiceResponse)
 async def update_invoice_line(
     invoice_id: UUID,

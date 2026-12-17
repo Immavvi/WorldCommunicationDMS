@@ -104,6 +104,13 @@ async def delete_quotation(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+@router.post("/quotations/{quotation_id}/refresh-gstin", response_model=QuotationResponse)
+async def refresh_customer_gstin(
+    quotation_id: UUID, user: User = Manager, service: QuotationService = Depends(get_service)
+):
+    return await service.refresh_customer_gst(quotation_id, user.id)
+
+
 @router.post("/quotations/{quotation_id}/actions", response_model=QuotationResponse)
 async def quotation_action(
     quotation_id: UUID,

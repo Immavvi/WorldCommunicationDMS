@@ -188,6 +188,36 @@ class BillingService:
         )
         return await self.repository.get_pi(pi.id)
 
+    async def refresh_customer_gst(self, pi_id, actor_id):
+        """Re-pick the customer GSTIN for the bill-to state. Drafts only; issued stay frozen."""
+        record = await self._pi(pi_id)
+        if record.status != "DRAFT":
+            raise AppError(
+                409,
+                "pi_not_draft",
+                "Only a draft can be refreshed; issued documents stay as issued.",
+            )
+        state_code = (record.bill_to_snapshot or {}).get("state_code")
+        gst = await self.repository.effective_gst(
+            record.pi_date, party_id=record.customer_party_id, state_code=state_code
+        )
+        if gst is None:
+            raise AppError(
+                422, "customer_gstin_missing", "No GSTIN is recorded for this customer."
+            )
+        old = record.customer_gst_snapshot
+        record.customer_gst_snapshot = gst_snapshot_values(gst)
+        await self.repository.save(record)
+        self.repository.audit(
+            actor_id,
+            "refresh_customer_gstin",
+            "proforma_invoice",
+            record.id,
+            old={"gstin": (old or {}).get("gstin")},
+            new={"gstin": record.customer_gst_snapshot["gstin"]},
+        )
+        return await self._pi(pi_id)
+
     async def update_line(self, pi_id, line_id, payload, actor_id):
         pi = await self._pi(pi_id)
         if pi.status != "DRAFT":

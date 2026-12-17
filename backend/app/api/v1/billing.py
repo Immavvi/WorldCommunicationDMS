@@ -52,6 +52,13 @@ async def pi_action(
     return await service.transition(pi_id, payload.action, payload.reason, user.id, is_super_admin)
 
 
+@router.post("/proforma-invoices/{pi_id}/refresh-gstin", response_model=PiResponse)
+async def refresh_pi_gstin(
+    pi_id: UUID, user: User = Manager, service: BillingService = Depends(get_service)
+):
+    return await service.refresh_customer_gst(pi_id, user.id)
+
+
 @router.put("/proforma-invoices/{pi_id}/lines/{line_id}", response_model=PiResponse)
 async def update_pi_line(
     pi_id: UUID,
