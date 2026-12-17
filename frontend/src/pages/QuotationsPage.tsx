@@ -40,6 +40,7 @@ export function QuotationsPage() {
   const [ref, setRef] = useState("");
   const [contracts, setContracts] = useState<{ loas: Loa[]; projects: Project[] }>({ loas: [], projects: [] });
   const [newCustomer, setNewCustomer] = useState<string | null>(null);
+  const [newContact, setNewContact] = useState({ email: "", phone: "" });
   const [rows, setRows] = useState<Row[]>([blank()]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -64,17 +65,20 @@ export function QuotationsPage() {
   const gst = gstRegs.find((x) => x.data.is_default) ?? gstRegs[0];
 
   const hasIndianRailways = (masters.parties ?? []).some((x) => /indian\s+railways?/i.test(label(x)) && Array.isArray(x.data.roles) && x.data.roles.includes("CUSTOMER"));
-  async function addCustomer(name: string, code?: string, scope?: string) {
+  async function addCustomer(name: string, code?: string, scope?: string, contact?: { email?: string; phone?: string }) {
     if (!token || !name.trim()) return;
     try {
-      const made = (code ?? name.trim().toUpperCase().replace(/[^A-Z0-9]+/g, "-").slice(0, 25)) || "CUST";
-      const created = await createMasterData(token, "parties", { code: made, legal_name: name.trim(), roles: ["CUSTOMER"], business_scope: scope });
+      const taken = new Set((masters.parties ?? []).map((x) => String(x.data.code).toUpperCase()));
+      let made = (code ?? name.trim().toUpperCase().replace(/[^A-Z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 22)) || "CUST";
+      for (let n = 2; !code && taken.has(made); n += 1) made = `${made.replace(/-\d+$/, "")}-${n}`;
+      const created = await createMasterData(token, "parties", { code: made, legal_name: name.trim(), roles: ["CUSTOMER"], business_scope: scope, email: contact?.email?.trim() || undefined, phone: contact?.phone?.trim() || undefined });
       await load(); setCustomer(created.id); setNewCustomer(null); setError(null);
     } catch (e) { setError(e instanceof ApiError ? e.message : "Unable to add the customer."); }
   }
   const addIndianRailways = () => addCustomer("Indian Railways", "INDIAN-RLY", "RAILWAY");
-  const customers = (masters.parties ?? []).filter((x) => Array.isArray(x.data.roles) && x.data.roles.includes("CUSTOMER"));
   const railway = scope === "RAILWAY";
+  // Railway quotations list the Railway body (e.g. Indian Railways); ordinary quotations list every other customer.
+  const customers = (masters.parties ?? []).filter((x) => Array.isArray(x.data.roles) && x.data.roles.includes("CUSTOMER") && (railway ? x.data.business_scope === "RAILWAY" : x.data.business_scope !== "RAILWAY"));
   const divisions = (masters["railway-divisions"] ?? []).filter((x) => !zoneId || x.data.zone_id === zoneId);
   const authorities = (masters["railway-authorities"] ?? []).filter((x) => !divisionId || x.data.division_id === divisionId);
   const authorityAddresses = (masters["railway-authority-addresses"] ?? []).filter((x) => !authorityId || x.data.authority_id === authorityId);
@@ -141,13 +145,13 @@ export function QuotationsPage() {
       <header className="po-form-head"><h2>New Quotation</h2><p>Issued by <strong>{label(organization) || "World Communication"}</strong>{gst ? <> · GSTIN <strong>{String(gst.data.gstin)}</strong></> : null}. GST is added at {rate}% below.</p></header>
 
       <FormSection title="1 · Quotation type & customer" hint="Railway quotations are addressed to a railway authority (for example Sr.DSTE of a division). Other customers are quoted by company.">
-        <FormField label="Quotation type *"><select aria-label="Quotation type" value={scope} onChange={(e) => { setScope(e.target.value); setBillId(""); setShipId(""); }}><option value="RAILWAY">Railway</option><option value="NON_RAILWAY">Non-Railway (normal customer)</option></select></FormField>
+        <FormField label="Quotation type *"><select aria-label="Quotation type" value={scope} onChange={(e) => { setScope(e.target.value); setCustomer(""); setBillId(""); setShipId(""); setRef(""); }}><option value="RAILWAY">Railway</option><option value="NON_RAILWAY">Non-Railway (normal customer)</option></select></FormField>
         <FormField label={railway ? "Customer (the Railway body) *" : "Customer *"}>
           <select aria-label="Customer" required value={customer} onChange={(e) => { setCustomer(e.target.value); setBillId(""); setShipId(""); }}><option value="">— Select customer —</option>{customers.map((x) => <option key={x.id} value={x.id}>{label(x)}</option>)}</select></FormField>
         <div className="ship-add wide-block">
           {railway && !hasIndianRailways && <button type="button" onClick={() => void addIndianRailways()}>+ Add “Indian Railways” as a customer (one time)</button>}
           {!railway && <><button type="button" onClick={() => setNewCustomer((x) => x === null ? "" : null)}>{newCustomer === null ? "+ Add a new customer" : "Cancel new customer"}</button>
-            {newCustomer !== null && <div className="ship-add-grid"><FormField label="Customer name *"><input aria-label="New customer name" value={newCustomer} onChange={(e) => setNewCustomer(e.target.value)} /></FormField><button type="button" className="button-primary" onClick={() => void addCustomer(newCustomer)}>Save and use this customer</button></div>}</>}
+            {newCustomer !== null && <div className="ship-add-grid"><FormField label="Customer name *"><input aria-label="New customer name" value={newCustomer} onChange={(e) => setNewCustomer(e.target.value)} /></FormField><FormField label="Phone"><input aria-label="New customer phone" inputMode="tel" maxLength={30} value={newContact.phone} onChange={(e) => setNewContact({ ...newContact, phone: e.target.value })} /></FormField><FormField label="Email"><input aria-label="New customer email" type="email" value={newContact.email} onChange={(e) => setNewContact({ ...newContact, email: e.target.value })} /></FormField><button type="button" className="button-primary" onClick={() => void addCustomer(newCustomer, undefined, "NON_RAILWAY", newContact).then(() => setNewContact({ email: "", phone: "" }))}>Save to Customers master and use</button></div>}</>}
         </div>
         {railway && <>
           <FormField label="Railway zone"><select aria-label="Railway zone" value={zoneId} onChange={(e) => { setZoneId(e.target.value); setDivisionId(""); setAuthorityId(""); }}><option value="">— All zones —</option>{(masters["railway-zones"] ?? []).map((x) => <option key={x.id} value={x.id}>{String(x.data.code ?? "")} — {label(x)}</option>)}</select></FormField>
