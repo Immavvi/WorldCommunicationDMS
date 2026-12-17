@@ -1,7 +1,7 @@
 import { FormEvent, useState } from "react";
 
 import { ApiError } from "../api/client";
-import { CATEGORY_SUGGESTIONS, TERMS_CONTEXTS } from "./masterOptions";
+import { CATEGORY_SUGGESTIONS, PRODUCT_TYPE_SUGGESTIONS, TERMS_CONTEXTS } from "./masterOptions";
 import { createMasterData, createTermsVersion, type MasterRecord } from "../api/masterData";
 
 // Standard GST Unit Quantity Codes (UQC) with a sensible number of decimals.
@@ -45,6 +45,8 @@ export function MasterCreatePanel({ resource, token, categories, units, hsnCodes
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [code, setCode] = useState("");
+  const [categoryId, setCategoryId] = useState("");
+  const [tracking, setTracking] = useState("QUANTITY_TRACKED");
   const [name, setName] = useState("");
   const [symbol, setSymbol] = useState("");
   const [decimals, setDecimals] = useState("0");
@@ -52,7 +54,7 @@ export function MasterCreatePanel({ resource, token, categories, units, hsnCodes
   const [description, setDescription] = useState("");
 
   function reset() {
-    setCode(""); setName(""); setSymbol(""); setDecimals("0"); setDays(""); setDescription("");
+    setCode(""); setName(""); setSymbol(""); setDecimals("0"); setDays(""); setDescription(""); setCategoryId(""); setTracking("QUANTITY_TRACKED");
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -98,6 +100,8 @@ export function MasterCreatePanel({ resource, token, categories, units, hsnCodes
     try { return await action(); } finally { setBusy(false); }
   }
 
+  const selectedCategoryCode = String(categories.find((item) => item.id === categoryId)?.data.code ?? "");
+  const typeChoices = PRODUCT_TYPE_SUGGESTIONS[selectedCategoryCode] ?? [];
   const missingCategory = resource === "products" && categories.length === 0;
   const missingUnit = resource === "products" && units.length === 0;
   const unitChoices = UNITS.filter(([unitCode]) => !units.some((unit) => String(unit.data.code).toUpperCase() === unitCode));
@@ -151,13 +155,14 @@ export function MasterCreatePanel({ resource, token, categories, units, hsnCodes
       {resource === "products" && <>
         <p className="rm-form-hint">A product you buy, supply or track. Its category and unit must exist first.</p>
         {(missingCategory || missingUnit) && <p className="settings-feedback error">Add {missingCategory ? "a Product Category" : ""}{missingCategory && missingUnit ? " and " : ""}{missingUnit ? "a Unit" : ""} first, then come back.</p>}
+        <label>Category<select name="category_id" required value={categoryId} onChange={(event) => setCategoryId(event.target.value)}><option value="">Select category</option>{categories.filter((item) => item.is_active).map((item) => <option key={item.id} value={item.id}>{String(item.data.name)}</option>)}</select></label>
+        {typeChoices.length > 0 && <label>Product type in this category<select value="" onChange={(event) => { const found = typeChoices.find(([typeCode]) => typeCode === event.target.value); if (found) { setCode(found[0]); setName(found[1]); setDescription(found[2]); setTracking(found[3]); } }}><option value="">Choose a type…</option>{typeChoices.map(([typeCode, typeName]) => <option key={typeCode} value={typeCode}>{typeName}</option>)}</select></label>}
         <label>Code<input value={code} onChange={(event) => setCode(event.target.value.toUpperCase())} maxLength={50} required /></label>
         <label>Name<input value={name} onChange={(event) => setName(event.target.value)} required /></label>
         <label>Description<textarea value={description} onChange={(event) => setDescription(event.target.value)} rows={3} required /></label>
-        <label>Category<select name="category_id" required defaultValue=""><option value="">Select category</option>{categories.filter((item) => item.is_active).map((item) => <option key={item.id} value={item.id}>{String(item.data.name)}</option>)}</select></label>
         <label>Unit<select name="unit_id" required defaultValue=""><option value="">Select unit</option>{units.filter((item) => item.is_active).map((item) => <option key={item.id} value={item.id}>{String(item.data.name)} ({String(item.data.code)})</option>)}</select></label>
         <label>HSN code (optional)<select name="hsn_code_id" defaultValue=""><option value="">None</option>{hsnCodes.filter((item) => item.is_active).map((item) => <option key={item.id} value={item.id}>{String(item.data.code)} — {String(item.data.description)}</option>)}</select></label>
-        <label>Stock tracking<select name="tracking_class" defaultValue="QUANTITY_TRACKED">{TRACKING.map(([value, label, hint]) => <option key={value} value={value}>{label} — {hint}</option>)}</select></label>
+        <label>Stock tracking<select name="tracking_class" value={tracking} onChange={(event) => setTracking(event.target.value)}>{TRACKING.map(([value, label, hint]) => <option key={value} value={value}>{label} — {hint}</option>)}</select></label>
       </>}
 
       <div className="import-actions"><button className="button-primary" type="submit" disabled={busy || missingCategory || missingUnit}>{busy ? "Saving…" : "Create"}</button></div>

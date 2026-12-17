@@ -68,3 +68,26 @@ test("a suggested product category fills the form and hides categories that alre
   submit();
   await waitFor(() => expect(createMasterData).toHaveBeenCalledWith("t", "product-categories", expect.objectContaining({ code: "NET-SWITCH", name: "Network Switches" })));
 });
+
+test("the HDPE duct and GPON categories are suggested separately", () => {
+  render(<MasterCreatePanel {...base} resource="product-categories" />);
+  expect(screen.getByRole("option", { name: "HDPE Telecom Duct" })).toBeInTheDocument();
+  expect(screen.getByRole("option", { name: "GPON Equipment" })).toBeInTheDocument();
+});
+
+test("choosing the duct category offers duct types, and GPON offers OLT, ONT and PON", async () => {
+  const categories = [record("c-duct", { code: "TEL-DUCT", name: "HDPE Telecom Duct" }), record("c-gpon", { code: "NET-GPON", name: "GPON Equipment" })];
+  render(<MasterCreatePanel {...base} resource="products" categories={categories} units={[record("u1", { name: "Metre", code: "MTR" })]} />);
+  fireEvent.change(screen.getByLabelText("Category"), { target: { value: "c-duct" } });
+  expect(screen.getByRole("option", { name: "PLB HDPE Telecom Duct 40/33 mm" })).toBeInTheDocument();
+  expect(screen.getByRole("option", { name: "DWC HDPE Duct (Double Wall Corrugated)" })).toBeInTheDocument();
+  expect(screen.queryByRole("option", { name: "GPON ONT (Optical Network Terminal)" })).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Product type in this category"), { target: { value: "DUCT-PLB-40" } });
+  expect(screen.getByLabelText("Code")).toHaveValue("DUCT-PLB-40");
+  fireEvent.change(screen.getByLabelText("Category"), { target: { value: "c-gpon" } });
+  expect(screen.getByRole("option", { name: "GPON OLT (Optical Line Terminal)" })).toBeInTheDocument();
+  expect(screen.getByRole("option", { name: "GPON ONT (Optical Network Terminal)" })).toBeInTheDocument();
+  expect(screen.getByRole("option", { name: "PON Splitter 1:32" })).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Product type in this category"), { target: { value: "GPON-ONT" } });
+  expect(screen.getByLabelText("Stock tracking")).toHaveValue("SERIALIZED");
+});

@@ -18,9 +18,15 @@ export const CATEGORY_SUGGESTIONS: ReadonlyArray<{ group: string; items: Readonl
     ["CAB-OFC", "Optical Fibre Cable", "Armoured and unarmoured optical fibre cable (OFC)."],
     ["CAB-COPPER", "Copper & UTP Cable", "Cat6 / Cat6A UTP and other copper data cable."],
     ["CAB-PATCH", "Patch Cords & Pigtails", "Fibre and copper patch cords, pigtails and adaptors."],
-    ["CAB-JOINT", "Joint Closures & Cable Accessories", "Optical joint closures, glands, ducts and fittings."],
+    ["CAB-JOINT", "Joint Closures & Cable Accessories", "Optical joint closures, glands and fittings."],
     ["PAS-FDMS", "FDMS / LIU / Fibre Termination", "Fibre distribution management systems, LIUs and splice trays."],
     ["PAS-RACK", "Racks & Enclosures", "Network racks, cabinets and wall-mount enclosures."],
+  ] },
+  { group: "GPON", items: [
+    ["NET-GPON", "GPON Equipment", "Gigabit passive optical network equipment: OLT, ONT / ONU and PON (splitters and optics)."],
+  ] },
+  { group: "HDPE Telecom Duct", items: [
+    ["TEL-DUCT", "HDPE Telecom Duct", "HDPE ducts for underground optical fibre cable: PLB, DWC and microducts, with their accessories."],
   ] },
   { group: "Signalling", items: [
     ["SIG-AXLE", "Axle Counters", "Digital axle counters and their evaluators and detection points."],
@@ -39,3 +45,27 @@ export const CATEGORY_SUGGESTIONS: ReadonlyArray<{ group: string; items: Readonl
     ["PWR-UPS", "UPS, Batteries & Power", "UPS, batteries, chargers and SMPS."],
   ] },
 ];
+
+// Product types offered under a category: [code, name, description, tracking class].
+export const PRODUCT_TYPE_SUGGESTIONS: Record<string, ReadonlyArray<readonly [string, string, string, string]>> = {
+  "NET-GPON": [
+    ["GPON-OLT", "GPON OLT (Optical Line Terminal)", "Central-office GPON Optical Line Terminal with PON line cards, controlling and scheduling traffic to the ONTs.", "SERIALIZED"],
+    ["GPON-OLT-CARD", "GPON OLT PON Line Card", "PON line card for an OLT chassis; each PON port serves one optical distribution network.", "SERIALIZED"],
+    ["GPON-ONT", "GPON ONT (Optical Network Terminal)", "Customer-side GPON terminal that converts the optical signal to Ethernet, Wi-Fi and voice.", "SERIALIZED"],
+    ["GPON-ONU", "GPON ONU (Optical Network Unit)", "Multi-user or outdoor GPON optical network unit.", "SERIALIZED"],
+    ["PON-SPLITTER-1-8", "PON Splitter 1:8", "Passive optical splitter, 1:8 split ratio (PLC).", "QUANTITY_TRACKED"],
+    ["PON-SPLITTER-1-16", "PON Splitter 1:16", "Passive optical splitter, 1:16 split ratio (PLC).", "QUANTITY_TRACKED"],
+    ["PON-SPLITTER-1-32", "PON Splitter 1:32", "Passive optical splitter, 1:32 split ratio (PLC).", "QUANTITY_TRACKED"],
+    ["PON-SPLITTER-1-64", "PON Splitter 1:64", "Passive optical splitter, 1:64 split ratio (PLC).", "QUANTITY_TRACKED"],
+    ["PON-SFP", "GPON OLT SFP Optical Module", "Class B+ / C+ GPON SFP optical module for the OLT PON port.", "SERIALIZED"],
+  ],
+  "TEL-DUCT": [
+    ["DUCT-PLB-32", "PLB HDPE Telecom Duct 32/26 mm", "Permanently lubricated (PLB) HDPE duct, 32 mm OD / 26 mm ID, for underground optical fibre cable. TEC GR/FA/CDS-008 / RDSO SPN/TC/45.", "QUANTITY_TRACKED"],
+    ["DUCT-PLB-40", "PLB HDPE Telecom Duct 40/33 mm", "Permanently lubricated (PLB) HDPE duct, 40 mm OD / 33 mm ID, for underground optical fibre cable. TEC GR/FA/CDS-008 / RDSO SPN/TC/45.", "QUANTITY_TRACKED"],
+    ["DUCT-PLB-50", "PLB HDPE Telecom Duct 50/42 mm", "Permanently lubricated (PLB) HDPE duct, 50 mm OD / 42 mm ID, for underground optical fibre cable. TEC GR/FA/CDS-008 / RDSO SPN/TC/45.", "QUANTITY_TRACKED"],
+    ["DUCT-DWC", "DWC HDPE Duct (Double Wall Corrugated)", "Double wall corrugated HDPE duct with a corrugated outer and smooth inner wall, as per IS 14930.", "QUANTITY_TRACKED"],
+    ["DUCT-MICRO-14", "HDPE Microduct 14/10 mm", "HDPE microduct, 14 mm OD / 10 mm ID, for blown micro fibre cable.", "QUANTITY_TRACKED"],
+    ["DUCT-COUPLER", "HDPE Duct Coupler", "Push-fit coupler for joining HDPE ducts.", "QUANTITY_TRACKED"],
+    ["DUCT-ENDPLUG", "HDPE Duct End Plug / Sealing Cap", "End plug and sealing cap for HDPE duct.", "QUANTITY_TRACKED"],
+  ],
+};
