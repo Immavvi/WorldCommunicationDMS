@@ -731,7 +731,8 @@ class PdfLoaExtractor:
         native = [line for line in lines if line.source_page_start in native_pages]
         if not native:
             return
-        first = min(line.source_page_start for line in native)
+        # Column headings may sit on an earlier page than the first item; read from page 1.
+        first = 1
         last = min(max(line.source_page_end for line in native) + 1, max(native_pages))
         try:
             rows = read_table_rows(path, first, last)
@@ -748,6 +749,11 @@ class PdfLoaExtractor:
                 line.extraction_outcome = "NEEDS_REVIEW"
                 continue
             rows.remove(row)
+            if not self._description_in_source(path, row):
+                issue = "Description words are not all present in the source PDF pages."
+                line.extraction_issues = [*(line.extraction_issues or []), issue]
+                line.extraction_issue = " ".join(line.extraction_issues)
+                line.extraction_outcome = "NEEDS_REVIEW"
             line.source_raw_text = row.source_text
             line.description_raw = "\n".join(row.description_lines)
             line.description = join_wrapped_lines(row.description_lines)
@@ -757,6 +763,21 @@ class PdfLoaExtractor:
             if row.unit:
                 line.unit_text = line.uom_raw = row.unit
                 line.uom_normalized = self._normalize_uom(row.unit)
+
+    @staticmethod
+    def _description_in_source(path: Path, row: TableRow) -> bool:
+        """Every word of a cell-read description must exist on the pages it was read from."""
+        try:
+            text = subprocess.run(
+                ["pdftotext", "-f", str(row.page), "-l", str(row.page_end), "-raw", str(path), "-"],
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout
+        except (OSError, subprocess.CalledProcessError):
+            return True  # Cannot verify; the geometry cross-check has already passed.
+        words = Counter(re.findall(r"[A-Za-z0-9]+", " ".join(row.description_lines)))
+        return not words - Counter(re.findall(r"[A-Za-z0-9]+", text))
 
     @staticmethod
     def _matching_table_row(line: ExtractedLine, rows: list[TableRow]) -> TableRow | None:

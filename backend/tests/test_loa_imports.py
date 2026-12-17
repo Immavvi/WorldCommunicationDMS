@@ -1591,3 +1591,72 @@ def test_boq_readiness_uses_contractual_fields_not_optional_master_mapping() -> 
         issue["field"] == "totals"
         for issue in RailwayLoaImportService.boq_readiness_issues(discrepant)
     )
+
+
+def _item_line(serial: str, quantity: str, rate: str, amount: str, page: int):
+    from decimal import Decimal
+
+    from app.services.loa_extraction import ExtractedLine
+
+    return ExtractedLine(
+        source_serial=serial,
+        quantity=Decimal(quantity),
+        rate=Decimal(rate),
+        amount=Decimal(amount),
+        description_raw="wrongly assigned text",
+        source_page_start=page,
+        source_page_end=page,
+    )
+
+
+def test_table_cells_are_read_from_page_one_so_headings_on_an_earlier_page_are_found(monkeypatch):
+    """The column headings may be printed before the first item's page (e.g. IREPS prints)."""
+    from decimal import Decimal
+    from pathlib import Path
+
+    import app.services.loa_extraction as module
+    from app.services.loa_table_geometry import TableRow
+
+    seen: dict[str, int] = {}
+
+    def fake_read(path, first_page, last_page):
+        seen["first"] = first_page
+        return [
+            TableRow(
+                2,
+                "1",
+                {Decimal("80"), Decimal("1598.30"), Decimal("127864.00")},
+                "Numbers",
+                ["1", "A", "80", "Numbers"],
+                ["Replacement of socket", "derivation joint"],
+                2,
+            )
+        ]
+
+    monkeypatch.setattr(module, "read_table_rows", fake_read)
+    monkeypatch.setattr(
+        module.PdfLoaExtractor, "_description_in_source", staticmethod(lambda path, row: True)
+    )
+    line = _item_line("1", "80", "1598.30", "127864.00", page=2)
+    module.PdfLoaExtractor()._apply_table_cells(Path("x.pdf"), [line], {1, 2, 3})
+    assert seen["first"] == 1
+    assert line.description == "Replacement of socket derivation joint"
+    assert line.extraction_outcome != "NEEDS_REVIEW"
+
+
+def test_description_words_must_exist_on_the_source_pages(monkeypatch):
+    from decimal import Decimal
+    from pathlib import Path
+
+    import app.services.loa_extraction as module
+    from app.services.loa_table_geometry import TableRow
+
+    row = TableRow(2, "1", {Decimal("1")}, None, [], ["Replacement of socket", "invented words"], 2)
+
+    class Done:
+        stdout = "Replacement of socket derivation joint"
+
+    monkeypatch.setattr(module.subprocess, "run", lambda *a, **k: Done())
+    assert not module.PdfLoaExtractor._description_in_source(Path("x.pdf"), row)
+    row.description_lines = ["Replacement of socket", "derivation joint"]
+    assert module.PdfLoaExtractor._description_in_source(Path("x.pdf"), row)
