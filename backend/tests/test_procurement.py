@@ -493,3 +493,37 @@ async def test_po_keeps_delivery_terms_special_instructions_and_free_text_model_
     assert po["delivery_date"] == "2026-12-20"
     assert po["special_instructions"].startswith("RITES fee")
     assert po["lines"][0]["model_snapshot"] == "CYGNUS 845P"
+
+
+@pytest.mark.asyncio
+async def test_oem_can_be_the_supplier_and_an_office_address_can_be_billed_and_shipped(
+    client: AsyncClient,
+):
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    data = await foundation(client, admin)
+    office = await master(
+        client,
+        admin,
+        "organization-addresses",
+        {
+            "organization_id": data["organization"]["id"],
+            "address_type": "OFFICE",
+            "label": "Katihar office",
+            "address_line_1": "Girls School Road",
+            "city": "Katihar",
+            "state": "Bihar",
+            "state_code": "10",
+            "postal_code": "854105",
+        },
+    )
+    payload = po_payload(data, "1", "INTER_STATE")
+    payload["vendor_party_id"] = data["oem"]["id"]
+    payload["billing_organization_address_id"] = office["id"]
+    payload["ship_to_organization_address_id"] = office["id"]
+    response = await client.post("/api/v1/purchase-orders", json=payload, headers=auth(admin))
+    assert response.status_code == 201, response.text
+    assert response.json()["vendor_snapshot"]["legal_name"] == "Original OEM"
+
+    customer = dict(payload, vendor_party_id=data["customer"]["id"])
+    rejected = await client.post("/api/v1/purchase-orders", json=customer, headers=auth(admin))
+    assert rejected.status_code == 422

@@ -79,8 +79,10 @@ class ProcurementService:
         project = await self._get(Project, payload.project_id, "project")
         loa = await self._validate_loa(payload.loa_id, project.id)
         vendor = await self._get(MASTER_MODELS["party"], payload.vendor_party_id, "vendor")
-        if not vendor.is_active or not any(role.role == "VENDOR" for role in vendor.roles):
-            raise AppError(422, "invalid_vendor", "The selected party is not an active vendor.")
+        if not vendor.is_active or not any(role.role in {"VENDOR", "OEM"} for role in vendor.roles):
+            raise AppError(
+                422, "invalid_vendor", "The selected party is not an active vendor or OEM supplier."
+            )
         organization = await self._get(
             MASTER_MODELS["organization"], payload.organization_id, "organization"
         )
@@ -486,11 +488,15 @@ class ProcurementService:
                 payload.ship_to_organization_address_id,
                 "shipping_address",
             )
-            if address.organization_id != organization_id or address.address_type != "SHIP_TO":
+            if address.organization_id != organization_id or address.address_type not in {
+                "SHIP_TO",
+                "OFFICE",
+                "REGISTERED",
+            }:
                 raise AppError(
                     422,
                     "invalid_shipping_address",
-                    "Select a saved SHIP_TO address for the buyer organization.",
+                    "Select a saved ship-to, office or registered buyer address.",
                 )
             return address
         address = await self._get(

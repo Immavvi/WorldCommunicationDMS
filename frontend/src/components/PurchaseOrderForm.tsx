@@ -13,7 +13,7 @@ type Row = { description: string; model: string; unit_id: string; quantity: stri
 const blankRow = (unit: string): Row => ({ description: "", model: "", unit_id: unit, quantity: "", rate: "", source: "" });
 const label = (r: MasterRecord) => String(r.data.legal_name ?? r.data.name ?? r.data.label ?? r.id);
 const inr = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const addressText = (r: MasterRecord) => [r.data.line1, r.data.line2, r.data.city, r.data.state, r.data.pincode].filter(Boolean).join(", ") || label(r);
+const addressText = (r: MasterRecord) => [r.data.address_line_1, r.data.address_line_2, r.data.city, r.data.state, r.data.postal_code].filter(Boolean).join(", ") || label(r);
 
 export function PurchaseOrderForm({ lookups, onCreate }: { lookups: PoFormLookups; onCreate: (payload: Record<string, unknown>) => Promise<void> }) {
   const { token } = useAuth();
@@ -26,6 +26,8 @@ export function PurchaseOrderForm({ lookups, onCreate }: { lookups: PoFormLookup
   const [gstRate, setGstRate] = useState("18");
   const [commitments, setCommitments] = useState<Commitment[]>([]);
   const [busy, setBusy] = useState(false);
+  const [organizationId, setOrganizationId] = useState("");
+  useEffect(() => { if (!organizationId && organizations[0]) setOrganizationId(organizations[0].id); }, [organizations, organizationId]);
   const vendor = vendors.find((v) => v.id === vendorId);
   const loa = loas.find((l) => l.id === loaId);
 
@@ -38,8 +40,8 @@ export function PurchaseOrderForm({ lookups, onCreate }: { lookups: PoFormLookup
   const subtotal = useMemo(() => rows.reduce((sum, r) => sum + amount(r), 0), [rows]);
   const rate = Number(gstRate) || 0;
   const gst = subtotal * rate / 100;
-  const billTo = addresses.filter((a) => a.data.address_type === "BILL_TO");
-  const shipTo = addresses.filter((a) => a.data.address_type === "SHIP_TO");
+  const billTo = addresses.filter((a) => ["BILL_TO", "OFFICE", "REGISTERED"].includes(String(a.data.address_type)) && (!organizationId || a.data.organization_id === organizationId));
+  const shipTo = addresses.filter((a) => ["SHIP_TO", "OFFICE", "REGISTERED"].includes(String(a.data.address_type)) && (!organizationId || a.data.organization_id === organizationId));
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -74,12 +76,14 @@ export function PurchaseOrderForm({ lookups, onCreate }: { lookups: PoFormLookup
       <FormField label="Currency"><input value="INR" disabled readOnly /></FormField>
     </FormSection>
     <FormSection title="2 · Supplier / Vendor">
-      <FormField label="Vendor *" wide><select aria-label="Vendor" value={vendorId} onChange={(e) => setVendorId(e.target.value)} required><option value="">— Select vendor —</option>{vendors.map((x) => <option value={x.id} key={x.id}>{label(x)}</option>)}</select></FormField>
+      <FormField label="Vendor *" wide><select aria-label="Vendor" value={vendorId} onChange={(e) => setVendorId(e.target.value)} required><option value="">{vendors.length ? "— Select vendor —" : "— No vendor or OEM yet —"}</option>{vendors.map((x) => <option value={x.id} key={x.id}>{label(x)}</option>)}</select></FormField>
+      {vendors.length === 0 && <p className="form-note wide">No active Vendor or OEM found. Add one under Master Data → Customers / Vendors / OEMs.</p>}
       {vendor && <dl className="party-summary"><div><dt>Company</dt><dd>{label(vendor)}</dd></div>{vendor.data.email ? <div><dt>Email</dt><dd>{String(vendor.data.email)}</dd></div> : null}{vendor.data.phone ? <div><dt>Phone</dt><dd>{String(vendor.data.phone)}</dd></div> : null}{vendor.data.pan ? <div><dt>PAN</dt><dd>{String(vendor.data.pan)}</dd></div> : null}</dl>}
     </FormSection>
     <FormSection title="3 · Bill to & Ship to" hint="Saved addresses of the buying organization.">
-      <FormField label="Buyer organization *"><select name="organization_id" required>{organizations.map((x) => <option value={x.id} key={x.id}>{label(x)}</option>)}</select></FormField>
+      <FormField label="Buyer organization *"><select name="organization_id" required value={organizationId} onChange={(e) => setOrganizationId(e.target.value)}>{organizations.map((x) => <option value={x.id} key={x.id}>{label(x)}</option>)}</select></FormField>
       <FormField label="Bill to address *"><select name="billing_id" required>{billTo.map((x) => <option value={x.id} key={x.id}>{addressText(x)}</option>)}</select></FormField>
+      {(billTo.length === 0 || shipTo.length === 0) && <p className="form-note wide">The buyer organization has no saved address. Add one under Administration → Organization settings.</p>}
       <FormField label="Ship to address *"><select name="shipping_id" required>{shipTo.map((x) => <option value={x.id} key={x.id}>{addressText(x)}</option>)}</select></FormField>
     </FormSection>
     <FormSection title="4 · LOA / project reference" hint="Choose the LOA this purchase is made against. The project and LOA date are filled in from it.">
@@ -87,7 +91,7 @@ export function PurchaseOrderForm({ lookups, onCreate }: { lookups: PoFormLookup
       <FormField label="Project *"><select aria-label="PO project" value={projectId} onChange={(e) => setProjectId(e.target.value)} required disabled={Boolean(loa)}><option value="">— Select project —</option>{projects.map((x) => <option value={x.id} key={x.id}>{x.code} — {x.name}</option>)}</select></FormField>
       {loa && <dl className="party-summary"><div><dt>LOA no.</dt><dd>{loa.loa_number}</dd></div>{loa.loa_date ? <div><dt>LOA date</dt><dd>{new Date(loa.loa_date).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</dd></div> : null}</dl>}
     </FormSection>
-    <section className="form-section"><div className="po-items-head"><h3>5 · Items</h3><button type="button" onClick={() => setRows((c) => [...c, blankRow(units[0]?.id ?? "")])}>+ Add item</button></div>
+    <section className="form-section">{units.length === 0 && <p className="form-note">No units of measure yet. Add one (e.g. Pairs, Nos) under Master Data → Units.</p>}<div className="po-items-head"><h3>5 · Items</h3><button type="button" onClick={() => setRows((c) => [...c, blankRow(units[0]?.id ?? "")])}>+ Add item</button></div>
       <div className="po-items-scroll"><table className="po-items"><thead><tr><th>S.No.</th><th>Description of goods / services *</th><th>Model / Part No.</th><th>UOM *</th><th>Qty *</th><th>Rate (₹) *</th><th className="num">Amount (₹)</th>{loaId && <th>LOA item</th>}<th aria-label="Remove" /></tr></thead>
         <tbody>{rows.map((r, i) => <tr key={i}><td>{i + 1}</td>
           <td><textarea aria-label={`Description ${i + 1}`} rows={2} required maxLength={2000} value={r.description} onChange={(e) => setRow(i, { description: e.target.value })} /></td>
