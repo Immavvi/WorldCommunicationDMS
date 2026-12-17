@@ -416,7 +416,9 @@ class QuotationService:
             oem_party_id=item.oem_party_id,
             description_snapshot=description,
             oem_snapshot=oem.legal_name if oem else None,
-            model_snapshot=model.model_number if model else (item.model_number or "").strip() or None,
+            model_snapshot=model.model_number
+            if model
+            else (item.model_number or "").strip() or None,
             hsn_snapshot=hsn_text,
             unit_snapshot=unit_text,
             quantity=item.quantity,
