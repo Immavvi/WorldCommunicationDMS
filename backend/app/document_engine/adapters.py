@@ -1,4 +1,7 @@
 from dataclasses import dataclass, field
+from decimal import Decimal
+
+from app.core.number_words import inr_amount_in_words
 
 
 @dataclass
@@ -48,13 +51,19 @@ def _gst(line):
     return " / ".join(values)
 
 
+def _unit_label(value):
+    """Unit snapshots are stored as 'CODE - Name'; show it once when both parts are equal."""
+    code, separator, name = (value or "").partition(" - ")
+    return code if separator and code.strip().lower() == name.strip().lower() else value
+
+
 def _commercial_lines(record, quantity_name, rate_name, description_name="description_snapshot"):
     return [
         RenderLine(
             number=line.line_number,
             description=getattr(line, description_name),
             hsn=getattr(line, "hsn_snapshot", None) or getattr(line, "hsn_code", None),
-            unit=line.unit_snapshot,
+            unit=_unit_label(line.unit_snapshot),
             quantity=getattr(line, quantity_name),
             rate=getattr(line, rate_name),
             discount=line.discount_percent,
@@ -154,7 +163,8 @@ def purchase_order(record):
                 ("WORLD COMMUNICATION DOCUMENT NUMBER", record.po_number),
                 ("DATE", str(record.po_date)),
                 ("PROCUREMENT TYPE / INTENDED USE", getattr(record, "procurement_type", None)),
-                ("PROJECT NAME / LOA NUMBER", _project_loa(record)),
+                ("PROJECT NAME", _project_loa_parts(record)[0]),
+                ("LOA NUMBER", _project_loa_parts(record)[1]),
                 ("LOA DATE", getattr(record, "loa_date_snapshot", None)),
                 ("RAILWAY ZONE", getattr(record, "railway_zone_snapshot", None)),
                 ("RAILWAY DIVISION", getattr(record, "railway_division_snapshot", None)),
@@ -193,6 +203,7 @@ def purchase_order(record):
         lines,
         True,
         _totals(record),
+        inr_amount_in_words(Decimal(str(record.grand_total))),
         payment_terms=record.payment_terms_snapshot,
         terms=record.terms_override_text or (record.terms_snapshot or {}).get("content"),
         special_instructions=record.special_instructions,
@@ -412,7 +423,7 @@ def _snapshot_value(record, snapshot_name, key):
     return value.get(key)
 
 
-def _project_loa(record):
+def _project_loa_parts(record):
     project = getattr(record, "project_snapshot", None) or {}
     loa = getattr(record, "loa_snapshot", None) or {}
     project_name = (
@@ -423,6 +434,11 @@ def _project_loa(record):
     loa_number = (
         getattr(record, "loa_number_snapshot", None) or loa.get("loa_number") or loa.get("number")
     )
+    return project_name, loa_number
+
+
+def _project_loa(record):
+    project_name, loa_number = _project_loa_parts(record)
     if not project_name and not loa_number:
         return None
     return " / ".join(value for value in (project_name, loa_number) if value)

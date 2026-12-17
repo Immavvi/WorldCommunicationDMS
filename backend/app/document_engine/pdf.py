@@ -387,6 +387,8 @@ def _identity_card(document, body, small, width):
                 "WORLD COMMUNICATION DOCUMENT NUMBER",
                 "DATE",
                 "PROJECT NAME / LOA NUMBER",
+                "PROJECT NAME",
+                "LOA NUMBER",
                 "RAILWAY DIVISION",
             }
             row.extend(
@@ -497,11 +499,13 @@ def _line_table(document, body, small):
             "OEM / Make",
             "Model / Part No.",
             "HSN/SAC",
-            "Qty / UOM",
-            "Purchase Rate / Tax",
+            "Qty",
+            "UOM",
+            "Purchase Rate",
+            "Tax",
             "Amount",
         ]
-        widths = [9, 75, 30, 32, 22, 27, 32, 33]
+        widths = [9, 62, 26, 30, 18, 22, 14, 27, 24, 28]
         rows = [
             [
                 line.number,
@@ -509,10 +513,10 @@ def _line_table(document, body, small):
                 line.oem or "-",
                 line.model or "-",
                 line.hsn or "-",
-                f"{indian_number(line.quantity, 4)} {line.unit}",
-                Paragraph(
-                    f"{escape(currency(line.rate))}<br/>{escape(line.gst or 'Tax: -')}", small
-                ),
+                indian_number(line.quantity, 4),
+                line.unit or "-",
+                currency(line.rate),
+                Paragraph(escape(line.gst or "-"), small),
                 currency(line.amount),
             ]
             for line in document.lines
@@ -556,6 +560,7 @@ def _line_table(document, body, small):
             for line in document.lines
         ]
     table = Table([headers, *rows], colWidths=[value * mm for value in widths], repeatRows=1)
+    purchase_order = document.kind == "purchase_order"
     table.setStyle(
         TableStyle(
             [
@@ -564,7 +569,15 @@ def _line_table(document, body, small):
                 ("FONTNAME", (0, 0), (-1, -1), body.fontName),
                 ("FONTSIZE", (0, 0), (-1, -1), 7),
                 ("ALIGN", (0, 0), (0, -1), "CENTER"),
-                ("ALIGN", (4, 1), (-1, -1), "RIGHT"),
+                *(
+                    [
+                        ("ALIGN", (5, 1), (5, -1), "RIGHT"),
+                        ("ALIGN", (7, 1), (7, -1), "RIGHT"),
+                        ("ALIGN", (9, 1), (9, -1), "RIGHT"),
+                    ]
+                    if purchase_order
+                    else [("ALIGN", (4, 1), (-1, -1), "RIGHT")]
+                ),
                 ("VALIGN", (0, 0), (-1, -1), "TOP"),
                 ("GRID", (0, 0), (-1, -1), 0.35, TAN),
                 ("ROWBACKGROUNDS", (0, 1), (-1, -1), [IVORY, colors.HexColor("#F5EFE4")]),

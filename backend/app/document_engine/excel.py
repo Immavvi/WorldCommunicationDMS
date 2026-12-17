@@ -148,6 +148,8 @@ def _identity_and_party(sheet, document, row, max_col):
                     "WORLD COMMUNICATION DOCUMENT NUMBER",
                     "DATE",
                     "PROJECT NAME / LOA NUMBER",
+                    "PROJECT NAME",
+                    "LOA NUMBER",
                     "RAILWAY DIVISION",
                 },
             )
@@ -586,7 +588,7 @@ def _document_date(document):
 
 def _continuation_context(document):
     for label, value in document.identity:
-        if label == "PROJECT NAME / LOA NUMBER":
+        if label in {"PROJECT NAME / LOA NUMBER", "PROJECT NAME"}:
             text = f"Project / LOA: {value}"
             return text if len(text) <= 45 else f"{text[:42]}..."
     return ""
