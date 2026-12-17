@@ -63,6 +63,7 @@ class ProformaInvoice(Base):
         ForeignKey("terms_condition_versions.id")
     )
     tax_mode: Mapped[str] = mapped_column(String(20))
+    custom_reference: Mapped[str | None] = mapped_column(String(255))
     notes: Mapped[str | None] = mapped_column(Text)
     special_instructions: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(20), default="DRAFT", server_default="DRAFT")

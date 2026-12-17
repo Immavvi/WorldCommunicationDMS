@@ -55,6 +55,7 @@ class PiCreate(BaseModel):
     payment_term_id: UUID | None = None
     terms_version_id: UUID | None = None
     tax_mode: str = Field(pattern="^(INTRA_STATE|INTER_STATE)$")
+    custom_reference: str | None = Field(default=None, max_length=255)
     notes: str | None = Field(default=None, max_length=10000)
     special_instructions: str | None = Field(default=None, max_length=10000)
     round_off: Decimal = Field(
@@ -134,6 +135,7 @@ class PiResponse(BaseModel):
     railway_authority_id: UUID | None
     status: str
     tax_mode: str
+    custom_reference: str | None = None
     notes: str | None
     special_instructions: str | None
     subtotal: Decimal

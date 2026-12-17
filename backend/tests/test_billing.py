@@ -239,12 +239,13 @@ async def test_pi_totals_snapshots_workflow_and_billable_quantity(client: AsyncC
     data = await pi_foundation(client, admin, super_admin)
     created = await client.post(
         "/api/v1/proforma-invoices",
-        json=pi_payload(data),
+        json={**pi_payload(data), "custom_reference": "Our letter SNT/12"},
         headers=auth(admin),
     )
     assert created.status_code == 201, created.text
     pi = created.json()
     assert pi["pi_number"] == "PI-000001"
+    assert pi["custom_reference"] == "Our letter SNT/12"
     assert pi["subtotal"] == "400.00"
     assert pi["discount_amount"] == "40.00"
     assert pi["taxable_amount"] == "360.00"

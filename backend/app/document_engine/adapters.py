@@ -225,7 +225,9 @@ def proforma_invoice(record):
             [
                 ("WORLD COMMUNICATION DOCUMENT NUMBER", record.pi_number),
                 ("DATE", str(record.pi_date)),
-                ("PROJECT NAME / LOA NUMBER", _project_loa(record)),
+                ("REFERENCE", getattr(record, "custom_reference", None)),
+                ("LOA NUMBER", _project_loa_parts(record)[1]),
+                ("PROJECT NAME", _project_loa_parts(record)[0]),
                 ("LOA DATE", getattr(record, "loa_date_snapshot", None)),
                 ("RAILWAY DIVISION", _reference(record.division_snapshot)),
                 (
