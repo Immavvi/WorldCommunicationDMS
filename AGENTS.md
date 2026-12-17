@@ -18,7 +18,6 @@ The system is designed to manage the complete lifecycle of Railway-related busin
 - Dispatch
 - Challans
 - Railway receiving / acknowledgements
-- Assets and serial-number tracking
 - Installation
 - Billing
 - Tax Invoices
@@ -42,7 +41,6 @@ Project
 → Dispatch
 → Challan
 → Receiving
-→ Asset
 → Billing
 → Tax Invoice
 → Payment
@@ -134,7 +132,6 @@ The database is logically divided into:
 - Project and Contract
 - Procurement
 - Logistics
-- Assets
 - Billing and Finance
 - Documents
 - Workflow
@@ -189,8 +186,6 @@ Important entities include:
 - Challan lines
 - Material receipts
 - Material receipt lines
-- Assets
-- Asset movements
 - Installations
 - Warranties
 - Billing records
@@ -291,7 +286,6 @@ Primary responsibility:
 - Dispatch
 - Challans
 - Receiving
-- Assets
 - Billing preparation
 - Tax Invoice preparation
 - Documents
@@ -562,7 +556,6 @@ The system will support dashboards and reports including:
 - Logistics
 - Challan Register
 - Receiving
-- Asset Register
 - Billing
 - Receivables
 - Payments
@@ -654,7 +647,6 @@ Project
 → Dispatch
 → Challan
 → Receiving
-→ Asset
 → Billing
 → Invoice
 → Payment
@@ -745,16 +737,15 @@ The initial implementation sequence is:
 11. Dispatch
 12. Challan
 13. Receiving
-14. Assets
-15. Billing
-16. Tax Invoice
-17. Payments
-18. Documents
-19. Workflow
-20. Alerts
-21. Reports / Dashboard
-22. Testing and Hardening
-23. Deployment
+14. Billing
+15. Tax Invoice
+16. Payments
+17. Documents
+18. Workflow
+19. Alerts
+20. Reports / Dashboard
+21. Testing and Hardening
+22. Deployment
 
 Do not begin the next major module until the previous module meets its completion criteria unless explicitly instructed otherwise.
 
