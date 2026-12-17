@@ -124,11 +124,10 @@ export function QuotationsPage() {
 
       <FormSection title="1 · Quotation type & customer" hint="Railway quotations are addressed to a railway authority (for example Sr.DSTE of a division). Other customers are quoted by company.">
         <FormField label="Quotation type *"><select aria-label="Quotation type" value={scope} onChange={(e) => { setScope(e.target.value); setBillId(""); setShipId(""); }}><option value="RAILWAY">Railway</option><option value="NON_RAILWAY">Non-Railway (normal customer)</option></select></FormField>
-        <FormField label={railway ? "Customer (the Railway body) *" : "Customer *"} hint={railway ? "One customer record, e.g. “Indian Railways”. You do not create each Sr.DSTE as a customer." : undefined}>
+        <FormField label={railway ? "Customer (the Railway body) *" : "Customer *"}>
           <select aria-label="Customer" required value={customer} onChange={(e) => { setCustomer(e.target.value); setBillId(""); setShipId(""); }}><option value="">— Select customer —</option>{customers.map((x) => <option key={x.id} value={x.id}>{label(x)}</option>)}</select></FormField>
         <div className="ship-add wide-block">
           {railway && !hasIndianRailways && <button type="button" onClick={() => void addIndianRailways()}>+ Add “Indian Railways” as a customer (one time)</button>}
-          {railway && hasIndianRailways && <small>Indian Railways is the customer for every Railway quotation. Each railway authority (Sr.DSTE etc.) keeps its own address below.</small>}
           {!railway && <><button type="button" onClick={() => setNewCustomer((x) => x === null ? "" : null)}>{newCustomer === null ? "+ Add a new customer" : "Cancel new customer"}</button>
             {newCustomer !== null && <div className="ship-add-grid"><FormField label="Customer name *"><input aria-label="New customer name" value={newCustomer} onChange={(e) => setNewCustomer(e.target.value)} /></FormField><button type="button" className="button-primary" onClick={() => void addCustomer(newCustomer)}>Save and use this customer</button></div>}</>}
         </div>
@@ -150,7 +149,8 @@ export function QuotationsPage() {
       <FormSection title="3 · Bill to & Ship to" hint={railway ? "Saved addresses of the selected railway authority." : "Saved addresses of the selected customer."}>
         <FormField label="Bill-to address *"><select aria-label="Bill-to address" required value={billId} onChange={(e) => setBillId(e.target.value)}><option value="">— Select bill-to —</option>{addressOptions.map((x) => <option key={x.id} value={x.id}>{addressLabel(x)}</option>)}</select></FormField>
         <FormField label="Ship-to address" hint="Leave as is if delivery goes to the bill-to address."><select aria-label="Ship-to address" value={shipId} onChange={(e) => setShipId(e.target.value)}><option value="">Same as bill-to</option>{addressOptions.map((x) => <option key={x.id} value={x.id}>{addressLabel(x)}</option>)}</select></FormField>
-        {token && <QuickAddAddress token={token} kind={railway ? "railway" : "party"} ownerId={railway ? authorityId : customer} onSaved={async (id) => { await load(); setBillId(id); }} />}
+        {token && <><QuickAddAddress token={token} kind={railway ? "railway" : "party"} ownerId={railway ? authorityId : customer} purpose="BILL_TO" onSaved={async (id) => { await load(); setBillId(id); }} />
+          <QuickAddAddress token={token} kind={railway ? "railway" : "party"} ownerId={railway ? authorityId : customer} purpose="SHIP_TO" onSaved={async (id) => { await load(); setShipId(id); }} /></>}
       </FormSection>
 
       <section className="form-section"><div className="po-items-head"><h3>4 · Items quoted</h3><button type="button" onClick={() => setRows((c) => [...c, blank(units[0]?.id)])}>+ Add item</button></div>
