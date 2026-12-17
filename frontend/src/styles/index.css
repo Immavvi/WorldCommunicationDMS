@@ -164,3 +164,10 @@ button.danger:disabled{opacity:.45;cursor:not-allowed}
 .po-field{grid-template-columns:110px minmax(0,1fr)}
 .po-field dd{overflow-wrap:anywhere;word-break:break-word}
 .po-note{margin:0;padding:10px 14px;border-radius:10px;background:#fdf3dc;color:#5a3d0a;font-size:.9rem}
+
+.po-form .form-section legend{font-size:14px;font-weight:800;color:#3a1f0b;letter-spacing:.04em;text-transform:uppercase}
+.po-form .form-field>span{font-weight:700;color:#3a1f0b;font-size:13px}
+.po-form .form-field small{color:#6b5238}
+.po-items select+textarea,.po-items select+input{margin-top:6px}
+.po-form .po-items-head h3{font-size:14px;font-weight:800;color:#3a1f0b;letter-spacing:.04em;text-transform:uppercase}
+.po-form .po-totals div{display:flex;justify-content:space-between;gap:24px}

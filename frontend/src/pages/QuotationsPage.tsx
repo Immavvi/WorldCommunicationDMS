@@ -1,19 +1,179 @@
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+
+import { ApiError } from "../api/client";
 import { listMasterData, listTermsVersions, type MasterRecord, type TermsVersion } from "../api/masterData";
 import { createQuotation, listQuotations, type Quotation } from "../api/quotations";
 import { useAuth } from "../auth/AuthContext";
+import { FormField, FormSection } from "../components/FormField";
 import { PageHero } from "../components/PageHero";
 import { RegisterRow } from "../components/RegisterRow";
 
 const resources = ["parties", "party-addresses", "organizations", "gst-registrations", "payment-terms", "terms-condition-sets", "products", "units", "railway-zones", "railway-divisions", "railway-authorities", "railway-authority-addresses"];
-const label = (x: MasterRecord) => String(x.data.legal_name ?? x.data.name ?? x.data.label ?? x.data.registered_name ?? x.data.code ?? x.id);
+const label = (x?: MasterRecord) => String(x?.data.legal_name ?? x?.data.name ?? x?.data.label ?? x?.data.registered_name ?? x?.data.code ?? x?.id ?? "");
+const addressLabel = (x: MasterRecord) => [x.data.label, x.data.address_line_1, x.data.city, x.data.state].filter(Boolean).join(", ") || label(x);
+const inr = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+type Row = { productId: string; description: string; unitId: string; unitText: string; quantity: string; rate: string; discount: string };
+const blank = (unitId = ""): Row => ({ productId: "", description: "", unitId, unitText: "", quantity: "", rate: "", discount: "" });
 
 export function QuotationsPage() {
-  const { token } = useAuth(); const [items, setItems] = useState<Quotation[]>([]); const [masters, setMasters] = useState<Record<string, MasterRecord[]>>({}); const [versions, setVersions] = useState<TermsVersion[]>([]); const [customer, setCustomer] = useState(""); const [scope, setScope] = useState("NON_RAILWAY"); const [product, setProduct] = useState("");
-  const load = useCallback(async () => { if (!token) return; const [quotes, ...lists] = await Promise.all([listQuotations(token), ...resources.map((r) => listMasterData(token, r))]); setItems(quotes); const mapped = Object.fromEntries(resources.map((r, i) => [r, lists[i].items])); setMasters(mapped); const set = mapped["terms-condition-sets"]?.[0]; setVersions(set ? await listTermsVersions(token, set.id) : []); }, [token]); useEffect(() => { void load(); }, [load]);
-  async function create(event: FormEvent<HTMLFormElement>) { event.preventDefault(); if (!token) return; const form = event.currentTarget; const d = new FormData(form); const railway = scope === "RAILWAY"; await createQuotation(token, { quotation_date: d.get("date"), validity_date: d.get("validity") || undefined, customer_party_id: customer, business_scope: scope, bill_to_party_address_id: railway ? undefined : d.get("bill_party"), ship_to_party_address_id: railway ? undefined : d.get("ship_party") || undefined, railway_zone_id: railway ? d.get("zone") || undefined : undefined, railway_division_id: railway ? d.get("division") : undefined, railway_authority_id: railway ? d.get("authority") : undefined, bill_to_railway_address_id: railway ? d.get("bill_railway") : undefined, ship_to_railway_address_id: railway ? d.get("ship_railway") || undefined : undefined, organization_id: d.get("organization"), gst_registration_id: d.get("gst"), payment_term_id: d.get("payment") || undefined, terms_version_id: d.get("terms") || undefined, subject: d.get("subject"), enquiry_reference: d.get("enquiry") || undefined, tax_mode: d.get("tax_mode") || undefined, place_of_supply_state: d.get("state") || undefined, place_of_supply_state_code: d.get("state_code") || undefined, lines: [{ product_id: product || undefined, description: product ? undefined : d.get("description"), unit_id: product ? undefined : d.get("unit") || undefined, unit_text: product ? undefined : d.get("unit_text") || undefined, quantity: d.get("quantity"), quoted_rate: d.get("rate"), discount_percent: d.get("discount") || "0", cgst_percent: d.get("cgst") || "0", sgst_percent: d.get("sgst") || "0", igst_percent: d.get("igst") || "0" }] }); form.reset(); setCustomer(""); setProduct(""); await load(); }
-  const addresses = (masters["party-addresses"] ?? []).filter((x) => x.data.party_id === customer); const customerOptions = (masters.parties ?? []).filter((x) => Array.isArray(x.data.roles) && x.data.roles.includes("CUSTOMER"));
-  return <section className="module-page space-y-8"><PageHero eyebrow="SALES & FINANCE" title={"Quotation Management"} description="Prepare pre-contract Railway and non-Railway commercial offers." /><form onSubmit={create} className="grid gap-2 rounded border p-4 md:grid-cols-3"><h2 className="text-xl md:col-span-3">Create quotation</h2><select aria-label="Business scope" value={scope} onChange={(e) => setScope(e.target.value)}><option value="NON_RAILWAY">Non-Railway</option><option value="RAILWAY">Railway</option></select><select aria-label="Customer" value={customer} onChange={(e) => setCustomer(e.target.value)} required><option value="">Select customer</option>{customerOptions.map((x) => <option key={x.id} value={x.id}>{label(x)}</option>)}</select><input name="date" aria-label="Quotation date" type="date" required/><input name="validity" aria-label="Validity date" type="date"/><input name="subject" placeholder="Subject / title" required/><input name="enquiry" placeholder="Enquiry / tender reference"/><select name="organization" aria-label="Organization" required><option value="">Select organization</option>{(masters.organizations ?? []).map((x) => <option key={x.id} value={x.id}>{label(x)}</option>)}</select><select name="gst" aria-label="GST registration" required><option value="">Select GST</option>{(masters["gst-registrations"] ?? []).filter((x) => x.data.organization_id).map((x) => <option key={x.id} value={x.id}>{label(x)}</option>)}</select><select name="payment" aria-label="Payment terms"><option value="">No payment terms</option>{(masters["payment-terms"] ?? []).map((x) => <option key={x.id} value={x.id}>{label(x)}</option>)}</select><select name="terms" aria-label="Terms version"><option value="">No T&amp;C</option>{versions.map((x) => <option key={x.id} value={x.id}>Version {x.version}</option>)}</select>{railwayFields(scope, masters)}{scope === "NON_RAILWAY" && <><select name="bill_party" aria-label="Bill-to" required><option value="">Select bill-to</option>{addresses.map((x) => <option key={x.id} value={x.id}>{label(x)}</option>)}</select><select name="ship_party" aria-label="Ship-to"><option value="">Same as bill-to</option>{addresses.map((x) => <option key={x.id} value={x.id}>{label(x)}</option>)}</select></>}<h3 className="md:col-span-3">Commercial line</h3><select aria-label="Product" value={product} onChange={(e) => setProduct(e.target.value)}><option value="">Free-text item</option>{(masters.products ?? []).map((x) => <option key={x.id} value={x.id}>{label(x)}</option>)}</select>{!product && <><input name="description" placeholder="Description" required/><select name="unit" aria-label="UOM"><option value="">Custom UOM</option>{(masters.units ?? []).map((x) => <option key={x.id} value={x.id}>{label(x)}</option>)}</select><input name="unit_text" placeholder="Custom UOM"/></>}<input name="quantity" type="number" step="0.0001" placeholder="Quantity" required/><input name="rate" type="number" step="0.01" placeholder="Quoted rate" required/><input name="discount" type="number" step="0.0001" placeholder="Discount %"/><input name="cgst" placeholder="CGST %"/><input name="sgst" placeholder="SGST %"/><input name="igst" placeholder="IGST %"/><select name="tax_mode" aria-label="Tax mode"><option value="">Automatic tax mode</option><option value="INTRA_STATE">Intra-state</option><option value="INTER_STATE">Inter-state</option></select><input name="state" placeholder="Place of supply state"/><input name="state_code" placeholder="State code" maxLength={2}/><button>Create draft quotation</button></form><section className="module-register"><h2>Quotation register</h2>{items.map((x) => <RegisterRow key={x.id} to={`/quotations/${x.id}`} title={`${x.quotation_number} / Rev ${x.revision_number}`} meta={[x.customer_snapshot.legal_name]} amount={`₹${x.grand_total}`} status={x.status} badge={x.is_latest ? "Latest" : undefined} />)}</section></section>;
-}
+  const { token } = useAuth();
+  const [items, setItems] = useState<Quotation[]>([]);
+  const [masters, setMasters] = useState<Record<string, MasterRecord[]>>({});
+  const [versions, setVersions] = useState<TermsVersion[]>([]);
+  const [scope, setScope] = useState("RAILWAY");
+  const [customer, setCustomer] = useState("");
+  const [zoneId, setZoneId] = useState("");
+  const [divisionId, setDivisionId] = useState("");
+  const [authorityId, setAuthorityId] = useState("");
+  const [billId, setBillId] = useState("");
+  const [shipId, setShipId] = useState("");
+  const [termsId, setTermsId] = useState("");
+  const [gstRate, setGstRate] = useState("18");
+  const [manualMode, setManualMode] = useState("");
+  const [pos, setPos] = useState({ state: "", code: "" });
+  const [rows, setRows] = useState<Row[]>([blank()]);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-function railwayFields(scope: string, masters: Record<string, MasterRecord[]>) { if (scope !== "RAILWAY") return null; return <><select name="zone" aria-label="Railway zone"><option value="">Select zone</option>{(masters["railway-zones"] ?? []).map((x) => <option key={x.id} value={x.id}>{label(x)}</option>)}</select><select name="division" aria-label="Railway division" required><option value="">Select division</option>{(masters["railway-divisions"] ?? []).map((x) => <option key={x.id} value={x.id}>{label(x)}</option>)}</select><select name="authority" aria-label="Railway authority" required><option value="">Select authority</option>{(masters["railway-authorities"] ?? []).map((x) => <option key={x.id} value={x.id}>{label(x)}</option>)}</select><select name="bill_railway" aria-label="Railway bill-to" required><option value="">Select bill-to</option>{(masters["railway-authority-addresses"] ?? []).map((x) => <option key={x.id} value={x.id}>{label(x)}</option>)}</select><select name="ship_railway" aria-label="Railway ship-to"><option value="">No ship-to</option>{(masters["railway-authority-addresses"] ?? []).map((x) => <option key={x.id} value={x.id}>{label(x)}</option>)}</select></>; }
+  const load = useCallback(async () => {
+    if (!token) return;
+    try {
+      const [quotes, ...lists] = await Promise.all([listQuotations(token), ...resources.map((r) => listMasterData(token, r))]);
+      setItems(quotes);
+      const mapped = Object.fromEntries(resources.map((r, i) => [r, lists[i].items])) as Record<string, MasterRecord[]>;
+      setMasters(mapped);
+      const sets = mapped["terms-condition-sets"].filter((x) => ["SALES_QUOTATION", "GENERAL", "RAILWAY", "NON_RAILWAY"].includes(String(x.data.context)));
+      setVersions((await Promise.all(sets.map(async (x) => (await listTermsVersions(token, x.id)).map((v) => ({ ...v, set_name: label(x), context: String(x.data.context) }))))).flat());
+    } catch (e) { setError(e instanceof ApiError ? e.message : "Unable to load quotations."); }
+  }, [token]);
+  useEffect(() => { void load(); }, [load]);
+
+  // World Communication is the issuer; pick it and its GST registration automatically.
+  const organization = (masters.organizations ?? []).find((x) => x.data.is_primary) ?? (masters.organizations ?? [])[0];
+  const gstRegs = (masters["gst-registrations"] ?? []).filter((x) => x.data.organization_id === organization?.id);
+  const gst = gstRegs.find((x) => x.data.is_default) ?? gstRegs[0];
+
+  const customers = (masters.parties ?? []).filter((x) => Array.isArray(x.data.roles) && x.data.roles.includes("CUSTOMER"));
+  const railway = scope === "RAILWAY";
+  const divisions = (masters["railway-divisions"] ?? []).filter((x) => !zoneId || x.data.zone_id === zoneId);
+  const authorities = (masters["railway-authorities"] ?? []).filter((x) => !divisionId || x.data.division_id === divisionId);
+  const authorityAddresses = (masters["railway-authority-addresses"] ?? []).filter((x) => !authorityId || x.data.authority_id === authorityId);
+  const partyAddresses = (masters["party-addresses"] ?? []).filter((x) => x.data.party_id === customer);
+  const addressOptions = railway ? authorityAddresses : partyAddresses;
+  const termsOptions = versions.filter((v) => ["SALES_QUOTATION", "GENERAL", scope].includes(v.context ?? ""));
+  const selectedTerms = versions.find((v) => v.id === termsId);
+  const units = masters.units ?? [];
+
+  const bill = addressOptions.find((x) => x.id === billId);
+  const ship = addressOptions.find((x) => x.id === shipId) ?? bill;
+  const destCode = String(ship?.data.state_code ?? "");
+  const orgCode = String(gst?.data.state_code ?? "");
+  const autoMode = destCode && orgCode ? (destCode === orgCode ? "INTRA_STATE" : "INTER_STATE") : "";
+  const mode = autoMode || manualMode;
+  const rate = Number(gstRate) || 0;
+
+  const setRow = (i: number, patch: Partial<Row>) => setRows((c) => c.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const lineNet = (r: Row) => (Number(r.quantity) || 0) * (Number(r.rate) || 0) * (1 - (Number(r.discount) || 0) / 100);
+  const taxable = useMemo(() => rows.reduce((s, r) => s + lineNet(r), 0), [rows]);
+  const tax = taxable * rate / 100;
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!token || !organization || !gst) { setError("World Communication's GST registration is missing. Add it under Master Data → GST Registrations."); return; }
+    if (!mode) { setError("Choose the tax type: the state of the bill-to / ship-to address is not known."); return; }
+    const d = new FormData(event.currentTarget);
+    setBusy(true);
+    try {
+      await createQuotation(token, {
+        quotation_date: d.get("date"), validity_date: d.get("validity") || undefined, customer_party_id: customer, business_scope: scope,
+        railway_zone_id: railway ? zoneId || undefined : undefined, railway_division_id: railway ? divisionId : undefined, railway_authority_id: railway ? authorityId : undefined,
+        bill_to_party_address_id: railway ? undefined : billId, ship_to_party_address_id: railway ? undefined : shipId || undefined,
+        bill_to_railway_address_id: railway ? billId : undefined, ship_to_railway_address_id: railway ? shipId || undefined : undefined,
+        organization_id: organization.id, gst_registration_id: gst.id, payment_term_id: d.get("payment") || undefined, terms_version_id: termsId || undefined,
+        subject: d.get("subject"), enquiry_reference: d.get("enquiry") || undefined, enquiry_date: d.get("enquiry_date") || undefined,
+        tax_mode: mode, place_of_supply_state: autoMode ? undefined : pos.state || undefined, place_of_supply_state_code: autoMode ? undefined : pos.code || undefined,
+        notes: d.get("notes") || undefined, special_instructions: d.get("special_instructions") || undefined,
+        lines: rows.map((r) => ({
+          product_id: r.productId || undefined, description: r.productId ? undefined : r.description, unit_id: r.unitId || undefined, unit_text: r.unitId ? undefined : r.unitText || undefined,
+          quantity: r.quantity, quoted_rate: r.rate, discount_percent: r.discount || "0",
+          cgst_percent: mode === "INTRA_STATE" ? String(rate / 2) : "0", sgst_percent: mode === "INTRA_STATE" ? String(rate / 2) : "0", igst_percent: mode === "INTER_STATE" ? String(rate) : "0",
+        })),
+      });
+      event.currentTarget.reset(); setRows([blank(units[0]?.id)]); setBillId(""); setShipId(""); setTermsId(""); setError(null); await load();
+    } catch (e) { setError(e instanceof ApiError ? e.message : "Unable to create the quotation."); } finally { setBusy(false); }
+  }
+
+  return <section className="module-page space-y-8"><PageHero eyebrow="SALES & FINANCE" title="Quotation Management" description="Prepare pre-contract Railway and non-Railway commercial offers." />
+    {error && <p role="alert">{error}</p>}
+    <form onSubmit={(e) => void submit(e)} className="po-form" aria-label="New quotation">
+      <header className="po-form-head"><h2>New Quotation</h2><p>Issued by <strong>{label(organization) || "World Communication"}</strong>{gst ? <> · GSTIN <strong>{String(gst.data.gstin)}</strong></> : null}. GST is added at {rate}% below.</p></header>
+
+      <FormSection title="1 · Quotation type & customer" hint="Railway quotations are addressed to a railway authority (for example Sr.DSTE of a division). Other customers are quoted by company.">
+        <FormField label="Quotation type *"><select aria-label="Quotation type" value={scope} onChange={(e) => { setScope(e.target.value); setBillId(""); setShipId(""); }}><option value="RAILWAY">Railway</option><option value="NON_RAILWAY">Non-Railway (normal customer)</option></select></FormField>
+        <FormField label={railway ? "Customer (the Railway body) *" : "Customer *"} hint={railway ? "One customer record, e.g. “Indian Railways”. You do not create each Sr.DSTE as a customer." : undefined}>
+          <select aria-label="Customer" required value={customer} onChange={(e) => { setCustomer(e.target.value); setBillId(""); setShipId(""); }}><option value="">— Select customer —</option>{customers.map((x) => <option key={x.id} value={x.id}>{label(x)}</option>)}</select></FormField>
+        {customers.length === 0 && <p className="form-note wide">No customer exists yet. Add one under Master Data → Parties with the role CUSTOMER{railway ? " (for Railway work create a single “Indian Railways” customer)" : ""}.</p>}
+        {railway && <>
+          <FormField label="Railway zone"><select aria-label="Railway zone" value={zoneId} onChange={(e) => { setZoneId(e.target.value); setDivisionId(""); setAuthorityId(""); }}><option value="">— All zones —</option>{(masters["railway-zones"] ?? []).map((x) => <option key={x.id} value={x.id}>{String(x.data.code ?? "")} — {label(x)}</option>)}</select></FormField>
+          <FormField label="Railway division *"><select aria-label="Railway division" required value={divisionId} onChange={(e) => { setDivisionId(e.target.value); setAuthorityId(""); }}><option value="">— Select division —</option>{divisions.map((x) => <option key={x.id} value={x.id}>{label(x)}</option>)}</select></FormField>
+          <FormField label="Addressed to — Railway authority *" hint="The officer the quotation is addressed to, e.g. Sr.DSTE/Adra."><select aria-label="Railway authority" required value={authorityId} onChange={(e) => { setAuthorityId(e.target.value); setBillId(""); setShipId(""); }}><option value="">— Select authority —</option>{authorities.map((x) => <option key={x.id} value={x.id}>{label(x)}</option>)}</select></FormField>
+        </>}
+      </FormSection>
+
+      <FormSection title="2 · Quotation details">
+        <FormField label="Quotation date *" hint="The date printed on the quotation."><input name="date" type="date" required defaultValue={new Date().toISOString().slice(0, 10)} /></FormField>
+        <FormField label="Valid until" hint="Last date on which these rates can be accepted."><input name="validity" type="date" /></FormField>
+        <FormField label="Subject *" hint="The heading of the quotation, e.g. “Supply and installation of CCTV at Adra yard”." wide><input name="subject" required maxLength={500} /></FormField>
+        <FormField label="Customer's enquiry / tender reference" hint="The letter, enquiry or tender number you are replying to."><input name="enquiry" maxLength={255} /></FormField>
+        <FormField label="Enquiry / tender date" hint="Date of that letter or tender."><input name="enquiry_date" type="date" /></FormField>
+      </FormSection>
+
+      <FormSection title="3 · Bill to & Ship to" hint={railway ? "Saved addresses of the selected railway authority." : "Saved addresses of the selected customer."}>
+        <FormField label="Bill-to address *"><select aria-label="Bill-to address" required value={billId} onChange={(e) => setBillId(e.target.value)}><option value="">— Select bill-to —</option>{addressOptions.map((x) => <option key={x.id} value={x.id}>{addressLabel(x)}</option>)}</select></FormField>
+        <FormField label="Ship-to address" hint="Leave as is if delivery goes to the bill-to address."><select aria-label="Ship-to address" value={shipId} onChange={(e) => setShipId(e.target.value)}><option value="">Same as bill-to</option>{addressOptions.map((x) => <option key={x.id} value={x.id}>{addressLabel(x)}</option>)}</select></FormField>
+        {addressOptions.length === 0 && <p className="form-note wide">{railway ? (authorityId ? "This authority has no saved address. Add one under Master Data → Railway Authority Addresses." : "Select the railway authority first.") : customer ? "This customer has no saved address. Add one under Master Data → Party Addresses." : "Select the customer first."}</p>}
+      </FormSection>
+
+      <section className="form-section"><div className="po-items-head"><h3>4 · Items quoted</h3><button type="button" onClick={() => setRows((c) => [...c, blank(units[0]?.id)])}>+ Add item</button></div>
+        <div className="po-items-scroll"><table className="po-items"><thead><tr><th>S.No.</th><th>Item *</th><th>UOM *</th><th>Qty *</th><th>Rate (₹) *</th><th>Discount %</th><th className="num">Amount (₹)</th><th aria-label="Remove" /></tr></thead>
+          <tbody>{rows.map((r, i) => <tr key={i}><td>{i + 1}</td>
+            <td><select aria-label={`Item source ${i + 1}`} value={r.productId} onChange={(e) => setRow(i, { productId: e.target.value })}><option value="">Type the description myself</option>{(masters.products ?? []).map((x) => <option key={x.id} value={x.id}>Catalogue: {label(x)}</option>)}</select>
+              {!r.productId && <textarea aria-label={`Description ${i + 1}`} rows={2} required maxLength={2000} placeholder="Description of goods / services" value={r.description} onChange={(e) => setRow(i, { description: e.target.value })} />}</td>
+            <td><select aria-label={`UOM ${i + 1}`} value={r.unitId} onChange={(e) => setRow(i, { unitId: e.target.value })}><option value="">Other (type below)</option>{units.map((x) => <option key={x.id} value={x.id}>{label(x)}</option>)}</select>
+              {!r.unitId && <input aria-label={`Custom UOM ${i + 1}`} required placeholder="e.g. Per Block Section" value={r.unitText} onChange={(e) => setRow(i, { unitText: e.target.value })} />}</td>
+            <td><input aria-label={`Quantity ${i + 1}`} type="number" min="0" step="0.0001" required value={r.quantity} onChange={(e) => setRow(i, { quantity: e.target.value })} /></td>
+            <td><input aria-label={`Rate ${i + 1}`} type="number" min="0" step="0.01" required value={r.rate} onChange={(e) => setRow(i, { rate: e.target.value })} /></td>
+            <td><input aria-label={`Discount ${i + 1}`} type="number" min="0" max="100" step="0.01" value={r.discount} onChange={(e) => setRow(i, { discount: e.target.value })} /></td>
+            <td className="num">{inr(lineNet(r))}</td>
+            <td>{rows.length > 1 && <button type="button" className="row-remove" aria-label={`Remove item ${i + 1}`} onClick={() => setRows((c) => c.filter((_, j) => j !== i))}>✕</button>}</td></tr>)}</tbody></table></div>
+      </section>
+
+      <div className="po-lower">
+        <FormSection title="5 · Terms">
+          <FormField label="Payment terms"><select name="payment" defaultValue=""><option value="">— None —</option>{(masters["payment-terms"] ?? []).map((x) => <option key={x.id} value={x.id}>{label(x)}</option>)}</select></FormField>
+          <FormField label="Terms & conditions" wide><select value={termsId} onChange={(e) => setTermsId(e.target.value)}><option value="">— None —</option>{termsOptions.map((x) => <option key={x.id} value={x.id}>{x.set_name ? `${x.set_name} — ` : ""}Version {x.version}</option>)}</select></FormField>
+          {selectedTerms && <pre className="terms-preview wide">{selectedTerms.content}</pre>}
+          <FormField label="Special instructions" wide><textarea name="special_instructions" rows={3} maxLength={10000} /></FormField>
+        </FormSection>
+        <FormSection title="6 · GST & totals">
+          <FormField label="GST rate (%)" hint="18% is the default."><input aria-label="GST rate" type="number" min="0" max="100" step="0.01" value={gstRate} onChange={(e) => setGstRate(e.target.value)} /></FormField>
+          <p className="form-note wide">{mode === "INTRA_STATE" ? `Intra-state supply: CGST ${rate / 2}% + SGST ${rate / 2}%.` : mode === "INTER_STATE" ? `Inter-state supply: IGST ${rate}%.` : "The tax type is worked out from the state of the bill-to / ship-to address."}</p>
+          {!autoMode && <>
+            <FormField label="Tax type *" hint="Needed only because the address has no state recorded."><select aria-label="Tax type" value={manualMode} onChange={(e) => setManualMode(e.target.value)}><option value="">— Select —</option><option value="INTRA_STATE">Intra-state (CGST + SGST)</option><option value="INTER_STATE">Inter-state (IGST)</option></select></FormField>
+            <FormField label="Place of supply — state"><input value={pos.state} onChange={(e) => setPos({ ...pos, state: e.target.value })} /></FormField>
+            <FormField label="State code"><input maxLength={2} value={pos.code} onChange={(e) => setPos({ ...pos, code: e.target.value })} /></FormField>
+          </>}
+          <dl className="po-totals"><div><dt>Taxable amount</dt><dd>{inr(taxable)}</dd></div>
+            {mode === "INTRA_STATE" ? <><div><dt>CGST @ {rate / 2}%</dt><dd>{inr(tax / 2)}</dd></div><div><dt>SGST @ {rate / 2}%</dt><dd>{inr(tax / 2)}</dd></div></> : <div><dt>IGST @ {rate}%</dt><dd>{inr(tax)}</dd></div>}
+            <div className="grand"><dt>Estimated total</dt><dd>{inr(taxable + tax)}</dd></div></dl>
+          <p className="form-section-hint wide">Final amounts, round-off and amount in words are calculated by the server when the quotation is saved.</p>
+        </FormSection>
+      </div>
+      <footer className="po-form-actions"><button className="button-primary" disabled={busy}>{busy ? "Saving…" : "Create draft quotation"}</button></footer>
+    </form>
+    <section className="module-register"><h2>Quotation register</h2>{items.map((x) => <RegisterRow key={x.id} to={`/quotations/${x.id}`} title={`${x.quotation_number} / Rev ${x.revision_number}`} meta={[x.customer_snapshot.legal_name]} amount={`₹${x.grand_total}`} status={x.status} badge={x.is_latest ? "Latest" : undefined} />)}</section>
+    <p className="po-list-link"><Link to="/master-data">Manage customers, authorities and addresses in Master Data →</Link></p>
+  </section>;
+}
