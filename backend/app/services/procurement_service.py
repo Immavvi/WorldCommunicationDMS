@@ -375,7 +375,7 @@ class ProcurementService:
                 if product_model and product_model.name
                 else product_model.model_number
                 if product_model
-                else None
+                else (item.model_number or None)
             ),
             oem_snapshot=(oem.trade_name or oem.legal_name) if oem else None,
             subtotal=subtotal,
@@ -385,7 +385,7 @@ class ProcurementService:
             sgst_amount=sgst,
             igst_amount=igst,
             line_total=money(taxable + cgst + sgst + igst),
-            **item.model_dump(exclude={"hsn_code_id"}),
+            **item.model_dump(exclude={"hsn_code_id", "model_number"}),
         )
 
     def _set_totals(self, po, round_off):

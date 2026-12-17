@@ -688,7 +688,7 @@ test("presents original variations and current approved position on LOA detail",
   expect(screen.getByText("DRAFT")).toBeInTheDocument();
 });
 
-test("shows procurement and searchable vendor selection to an ADMIN", async () => {
+test("shows the labelled purchase order form to an ADMIN", async () => {
   sessionStorage.setItem("wcdms.access-token", "valid-token");
   window.history.replaceState({}, "", "/procurement");
   mockedGetCurrentUser.mockResolvedValue({
@@ -697,7 +697,10 @@ test("shows procurement and searchable vendor selection to an ADMIN", async () =
   });
   render(<App />);
   expect(await screen.findByRole("heading", { name: "Procurement & Purchase Orders" })).toBeInTheDocument();
-  expect(screen.getByRole("textbox", { name: "Search vendors" })).toBeInTheDocument();
+  expect(screen.getByRole("form", { name: "New purchase order" })).toBeInTheDocument();
+  expect(screen.getByRole("combobox", { name: "Vendor" })).toBeInTheDocument();
+  expect(screen.queryByRole("textbox", { name: "Search vendors" })).not.toBeInTheDocument();
+  expect(screen.getByText("Special instructions")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Procurement & POs" })).toBeInTheDocument();
 });
 

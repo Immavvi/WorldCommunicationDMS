@@ -471,3 +471,25 @@ async def test_multiple_lines_and_purchase_terms_version_snapshot(client: AsyncC
     assert len(po["lines"]) == 2
     assert po["terms_snapshot"]["version"] == 1
     assert po["terms_snapshot"]["content"] == "Payment and delivery terms v1"
+
+
+@pytest.mark.asyncio
+async def test_po_keeps_delivery_terms_special_instructions_and_free_text_model_number(
+    client: AsyncClient,
+):
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    data = await foundation(client, admin)
+    payload = po_payload(data, "7", "INTER_STATE")
+    payload["delivery_date"] = "2026-12-20"
+    payload["delivery_terms"] = "Ex-Works"
+    payload["special_instructions"] = "RITES fee will be borne by World Communication"
+    payload["lines"][0]["model_number"] = "CYGNUS 845P"
+    payload["lines"][0].pop("loa_item_id", None)
+    payload["lines"][0].pop("product_model_id", None)
+    response = await client.post("/api/v1/purchase-orders", json=payload, headers=auth(admin))
+    assert response.status_code == 201, response.text
+    po = response.json()
+    assert po["delivery_terms"] == "Ex-Works"
+    assert po["delivery_date"] == "2026-12-20"
+    assert po["special_instructions"].startswith("RITES fee")
+    assert po["lines"][0]["model_snapshot"] == "CYGNUS 845P"

@@ -163,6 +163,7 @@ def purchase_order(record):
                     getattr(record, "procurement_requirement_number_snapshot", None),
                 ),
                 ("DELIVERY DATE", str(record.delivery_date) if record.delivery_date else None),
+                ("DELIVERY TERMS", getattr(record, "delivery_terms", None)),
             ]
         ),
         [

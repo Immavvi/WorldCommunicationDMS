@@ -138,6 +138,7 @@ class PurchaseOrder(Base):
     )
     tax_mode: Mapped[str] = mapped_column(String(20))
     delivery_date: Mapped[date | None] = mapped_column(Date)
+    delivery_terms: Mapped[str | None] = mapped_column(String(200))
     special_instructions: Mapped[str | None] = mapped_column(Text)
     terms_override_text: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(30), default="DRAFT", server_default="DRAFT")

@@ -1,0 +1,40 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
+import { PurchaseOrderForm } from "../src/components/PurchaseOrderForm";
+
+vi.mock("../src/auth/AuthContext", () => ({ useAuth: () => ({ token: "t" }) }));
+vi.mock("../src/api/procurement", () => ({ getCommitments: vi.fn().mockResolvedValue([]) }));
+
+const rec = (id: string, data: Record<string, unknown>) => ({ id, data }) as never;
+const lookups = {
+  vendors: [rec("v1", { legal_name: "Cygnus Microsystems Pvt Ltd", email: "hary@cygnusmicro.com" })],
+  organizations: [rec("o1", { legal_name: "World Communication" })],
+  addresses: [rec("a1", { address_type: "BILL_TO", line1: "Girls School Road", city: "Katihar" }), rec("a2", { address_type: "SHIP_TO", line1: "Girls School Road", city: "Katihar" })],
+  units: [rec("u1", { name: "Pairs" })], paymentTerms: [], termsVersions: [],
+  projects: [{ id: "p1", code: "KIR", name: "Katihar work" }] as never, loas: [],
+};
+
+test("builds a multi-item PO payload with free-text model, delivery terms and notes", async () => {
+  const onCreate = vi.fn().mockResolvedValue(undefined);
+  render(<PurchaseOrderForm lookups={lookups} onCreate={onCreate} />);
+  fireEvent.change(screen.getByRole("combobox", { name: "Vendor" }), { target: { value: "v1" } });
+  expect(screen.getByText("hary@cygnusmicro.com")).toBeInTheDocument();
+  fireEvent.change(screen.getByRole("combobox", { name: "PO project" }), { target: { value: "p1" } });
+  fireEvent.change(screen.getByLabelText("Description 1"), { target: { value: "CYGNUS 845P converter" } });
+  fireEvent.change(screen.getByLabelText("Model 1"), { target: { value: "CYGNUS 845P" } });
+  fireEvent.change(screen.getByLabelText("Quantity 1"), { target: { value: "7" } });
+  fireEvent.change(screen.getByLabelText("Rate 1"), { target: { value: "102000" } });
+  expect(screen.getAllByText("₹7,14,000.00").length).toBeGreaterThan(0);
+  expect(screen.getByText("₹8,42,520.00")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "+ Add item" }));
+  expect(screen.getByLabelText("Description 2")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Remove item 2" }));
+  fireEvent.change(document.querySelector("[name=delivery_terms]")!, { target: { value: "Ex-Works" } });
+  fireEvent.change(document.querySelector("[name=special_instructions]")!, { target: { value: "RITES fee borne by WC" } });
+  fireEvent.submit(screen.getByRole("form", { name: "New purchase order" }));
+  await waitFor(() => expect(onCreate).toHaveBeenCalled());
+  const payload = onCreate.mock.calls[0][0];
+  expect(payload).toMatchObject({ vendor_party_id: "v1", project_id: "p1", tax_mode: "INTER_STATE", delivery_terms: "Ex-Works", special_instructions: "RITES fee borne by WC" });
+  expect(payload.lines).toHaveLength(1);
+  expect(payload.lines[0]).toMatchObject({ model_number: "CYGNUS 845P", ordered_quantity: "7", unit_rate: "102000", igst_percent: "18", cgst_percent: "0" });
+});

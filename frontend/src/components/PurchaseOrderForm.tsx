@@ -1,0 +1,119 @@
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import { type Loa, type Project } from "../api/contracts";
+import { type MasterRecord, type TermsVersion } from "../api/masterData";
+import { getCommitments, type Commitment } from "../api/procurement";
+import { useAuth } from "../auth/AuthContext";
+import { FormField, FormSection } from "./FormField";
+
+export type PoFormLookups = {
+  vendors: MasterRecord[]; organizations: MasterRecord[]; addresses: MasterRecord[]; units: MasterRecord[];
+  paymentTerms: MasterRecord[]; termsVersions: TermsVersion[]; projects: Project[]; loas: Loa[];
+};
+type Row = { description: string; model: string; unit_id: string; quantity: string; rate: string; source: string };
+const blankRow = (unit: string): Row => ({ description: "", model: "", unit_id: unit, quantity: "", rate: "", source: "" });
+const label = (r: MasterRecord) => String(r.data.legal_name ?? r.data.name ?? r.data.label ?? r.id);
+const inr = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const addressText = (r: MasterRecord) => [r.data.line1, r.data.line2, r.data.city, r.data.state, r.data.pincode].filter(Boolean).join(", ") || label(r);
+
+export function PurchaseOrderForm({ lookups, onCreate }: { lookups: PoFormLookups; onCreate: (payload: Record<string, unknown>) => Promise<void> }) {
+  const { token } = useAuth();
+  const { vendors, organizations, addresses, units, paymentTerms, termsVersions, projects, loas } = lookups;
+  const [vendorId, setVendorId] = useState("");
+  const [loaId, setLoaId] = useState("");
+  const [projectId, setProjectId] = useState("");
+  const [rows, setRows] = useState<Row[]>([blankRow("")]);
+  const [taxMode, setTaxMode] = useState("INTER_STATE");
+  const [gstRate, setGstRate] = useState("18");
+  const [commitments, setCommitments] = useState<Commitment[]>([]);
+  const [busy, setBusy] = useState(false);
+  const vendor = vendors.find((v) => v.id === vendorId);
+  const loa = loas.find((l) => l.id === loaId);
+
+  useEffect(() => { if (token && loaId) void getCommitments(token, loaId).then(setCommitments); else setCommitments([]); }, [token, loaId]);
+  useEffect(() => { if (loa) setProjectId(loa.project_id); }, [loa]);
+  useEffect(() => { if (units[0]) setRows((current) => current.map((r) => (r.unit_id ? r : { ...r, unit_id: units[0].id }))); }, [units]);
+
+  const setRow = (index: number, patch: Partial<Row>) => setRows((current) => current.map((r, i) => (i === index ? { ...r, ...patch } : r)));
+  const amount = (r: Row) => (Number(r.quantity) || 0) * (Number(r.rate) || 0);
+  const subtotal = useMemo(() => rows.reduce((sum, r) => sum + amount(r), 0), [rows]);
+  const rate = Number(gstRate) || 0;
+  const gst = subtotal * rate / 100;
+  const billTo = addresses.filter((a) => a.data.address_type === "BILL_TO");
+  const shipTo = addresses.filter((a) => a.data.address_type === "SHIP_TO");
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget, d = new FormData(form), intra = taxMode === "INTRA_STATE";
+    setBusy(true);
+    try {
+      await onCreate({
+        po_date: d.get("po_date"), delivery_date: d.get("delivery_date") || undefined, delivery_terms: d.get("delivery_terms") || undefined,
+        vendor_party_id: vendorId, project_id: projectId, loa_id: loaId || undefined,
+        organization_id: d.get("organization_id"), billing_organization_address_id: d.get("billing_id"), ship_to_organization_address_id: d.get("shipping_id"),
+        payment_term_id: d.get("payment_term_id") || undefined, terms_version_id: d.get("terms_version_id") || undefined,
+        special_instructions: d.get("special_instructions") || undefined, tax_mode: taxMode,
+        round_off: d.get("round_off") || "0",
+        lines: rows.map((r) => {
+          const [origin, id] = r.source.split(":");
+          return { description: r.description, model_number: r.model || undefined, unit_id: r.unit_id, ordered_quantity: r.quantity, unit_rate: r.rate,
+            cgst_percent: intra ? String(rate / 2) : "0", sgst_percent: intra ? String(rate / 2) : "0", igst_percent: intra ? "0" : String(rate),
+            ...(origin === "ORIGINAL_LOA" ? { loa_item_id: id } : origin === "VARIATION" ? { variation_line_id: id } : {}) };
+        }),
+      });
+      form.reset(); setVendorId(""); setLoaId(""); setProjectId(""); setRows([blankRow(units[0]?.id ?? "")]);
+    } finally { setBusy(false); }
+  }
+
+  return <form onSubmit={submit} className="po-form" aria-label="New purchase order">
+    <header className="po-form-head"><h2>New Purchase Order</h2><p>PO number is generated automatically when you save. Fields marked * are required.</p></header>
+    <FormSection title="1 · Order details">
+      <FormField label="PO date *"><input name="po_date" type="date" required defaultValue={new Date().toISOString().slice(0, 10)} /></FormField>
+      <FormField label="Delivery due date"><input name="delivery_date" type="date" /></FormField>
+      <FormField label="Payment terms"><select name="payment_term_id" defaultValue=""><option value="">— Select —</option>{paymentTerms.map((x) => <option value={x.id} key={x.id}>{label(x)}</option>)}</select></FormField>
+      <FormField label="Delivery terms" hint="e.g. Ex-Works, FOR Destination"><input name="delivery_terms" maxLength={200} placeholder="Ex-Works" /></FormField>
+      <FormField label="Currency"><input value="INR" disabled readOnly /></FormField>
+    </FormSection>
+    <FormSection title="2 · Supplier / Vendor">
+      <FormField label="Vendor *" wide><select aria-label="Vendor" value={vendorId} onChange={(e) => setVendorId(e.target.value)} required><option value="">— Select vendor —</option>{vendors.map((x) => <option value={x.id} key={x.id}>{label(x)}</option>)}</select></FormField>
+      {vendor && <dl className="party-summary"><div><dt>Company</dt><dd>{label(vendor)}</dd></div>{vendor.data.email ? <div><dt>Email</dt><dd>{String(vendor.data.email)}</dd></div> : null}{vendor.data.phone ? <div><dt>Phone</dt><dd>{String(vendor.data.phone)}</dd></div> : null}{vendor.data.pan ? <div><dt>PAN</dt><dd>{String(vendor.data.pan)}</dd></div> : null}</dl>}
+    </FormSection>
+    <FormSection title="3 · Bill to & Ship to" hint="Saved addresses of the buying organization.">
+      <FormField label="Buyer organization *"><select name="organization_id" required>{organizations.map((x) => <option value={x.id} key={x.id}>{label(x)}</option>)}</select></FormField>
+      <FormField label="Bill to address *"><select name="billing_id" required>{billTo.map((x) => <option value={x.id} key={x.id}>{addressText(x)}</option>)}</select></FormField>
+      <FormField label="Ship to address *"><select name="shipping_id" required>{shipTo.map((x) => <option value={x.id} key={x.id}>{addressText(x)}</option>)}</select></FormField>
+    </FormSection>
+    <FormSection title="4 · LOA / project reference" hint="Choose the LOA this purchase is made against. The project and LOA date are filled in from it.">
+      <FormField label="LOA"><select aria-label="PO LOA" value={loaId} onChange={(e) => setLoaId(e.target.value)}><option value="">— No LOA (non-contract purchase) —</option>{loas.map((x) => <option value={x.id} key={x.id}>{x.loa_number}</option>)}</select></FormField>
+      <FormField label="Project *"><select aria-label="PO project" value={projectId} onChange={(e) => setProjectId(e.target.value)} required disabled={Boolean(loa)}><option value="">— Select project —</option>{projects.map((x) => <option value={x.id} key={x.id}>{x.code} — {x.name}</option>)}</select></FormField>
+      {loa && <dl className="party-summary"><div><dt>LOA no.</dt><dd>{loa.loa_number}</dd></div>{loa.loa_date ? <div><dt>LOA date</dt><dd>{new Date(loa.loa_date).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</dd></div> : null}</dl>}
+    </FormSection>
+    <section className="form-section"><div className="po-items-head"><h3>5 · Items</h3><button type="button" onClick={() => setRows((c) => [...c, blankRow(units[0]?.id ?? "")])}>+ Add item</button></div>
+      <div className="po-items-scroll"><table className="po-items"><thead><tr><th>S.No.</th><th>Description of goods / services *</th><th>Model / Part No.</th><th>UOM *</th><th>Qty *</th><th>Rate (₹) *</th><th className="num">Amount (₹)</th>{loaId && <th>LOA item</th>}<th aria-label="Remove" /></tr></thead>
+        <tbody>{rows.map((r, i) => <tr key={i}><td>{i + 1}</td>
+          <td><textarea aria-label={`Description ${i + 1}`} rows={2} required maxLength={2000} value={r.description} onChange={(e) => setRow(i, { description: e.target.value })} /></td>
+          <td><input aria-label={`Model ${i + 1}`} maxLength={255} value={r.model} onChange={(e) => setRow(i, { model: e.target.value })} /></td>
+          <td><select aria-label={`UOM ${i + 1}`} required value={r.unit_id} onChange={(e) => setRow(i, { unit_id: e.target.value })}>{units.map((x) => <option value={x.id} key={x.id}>{label(x)}</option>)}</select></td>
+          <td><input aria-label={`Quantity ${i + 1}`} type="number" min="0" step="0.0001" required value={r.quantity} onChange={(e) => setRow(i, { quantity: e.target.value })} /></td>
+          <td><input aria-label={`Rate ${i + 1}`} type="number" min="0" step="0.01" required value={r.rate} onChange={(e) => setRow(i, { rate: e.target.value })} /></td>
+          <td className="num">{inr(amount(r))}</td>
+          {loaId && <td><select aria-label={`LOA item ${i + 1}`} value={r.source} onChange={(e) => setRow(i, { source: e.target.value })}><option value="">Not linked</option>{commitments.map((x) => <option key={x.contractual_item_id} value={`${x.origin}:${x.contractual_item_id}`}>remaining {x.remaining_quantity} of {x.approved_quantity}</option>)}</select></td>}
+          <td>{rows.length > 1 && <button type="button" className="row-remove" aria-label={`Remove item ${i + 1}`} onClick={() => setRows((c) => c.filter((_, j) => j !== i))}>✕</button>}</td></tr>)}</tbody></table></div>
+    </section>
+    <div className="po-lower">
+      <FormSection title="6 · Special instructions / notes">
+        <FormField label="Special instructions" wide><textarea name="special_instructions" rows={4} maxLength={10000} placeholder="e.g. RITES fee will be borne by World Communication" /></FormField>
+        <FormField label="Terms & conditions" wide><select name="terms_version_id" defaultValue=""><option value="">— None —</option>{termsVersions.map((x) => <option value={x.id} key={x.id}>Version {x.version}</option>)}</select></FormField>
+      </FormSection>
+      <FormSection title="7 · Tax & totals">
+        <FormField label="GST mode"><select aria-label="Tax mode" value={taxMode} onChange={(e) => setTaxMode(e.target.value)}><option value="INTRA_STATE">Intra-state (CGST + SGST)</option><option value="INTER_STATE">Inter-state (IGST)</option></select></FormField>
+        <FormField label="GST rate (%)"><input aria-label="GST rate" type="number" min="0" max="100" step="0.01" value={gstRate} onChange={(e) => setGstRate(e.target.value)} /></FormField>
+        <FormField label="Round off (₹)"><input name="round_off" type="number" step="0.01" min="-0.99" max="0.99" defaultValue="0" /></FormField>
+        <dl className="po-totals"><div><dt>Sub total</dt><dd>{inr(subtotal)}</dd></div>
+          {taxMode === "INTRA_STATE" ? <><div><dt>CGST @ {rate / 2}%</dt><dd>{inr(gst / 2)}</dd></div><div><dt>SGST @ {rate / 2}%</dt><dd>{inr(gst / 2)}</dd></div></> : <div><dt>IGST @ {rate}%</dt><dd>{inr(gst)}</dd></div>}
+          <div className="grand"><dt>Estimated total</dt><dd>{inr(subtotal + gst)}</dd></div></dl>
+        <p className="form-section-hint wide">Final amounts, round-off and amount in words are calculated by the server when the PO is saved.</p>
+      </FormSection>
+    </div>
+    <footer className="po-form-actions"><button className="button-primary" disabled={busy}>{busy ? "Saving…" : "Create purchase order"}</button></footer>
+  </form>;
+}

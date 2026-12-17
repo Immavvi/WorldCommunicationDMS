@@ -65,6 +65,7 @@ class PoLineCreate(BaseModel):
     product_model_id: UUID | None = None
     description: str = Field(min_length=1, max_length=2000)
     hsn_code_id: UUID | None = None
+    model_number: str | None = Field(default=None, max_length=255)
     unit_id: UUID
     ordered_quantity: Decimal = Field(gt=0, max_digits=18, decimal_places=4)
     unit_rate: Decimal = Field(ge=0, max_digits=18, decimal_places=2)
@@ -106,6 +107,7 @@ class PurchaseOrderCreate(BaseModel):
     terms_version_id: UUID | None = None
     tax_mode: str = Field(pattern="^(INTRA_STATE|INTER_STATE)$")
     delivery_date: date | None = None
+    delivery_terms: str | None = Field(default=None, max_length=200)
     special_instructions: str | None = Field(default=None, max_length=10000)
     terms_override_text: str | None = Field(default=None, max_length=50000)
     round_off: Decimal = Field(
@@ -174,6 +176,7 @@ class PurchaseOrderResponse(BaseModel):
     terms_version_id: UUID | None
     tax_mode: str
     delivery_date: date | None
+    delivery_terms: str | None
     special_instructions: str | None
     terms_override_text: str | None
     status: str
