@@ -186,3 +186,4 @@ button.danger:disabled{opacity:.45;cursor:not-allowed}
 .refresh-gstin{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:10px;padding-top:10px;border-top:1px dashed #d6c2a8;font-size:.85rem}.refresh-gstin button{min-height:28px}
 .po-field dt{font-weight:700;color:#2b1608}.po-field dd{font-weight:400}
 .po-inline-form{grid-template-columns:minmax(0,2fr) minmax(0,150px) auto}
+.register-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}.register-tabs button{display:inline-flex;align-items:center;gap:7px;padding:7px 14px;border:1px solid #d6c2a8;border-radius:999px;background:#fffdfa;color:#542b0d;font-size:.85rem;font-weight:600;cursor:pointer}.register-tabs button span{min-width:20px;padding:0 6px;border-radius:999px;background:#f1e4d3;color:#5b2e0d;font-size:.75rem;text-align:center}.register-tabs button.active{background:#5b2e0d;border-color:#5b2e0d;color:#fff}.register-tabs button.active span{background:#fff;color:#5b2e0d}
