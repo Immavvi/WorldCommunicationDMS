@@ -45,6 +45,7 @@ class LoaCreate(BaseModel):
     issuing_party_id: UUID | None = None
     railway_division_id: UUID | None = None
     customer_reference: str | None = Field(default=None, max_length=255)
+    agreement_number: str | None = Field(default=None, max_length=100)
     description: str | None = Field(default=None, max_length=10000)
     original_contract_value: Decimal = Field(
         default=Decimal("0.00"), ge=0, max_digits=18, decimal_places=2
@@ -59,6 +60,7 @@ class LoaUpdate(BaseModel):
     issuing_party_id: UUID | None = None
     railway_division_id: UUID | None = None
     customer_reference: str | None = Field(default=None, max_length=255)
+    agreement_number: str | None = Field(default=None, max_length=100)
     description: str | None = Field(default=None, max_length=10000)
     original_contract_value: Decimal | None = Field(
         default=None, ge=0, max_digits=18, decimal_places=2

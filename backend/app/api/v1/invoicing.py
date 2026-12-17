@@ -15,6 +15,8 @@ from app.schemas.invoicing import (
     InvoiceCreate,
     InvoiceLineCreate,
     InvoiceResponse,
+    RailwayInvoiceCreate,
+    RailwayInvoiceLine,
 )
 from app.services.bootstrap_service import ADMIN_ROLE, SUPER_ADMIN_ROLE
 from app.services.invoicing_service import InvoicingService
@@ -37,6 +39,28 @@ async def create_invoice(
     payload: InvoiceCreate, user: User = Manager, service: InvoicingService = Depends(get_service)
 ):
     return await service.create(payload, user.id)
+
+
+@router.post(
+    "/tax-invoices/railway", response_model=InvoiceResponse, status_code=status.HTTP_201_CREATED
+)
+async def create_railway_invoice(
+    payload: RailwayInvoiceCreate,
+    user: User = Manager,
+    service: InvoicingService = Depends(get_service),
+):
+    return await service.create_railway(payload, user.id)
+
+
+@router.put("/tax-invoices/{invoice_id}/railway-lines/{line_id}", response_model=InvoiceResponse)
+async def update_railway_invoice_line(
+    invoice_id: UUID,
+    line_id: UUID,
+    payload: RailwayInvoiceLine,
+    user: User = Manager,
+    service: InvoicingService = Depends(get_service),
+):
+    return await service.update_railway_line(invoice_id, line_id, payload, user.id)
 
 
 @router.get("/tax-invoices/{invoice_id}", response_model=InvoiceResponse)

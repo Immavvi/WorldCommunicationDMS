@@ -11,7 +11,7 @@ class InvoiceLineCreate(BaseModel):
     remarks: str | None = Field(default=None, max_length=1000)
 
 
-class InvoiceCreate(BaseModel):
+class InvoiceHeader(BaseModel):
     invoice_date: date
     project_id: UUID
     loa_id: UUID | None = None
@@ -40,14 +40,50 @@ class InvoiceCreate(BaseModel):
         max_digits=3,
         decimal_places=2,
     )
+
+
+class InvoiceCreate(InvoiceHeader):
     lines: list[InvoiceLineCreate] = Field(min_length=1)
+
+
+class RailwayInvoiceLine(BaseModel):
+    """A Railway invoice line: description comes from the LOA unless overridden."""
+
+    description: str | None = Field(default=None, max_length=2000)
+    hsn_code: str = Field(min_length=1, max_length=20)
+    unit: str = Field(default="LOT", min_length=1, max_length=100)
+    quantity: Decimal = Field(gt=0, max_digits=18, decimal_places=4)
+    rate: Decimal = Field(ge=0, max_digits=18, decimal_places=2)
+    gst_percent: Decimal = Field(
+        default=Decimal("18"), ge=0, le=100, max_digits=7, decimal_places=4
+    )
+
+
+class RailwayInvoiceCreate(BaseModel):
+    invoice_date: date
+    loa_id: UUID
+    bill_to_railway_address_id: UUID  # the division's Sr.DSTE (billed to)
+    ship_to_railway_address_id: UUID  # the consignee (SSE/...) the work is delivered to
+    place_of_supply_state: str = Field(min_length=1, max_length=100)
+    place_of_supply_state_code: str = Field(min_length=2, max_length=2)
+    payment_term_id: UUID | None = None
+    notes: str | None = Field(default=None, max_length=10000)
+    special_instructions: str | None = Field(default=None, max_length=10000)
+    round_off: Decimal = Field(
+        default=Decimal("0"),
+        ge=Decimal("-0.99"),
+        le=Decimal("0.99"),
+        max_digits=3,
+        decimal_places=2,
+    )
+    lines: list[RailwayInvoiceLine] = Field(min_length=1)
 
 
 class InvoiceLineResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
     line_number: int
-    proforma_invoice_line_id: UUID
+    proforma_invoice_line_id: UUID | None
     supply_challan_line_id: UUID | None
     loa_item_id: UUID | None
     variation_line_id: UUID | None
@@ -116,6 +152,7 @@ class InvoiceResponse(BaseModel):
     project_work_reference_snapshot: str | None
     loa_number_snapshot: str | None
     loa_date_snapshot: date | None
+    agreement_number_snapshot: str | None
     railway_zone_snapshot: str | None
     railway_division_snapshot: str | None
     created_by_user_id: UUID

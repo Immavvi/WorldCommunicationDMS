@@ -25,7 +25,13 @@ from app.models.master_data import (
 )
 from app.repositories.invoicing_repository import InvoicingRepository
 from app.repositories.procurement_repository import ProcurementRepository
-from app.schemas.invoicing import InvoiceablePosition, InvoiceCreate
+from app.schemas.invoicing import (
+    InvoiceablePosition,
+    InvoiceCreate,
+    InvoiceHeader,
+    RailwayInvoiceCreate,
+    RailwayInvoiceLine,
+)
 from app.services.billing_service import ADDRESS_FIELDS, money, snapshot
 from app.services.snapshot_service import contract_snapshot_values
 
@@ -72,6 +78,54 @@ class InvoicingService:
         return result
 
     async def create(self, payload: InvoiceCreate, actor_id: UUID):
+        return await self._create(payload, payload.lines, actor_id)
+
+    async def create_railway(self, payload: RailwayInvoiceCreate, actor_id: UUID):
+        """Railway invoice: LOA-driven, billed to the division's Sr.DSTE, shipped to a consignee."""
+        loa = await self._get(Loa, payload.loa_id, "loa")
+        project = await self._get(Project, loa.project_id, "project")
+        if project.business_scope != "RAILWAY" or not project.customer_party_id:
+            raise AppError(
+                422, "invalid_project_context", "The LOA's project must be a Railway project."
+            )
+        bill = await self._get(
+            RailwayAuthorityAddress, payload.bill_to_railway_address_id, "bill_to"
+        )
+        authority = await self._get(RailwayAuthority, bill.authority_id, "authority")
+        organization = await self.repository.default_organization()
+        gst = await self.repository.organization_gst(organization.id, payload.invoice_date)
+        bank = await self.repository.default_bank(organization.id)
+        if gst is None or bank is None:
+            raise AppError(
+                422,
+                "organization_setup_incomplete",
+                "The organization needs an active GST registration and bank account.",
+            )
+        terms = await self.repository.latest_terms("RAILWAY_INVOICE")
+        header = InvoiceHeader(
+            invoice_date=payload.invoice_date,
+            project_id=project.id,
+            loa_id=loa.id,
+            customer_party_id=project.customer_party_id,
+            business_scope="RAILWAY",
+            railway_division_id=authority.division_id,
+            railway_authority_id=authority.id,
+            bill_to_railway_address_id=payload.bill_to_railway_address_id,
+            ship_to_railway_address_id=payload.ship_to_railway_address_id,
+            organization_id=organization.id,
+            gst_registration_id=gst.id,
+            bank_account_id=bank.id,
+            payment_term_id=payload.payment_term_id,
+            terms_version_id=terms.id if terms else None,
+            place_of_supply_state=payload.place_of_supply_state,
+            place_of_supply_state_code=payload.place_of_supply_state_code,
+            notes=payload.notes,
+            special_instructions=payload.special_instructions,
+            round_off=payload.round_off,
+        )
+        return await self._create(header, payload.lines, actor_id)
+
+    async def _create(self, payload: InvoiceHeader, lines, actor_id: UUID):
         project = await self._get(Project, payload.project_id, "project")
         if (
             project.customer_party_id != payload.customer_party_id
@@ -108,7 +162,7 @@ class InvoicingService:
                 "invalid_bank_account",
                 "Bank account must be active and belong to the organization.",
             )
-        division, authority, bill_to, ship_to = await self._addresses(payload)
+        division, authority, bill_to, ship_to, ship_authority = await self._addresses(payload)
         zone = await self._optional(RailwayZone, project.railway_zone_id)
         contract_division = division or await self._optional(
             RailwayDivision,
@@ -164,7 +218,12 @@ class InvoicingService:
             if authority
             else None,
             bill_to_snapshot=snapshot(bill_to, ADDRESS_FIELDS),
-            ship_to_snapshot=snapshot(ship_to, ADDRESS_FIELDS),
+            ship_to_snapshot=snapshot(ship_to, ADDRESS_FIELDS)
+            | (
+                {"consignee": snapshot(ship_authority, ("code", "name", "designation"))}
+                if ship_authority
+                else {}
+            ),
             place_of_supply_snapshot={
                 "state": state,
                 "state_code": state_code,
@@ -193,13 +252,17 @@ class InvoicingService:
             }
             if terms
             else None,
+            agreement_number_snapshot=loa.agreement_number if loa else None,
             **contract_snapshot_values(project, loa, zone, contract_division),
             **payload.model_dump(
                 exclude={"lines", "tax_mode", "place_of_supply_state", "place_of_supply_state_code"}
             ),
         )
         invoice.lines = [
-            await self._line(invoice, number, item) for number, item in enumerate(payload.lines, 1)
+            await self._manual_line(invoice, number, item, loa)
+            if isinstance(item, RailwayInvoiceLine)
+            else await self._line(invoice, number, item)
+            for number, item in enumerate(lines, 1)
         ]
         self._totals(invoice, payload.round_off)
         await self.repository.save(invoice)
@@ -226,6 +289,10 @@ class InvoicingService:
         line = next((candidate for candidate in invoice.lines if candidate.id == line_id), None)
         if line is None:
             raise AppError(404, "invoice_line_not_found", "Invoice line does not exist.")
+        if line.proforma_invoice_line_id is None:
+            raise AppError(
+                409, "railway_line", "Edit Railway invoice lines through the Railway line editor."
+            )
         old = {"quantity": str(line.invoiced_quantity), "line_total": str(line.line_total)}
         calculated = await self._line(invoice, line.line_number, payload)
         excluded = {"id", "tax_invoice_id", "invoice", "line_number"}
@@ -355,6 +422,73 @@ class InvoicingService:
             remarks=item.remarks,
         )
 
+    async def _manual_line(self, invoice, number, item, loa):
+        description = (item.description or (loa.description if loa else None) or "").strip()
+        if not description:
+            raise AppError(
+                422, "description_required", "The LOA has no work description; enter one."
+            )
+        hsn = await self.repository.hsn_by_code(item.hsn_code.strip())
+        if hsn is None or not hsn.is_active:
+            raise AppError(422, "invalid_hsn", "Choose an active HSN/SAC code from the master.")
+        intra = invoice.tax_mode == "INTRA_STATE"
+        half = item.gst_percent / 2
+        cgst_pct, sgst_pct, igst_pct = (half, half, Decimal("0")) if intra else (
+            Decimal("0"),
+            Decimal("0"),
+            item.gst_percent,
+        )
+        subtotal = money(item.quantity * item.rate)
+        cgst, sgst, igst = (
+            money(subtotal * percent / 100) for percent in (cgst_pct, sgst_pct, igst_pct)
+        )
+        return TaxInvoiceLine(
+            line_number=number,
+            loa_item_id=None,
+            description_snapshot=description,
+            hsn_snapshot=hsn.code,
+            unit_snapshot=item.unit.strip(),
+            invoiced_quantity=item.quantity,
+            sales_rate=item.rate,
+            discount_percent=Decimal("0"),
+            subtotal=subtotal,
+            discount_amount=Decimal("0.00"),
+            taxable_amount=subtotal,
+            cgst_percent=cgst_pct,
+            sgst_percent=sgst_pct,
+            igst_percent=igst_pct,
+            cgst_amount=cgst,
+            sgst_amount=sgst,
+            igst_amount=igst,
+            line_total=money(subtotal + cgst + sgst + igst),
+        )
+
+    async def update_railway_line(self, invoice_id, line_id, payload, actor_id):
+        invoice = await self._invoice(invoice_id)
+        if invoice.status != "DRAFT":
+            raise AppError(409, "invoice_not_draft", "Only draft invoice lines can be edited.")
+        line = next((candidate for candidate in invoice.lines if candidate.id == line_id), None)
+        if line is None or line.proforma_invoice_line_id is not None:
+            raise AppError(404, "invoice_line_not_found", "Railway invoice line does not exist.")
+        loa = await self._optional(Loa, invoice.loa_id)
+        old = {"quantity": str(line.invoiced_quantity), "line_total": str(line.line_total)}
+        calculated = await self._manual_line(invoice, line.line_number, payload, loa)
+        excluded = {"id", "tax_invoice_id", "invoice", "line_number"}
+        for column in calculated.__mapper__.column_attrs:
+            if column.key not in excluded:
+                setattr(line, column.key, getattr(calculated, column.key))
+        self._totals(invoice, invoice.round_off)
+        await self.repository.save(invoice)
+        self.repository.audit(
+            actor_id,
+            "update",
+            "tax_invoice_line",
+            line.id,
+            old,
+            {"quantity": str(line.invoiced_quantity), "line_total": str(line.line_total)},
+        )
+        return await self.repository.get_invoice(invoice.id)
+
     def _totals(self, invoice, round_off):
         for field in (
             "subtotal",
@@ -380,10 +514,10 @@ class InvoicingService:
         invoice.amount_in_words = inr_amount_in_words(invoice.grand_total)
 
     async def _validate_quantities(self, invoice):
-        ids = [line.proforma_invoice_line_id for line in invoice.lines]
-        await self.repository.lock_pi_lines(ids)
+        pi_lines = [line for line in invoice.lines if line.proforma_invoice_line_id]
+        await self.repository.lock_pi_lines([line.proforma_invoice_line_id for line in pi_lines])
         totals = defaultdict(lambda: Decimal("0"))
-        for line in invoice.lines:
+        for line in pi_lines:
             totals[line.proforma_invoice_line_id] += line.invoiced_quantity
         for pi_line_id, requested in totals.items():
             pi_line = await self._get(ProformaInvoiceLine, pi_line_id, "pi_line")
@@ -405,17 +539,18 @@ class InvoicingService:
             ship = await self._get(
                 RailwayAuthorityAddress, payload.ship_to_railway_address_id, "ship_to"
             )
+            ship_authority = await self._get(RailwayAuthority, ship.authority_id, "authority")
             if (
                 authority.division_id != division.id
                 or bill.authority_id != authority.id
-                or ship.authority_id != authority.id
+                or ship_authority.division_id != division.id
             ):
                 raise AppError(
                     422,
                     "invalid_railway_address",
                     "Railway authority/address selection is inconsistent.",
                 )
-            return division, authority, bill, ship
+            return division, authority, bill, ship, ship_authority
         bill = await self._get(PartyAddress, payload.bill_to_party_address_id, "bill_to")
         ship = await self._get(PartyAddress, payload.ship_to_party_address_id, "ship_to")
         if bill.party_id != payload.customer_party_id or ship.party_id != payload.customer_party_id:
@@ -424,7 +559,7 @@ class InvoicingService:
                 "invalid_customer_address",
                 "Billing and shipping addresses must belong to the customer.",
             )
-        return None, None, bill, ship
+        return None, None, bill, ship, None
 
     async def _optional(self, model, record_id):
         return await self._get(model, record_id, model.__tablename__) if record_id else None

@@ -319,3 +319,76 @@ async def test_variation_origin_invoice_traceability(client: AsyncClient):
     line = created.json()["lines"][0]
     assert line["variation_line_id"] is not None
     assert line["sales_rate"] == "50.00"
+
+
+@pytest.mark.asyncio
+async def test_railway_invoice_from_loa_with_manual_lines(client: AsyncClient):
+    await setup_railway_pi(client)
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
+    async with client._session_factory() as session:  # type: ignore[attr-defined]
+        pi = await session.scalar(select(ProformaInvoice))
+        organization = await session.scalar(
+            select(Organization).where(Organization.code == "WC-RLY-D")
+        )
+    await master(
+        client,
+        super_admin,
+        "gst-registrations",
+        {
+            "organization_id": str(organization.id),
+            "gstin": "19ABCDE1234F1Z5",
+            "registered_name": "World Communication",
+            "state": "West Bengal",
+            "state_code": "19",
+            "effective_from": "2026-04-01",
+        },
+    )
+    hsn = await master(
+        client, super_admin, "hsn-codes", {"code": "995421", "description": "Works contract"}
+    )
+    loa = await client.patch(
+        f"/api/v1/loas/{pi.loa_id}",
+        json={"agreement_number": "SER/CKP/S&T/2023/0016", "description": "Supply of CCTV works"},
+        headers=auth(admin),
+    )
+    assert loa.status_code == 200, loa.text
+
+    def payload(code="995421", state_code="19"):
+        return {
+            "invoice_date": "2026-08-28",
+            "loa_id": str(pi.loa_id),
+            "bill_to_railway_address_id": str(pi.bill_to_railway_address_id),
+            "ship_to_railway_address_id": str(pi.ship_to_railway_address_id),
+            "place_of_supply_state": "West Bengal",
+            "place_of_supply_state_code": state_code,
+            "lines": [{"hsn_code": code, "quantity": "2", "rate": "1000.50", "gst_percent": "18"}],
+        }
+
+    assert (
+        await client.post("/api/v1/tax-invoices/railway", json=payload("000"), headers=auth(admin))
+    ).status_code == 422
+    created = await client.post("/api/v1/tax-invoices/railway", json=payload(), headers=auth(admin))
+    assert created.status_code == 201, created.text
+    invoice = created.json()
+    line = invoice["lines"][0]
+    assert invoice["agreement_number_snapshot"] == "SER/CKP/S&T/2023/0016"
+    assert line["description_snapshot"] == "Supply of CCTV works"
+    assert line["hsn_snapshot"] == "995421" and line["proforma_invoice_line_id"] is None
+    assert invoice["tax_mode"] == "INTRA_STATE"
+    assert invoice["taxable_amount"] == "2001.00"
+    assert invoice["cgst_amount"] == "180.09" and invoice["sgst_amount"] == "180.09"
+    assert invoice["ship_to_snapshot"]["consignee"]["name"]
+    edited = await client.put(
+        f"/api/v1/tax-invoices/{invoice['id']}/railway-lines/{line['id']}",
+        json={"hsn_code": hsn["data"]["code"], "quantity": "3", "rate": "1000"},
+        headers=auth(admin),
+    )
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["taxable_amount"] == "3000.00"
+    assert (await action(client, admin, invoice["id"], "SUBMIT")).status_code == 200
+    assert (await action(client, super_admin, invoice["id"], "APPROVE")).status_code == 200
+    pdf = await client.get(
+        f"/api/v1/documents/tax-invoice/{invoice['id']}/pdf", headers=auth(admin)
+    )
+    assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")

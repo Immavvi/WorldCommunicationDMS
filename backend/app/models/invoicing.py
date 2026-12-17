@@ -98,6 +98,7 @@ class TaxInvoice(Base):
     project_work_reference_snapshot: Mapped[str | None] = mapped_column(String(255))
     loa_number_snapshot: Mapped[str | None] = mapped_column(String(100))
     loa_date_snapshot: Mapped[date | None] = mapped_column(Date)
+    agreement_number_snapshot: Mapped[str | None] = mapped_column(String(100))
     railway_zone_snapshot: Mapped[str | None] = mapped_column(String(300))
     railway_division_snapshot: Mapped[str | None] = mapped_column(String(300))
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
@@ -131,7 +132,7 @@ class TaxInvoiceLine(Base):
         ForeignKey("tax_invoices.id", ondelete="CASCADE")
     )
     line_number: Mapped[int] = mapped_column()
-    proforma_invoice_line_id: Mapped[uuid.UUID] = mapped_column(
+    proforma_invoice_line_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("proforma_invoice_lines.id")
     )
     supply_challan_line_id: Mapped[uuid.UUID | None] = mapped_column(

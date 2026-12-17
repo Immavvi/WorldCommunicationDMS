@@ -8,7 +8,16 @@ from sqlalchemy.orm import selectinload
 from app.models.auth import AuditLog
 from app.models.billing import ProformaInvoice, ProformaInvoiceLine
 from app.models.invoicing import TaxInvoice, TaxInvoiceLine
-from app.models.master_data import Party, RailwayAuthority, TermsConditionVersion
+from app.models.master_data import (
+    BankAccount,
+    GstRegistration,
+    HsnCode,
+    Organization,
+    Party,
+    RailwayAuthority,
+    TermsConditionSet,
+    TermsConditionVersion,
+)
 from app.repositories.gst_lookup import find_customer_gst
 
 COMMITTED_INVOICE_STATUSES = ("APPROVED", "ISSUED")
@@ -93,6 +102,42 @@ class InvoicingRepository:
             division_id=division_id,
         )
 
+
+    async def default_organization(self):
+        return await self.session.scalar(
+            select(Organization).where(Organization.is_active).order_by(Organization.created_at)
+        )
+
+    async def organization_gst(self, organization_id: UUID, on_date: date):
+        return await self.session.scalar(
+            select(GstRegistration)
+            .where(
+                GstRegistration.organization_id == organization_id,
+                GstRegistration.is_active,
+                GstRegistration.effective_from <= on_date,
+                GstRegistration.effective_to.is_(None) | (GstRegistration.effective_to >= on_date),
+            )
+            .order_by(GstRegistration.effective_from.desc())
+        )
+
+    async def default_bank(self, organization_id: UUID):
+        return await self.session.scalar(
+            select(BankAccount)
+            .where(BankAccount.organization_id == organization_id, BankAccount.is_active)
+            .order_by(BankAccount.is_default.desc(), BankAccount.created_at)
+        )
+
+    async def latest_terms(self, context: str):
+        return await self.session.scalar(
+            select(TermsConditionVersion)
+            .join(TermsConditionSet)
+            .where(TermsConditionSet.context == context, TermsConditionSet.is_active)
+            .order_by(TermsConditionVersion.version.desc())
+            .options(selectinload(TermsConditionVersion.terms_set))
+        )
+
+    async def hsn_by_code(self, code: str):
+        return await self.session.scalar(select(HsnCode).where(HsnCode.code == code))
 
     def audit(self, actor_id, action, entity_type, entity_id, old=None, new=None, reason=None):
         self.session.add(

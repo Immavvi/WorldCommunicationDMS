@@ -427,6 +427,7 @@ class Loa(MasterRecord, Base):
         ForeignKey("railway_divisions.id", name="fk_loas_railway_division")
     )
     customer_reference: Mapped[str | None] = mapped_column(String(255))
+    agreement_number: Mapped[str | None] = mapped_column(String(100))
     description: Mapped[str | None] = mapped_column(Text)
     original_contract_value: Mapped[Decimal] = mapped_column(
         Numeric(18, 2), default=Decimal("0.00"), server_default="0.00"

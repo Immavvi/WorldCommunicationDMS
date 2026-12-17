@@ -285,7 +285,7 @@ def _tax_invoice_identity(record):
         ("INVOICE DATE", str(record.invoice_date)),
         ("LOA NUMBER", loa_number),
         ("LOA DATE", getattr(record, "loa_date_snapshot", None)),
-        ("AGREEMENT NO.", getattr(record, "agreement_number", None)),
+        ("AGREEMENT NO.", getattr(record, "agreement_number_snapshot", None)),
         ("PROJECT NAME", project_name),
         ("RAILWAY DIVISION", _reference(record.division_snapshot)),
         _railway_gstin_cell(record, "customer_gst_snapshot"),
@@ -298,6 +298,17 @@ def _tax_invoice_identity(record):
     ]
 
 
+def _authority_name(authority):
+    if not authority:
+        return None
+    return authority.get("designation") or authority.get("name")
+
+
+def _with_heading(heading, address):
+    body = _address(address)
+    return "\n".join(part for part in (heading, body) if part)
+
+
 def _tax_invoice_parties(record):
     if record.business_scope != "RAILWAY":
         return [
@@ -307,10 +318,14 @@ def _tax_invoice_parties(record):
         ]
     buyer = _party(record.customer_snapshot)
     authority = _party(getattr(record, "authority_snapshot", None))
+    consignee = (record.ship_to_snapshot or {}).get("consignee")
     return [
         ("BUYER DETAILS", "\n".join(part for part in (buyer, authority) if part)),
-        ("BILL TO", _address(record.bill_to_snapshot)),
-        ("SHIP TO", _address(record.ship_to_snapshot)),
+        (
+            "BILL TO",
+            _with_heading(_authority_name(record.authority_snapshot), record.bill_to_snapshot),
+        ),
+        ("SHIP TO", _with_heading(_authority_name(consignee), record.ship_to_snapshot)),
     ]
 
 
