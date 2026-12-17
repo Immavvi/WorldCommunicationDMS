@@ -10,6 +10,15 @@ export class ApiError extends Error {
   }
 }
 
+/** Append which field failed to a generic "Request validation failed." message. */
+function withValidationDetail(error?: { code?: string; message?: string; details?: unknown }) {
+  if (!error?.message || error.code !== "validation_error" || !Array.isArray(error.details)) return error?.message;
+  const first = error.details[0] as { loc?: unknown[]; msg?: string } | undefined;
+  if (!first?.msg) return error.message;
+  const field = (first.loc ?? []).filter((part) => part !== "body").join(" → ");
+  return `${error.message} ${field ? `${field}: ` : ""}${first.msg}`;
+}
+
 export type Role = { name: "SUPER-ADMIN" | "ADMIN" };
 
 export type User = {
@@ -40,10 +49,10 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   });
   if (!response.ok) {
     const body = (await response.json().catch(() => undefined)) as
-      | { error?: { code?: string; message?: string } }
+      | { error?: { code?: string; message?: string; details?: unknown } }
       | undefined;
     throw new ApiError(
-      body?.error?.message ?? "The request could not be completed.",
+      withValidationDetail(body?.error) ?? "The request could not be completed.",
       response.status,
       body?.error?.code,
     );

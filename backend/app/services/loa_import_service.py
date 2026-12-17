@@ -1251,7 +1251,7 @@ class RailwayLoaImportService:
                 loa_date=record.loa_date,
                 issuing_party_id=record.issuing_party_id,
                 railway_division_id=record.railway_division_id,
-                customer_reference=record.tender_reference,
+                customer_reference=(record.tender_reference or "")[:255] or None,
                 description=record.work_description,
                 original_contract_value=record.contract_value,
                 completion_date=record.completion_date,
