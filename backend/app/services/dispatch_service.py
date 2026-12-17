@@ -17,10 +17,11 @@ from app.models.master_data import (
     RailwayZone,
 )
 from app.repositories.dispatch_repository import DispatchRepository
+from app.repositories.gst_lookup import find_customer_gst
 from app.repositories.procurement_repository import ProcurementRepository
 from app.schemas.dispatch import AcknowledgementCreate, ChallanCreate, DispatchAvailability
 from app.services.contract_service import ContractService
-from app.services.snapshot_service import contract_snapshot_values
+from app.services.snapshot_service import contract_snapshot_values, gst_snapshot_values
 
 COUNTED_CHALLAN_STATUSES = frozenset({"DISPATCHED", "DELIVERED", "ACKNOWLEDGED"})
 
@@ -155,6 +156,16 @@ class DispatchService:
             created_by_user_id=actor_id,
             customer_snapshot=snapshot(
                 customer, ("code", "legal_name", "trade_name", "email", "phone")
+            ),
+            customer_gst_snapshot=gst_snapshot_values(
+                await find_customer_gst(
+                    self.repository.session,
+                    party_id=customer.id,
+                    on_date=payload.challan_date,
+                    state_code=delivery.state_code,
+                    railway=payload.business_scope == "RAILWAY",
+                    division_id=contract_division.id if contract_division else None,
+                )
             ),
             division_snapshot=snapshot(division, ("code", "name")) if division else None,
             consignee_snapshot=snapshot(

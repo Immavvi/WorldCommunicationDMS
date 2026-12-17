@@ -116,16 +116,14 @@ def quotation(record):
                 ("LOA NUMBER", quotation_loa_number),
                 ("PROJECT NAME", quotation_project_name),
                 ("RAILWAY DIVISION", _reference(record.division_snapshot)),
+                _railway_gstin_cell(record, "customer_gst_snapshot"),
                 ("ENQUIRY / TENDER / CUSTOMER REFERENCE", record.enquiry_reference),
                 ("REFERENCE DATE", str(record.enquiry_date) if record.enquiry_date else None),
                 ("SUBJECT", record.subject),
             ]
         ),
         [
-            (
-                "CUSTOMER DETAILS",
-                _party(record.customer_snapshot, getattr(record, "customer_gst_snapshot", None)),
-            ),
+            ("CUSTOMER DETAILS", _party(record.customer_snapshot)),
             ("BILL TO", _address(record.bill_to_snapshot)),
             ("SHIP TO", _address(record.ship_to_snapshot)),
             ("RAILWAY AUTHORITY", _party(record.authority_snapshot)),
@@ -170,6 +168,7 @@ def purchase_order(record):
                 ("LOA DATE", getattr(record, "loa_date_snapshot", None)),
                 ("RAILWAY ZONE", getattr(record, "railway_zone_snapshot", None)),
                 ("RAILWAY DIVISION", getattr(record, "railway_division_snapshot", None)),
+                _railway_gstin_cell(record, "railway_gst_snapshot"),
                 ("CONTRACT / TENDER REFERENCE", getattr(record, "contract_reference", None)),
                 (
                     "PROCUREMENT REQUIREMENT REFERENCE",
@@ -230,6 +229,7 @@ def proforma_invoice(record):
                 ("PROJECT NAME", _project_loa_parts(record)[0]),
                 ("LOA DATE", getattr(record, "loa_date_snapshot", None)),
                 ("RAILWAY DIVISION", _reference(record.division_snapshot)),
+                _railway_gstin_cell(record, "customer_gst_snapshot"),
                 (
                     "CHALLAN / DISPATCH REFERENCES",
                     _line_references(record.lines, "challan_number_snapshot"),
@@ -237,10 +237,7 @@ def proforma_invoice(record):
             ]
         ),
         [
-            (
-                "CUSTOMER DETAILS",
-                _party(record.customer_snapshot, getattr(record, "customer_gst_snapshot", None)),
-            ),
+            ("CUSTOMER DETAILS", _party(record.customer_snapshot)),
             ("BILL TO", _address(record.bill_to_snapshot)),
             ("SHIP TO", _address(record.ship_to_snapshot)),
             ("CONSIGNEE / RAILWAY AUTHORITY", _party(record.authority_snapshot)),
@@ -327,6 +324,7 @@ def challan(record):
             ("PROJECT NAME / LOA NUMBER", _project_loa(record)),
             ("LOA DATE", getattr(record, "loa_date_snapshot", None)),
             ("RAILWAY DIVISION", _reference(record.division_snapshot)),
+            _railway_gstin_cell(record, "customer_gst_snapshot"),
             (
                 "TRANSPORTER / VEHICLE",
                 " / ".join(v for v in (record.transporter, record.vehicle_number) if v),
@@ -416,6 +414,14 @@ def _line_references(lines, attribute):
         if value and str(value) not in values:
             values.append(str(value))
     return ", ".join(values) or "-"
+
+
+def _railway_gstin_cell(record, attribute):
+    """The Railway division's GSTIN as its own box beside RAILWAY DIVISION."""
+    if getattr(record, "business_scope", "RAILWAY") != "RAILWAY":
+        return ("RAILWAY GSTIN", None)
+    gstin = (getattr(record, attribute, None) or {}).get("gstin")
+    return ("RAILWAY GSTIN", gstin)
 
 
 def _clean_identity(values):

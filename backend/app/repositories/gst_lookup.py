@@ -10,7 +10,7 @@ from app.models.master_data import GstRegistration
 async def find_customer_gst(
     session: AsyncSession,
     *,
-    party_id: UUID,
+    party_id: UUID | None,
     on_date: date,
     state_code: str | None = None,
     railway: bool = False,

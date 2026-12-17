@@ -19,6 +19,7 @@ from app.models.procurement import (
     PurchaseOrder,
     PurchaseOrderLine,
 )
+from app.repositories.gst_lookup import find_customer_gst
 from app.repositories.procurement_repository import MASTER_MODELS, ProcurementRepository
 from app.schemas.procurement import (
     CommitmentResponse,
@@ -136,6 +137,18 @@ class ProcurementService:
         )
         if terms and terms.terms_set.context not in {"PURCHASE", "GENERAL"}:
             raise AppError(422, "invalid_terms_context", "Select PURCHASE or GENERAL terms.")
+        railway_gst = (
+            await find_customer_gst(
+                self.repository.session,
+                party_id=None,
+                on_date=payload.po_date,
+                state_code=shipping.state_code,
+                railway=True,
+                division_id=division.id,
+            )
+            if division
+            else None
+        )
         po = PurchaseOrder(
             po_number=await self.repository.next_number("PURCHASE_ORDER"),
             created_by_user_id=actor_id,
@@ -156,6 +169,7 @@ class ProcurementService:
             terms_snapshot={"id": str(terms.id), "version": terms.version, "content": terms.content}
             if terms
             else None,
+            railway_gst_snapshot=gst_snapshot_values(railway_gst) if railway_gst else None,
             vendor_gstin_snapshot=vendor_gst.gstin if vendor_gst else None,
             vendor_address_snapshot=self._address_snapshot(vendor_address)
             if vendor_address

@@ -169,6 +169,7 @@ class PurchaseOrder(Base):
     loa_date_snapshot: Mapped[date | None] = mapped_column(Date)
     railway_zone_snapshot: Mapped[str | None] = mapped_column(String(300))
     railway_division_snapshot: Mapped[str | None] = mapped_column(String(300))
+    railway_gst_snapshot: Mapped[dict | None] = mapped_column(JSON)
     procurement_requirement_number_snapshot: Mapped[str | None] = mapped_column(String(50))
     vendor_gstin_snapshot: Mapped[str | None] = mapped_column(String(15))
     vendor_address_snapshot: Mapped[dict | None] = mapped_column(JSON)

@@ -408,3 +408,22 @@ async def test_export_endpoint_authentication_filename_and_content_type(
     assert response.status_code == 200
     assert response.headers["content-type"] == "application/pdf"
     assert response.headers["content-disposition"] == 'attachment; filename="QTN-000001-R0.pdf"'
+
+
+def test_railway_gstin_is_a_separate_box_beside_the_division():
+    from app.document_engine.adapters import _railway_gstin_cell
+
+    railway = SimpleNamespace(
+        business_scope="RAILWAY", customer_gst_snapshot={"gstin": "19AAAGM0289C1ZW"}
+    )
+    assert _railway_gstin_cell(railway, "customer_gst_snapshot") == (
+        "RAILWAY GSTIN",
+        "19AAAGM0289C1ZW",
+    )
+    ordinary = SimpleNamespace(
+        business_scope="NON_RAILWAY", customer_gst_snapshot={"gstin": "10AAAAA0000A1Z5"}
+    )
+    assert _railway_gstin_cell(ordinary, "customer_gst_snapshot")[1] is None
+    # A purchase order carries no business_scope; its division GSTIN snapshot is used.
+    po = SimpleNamespace(railway_gst_snapshot={"gstin": "19AAAGM0289C1ZW"})
+    assert _railway_gstin_cell(po, "railway_gst_snapshot")[1] == "19AAAGM0289C1ZW"

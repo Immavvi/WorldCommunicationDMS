@@ -68,6 +68,7 @@ class SupplyChallan(Base):
     status: Mapped[str] = mapped_column(String(20), default="DRAFT", server_default="DRAFT")
     customer_snapshot: Mapped[dict] = mapped_column(JSON)
     division_snapshot: Mapped[dict | None] = mapped_column(JSON)
+    customer_gst_snapshot: Mapped[dict | None] = mapped_column(JSON)
     consignee_snapshot: Mapped[dict | None] = mapped_column(JSON)
     delivery_address_snapshot: Mapped[dict] = mapped_column(JSON)
     dispatch_from_snapshot: Mapped[dict] = mapped_column(JSON)
