@@ -567,3 +567,50 @@ async def test_courier_charges_are_taxed_at_18_percent_in_both_tax_modes(client:
     negative = dict(none, courier_charges="-1")
     rejected = await client.post("/api/v1/purchase-orders", json=negative, headers=auth(admin))
     assert rejected.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_mistaken_purchase_order_can_be_deleted_with_confirmation_and_audit(
+    client: AsyncClient,
+):
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
+    data = await foundation(client, admin)
+    po = (
+        await client.post(
+            "/api/v1/purchase-orders", json=po_payload(data, "10"), headers=auth(admin)
+        )
+    ).json()
+    url = f"/api/v1/purchase-orders/{po['id']}/delete"
+    wrong = await client.post(
+        url, json={"reason": "Entered by mistake", "confirm_po_number": "PO-X"}, headers=auth(admin)
+    )
+    assert wrong.status_code == 422
+    deleted = await client.post(
+        url,
+        json={"reason": "Entered by mistake", "confirm_po_number": po["po_number"]},
+        headers=auth(admin),
+    )
+    assert deleted.status_code == 204
+    gone = await client.get(f"/api/v1/purchase-orders/{po['id']}", headers=auth(admin))
+    assert gone.status_code == 404
+    # The committed quantity is released again.
+    again = await client.post(
+        "/api/v1/purchase-orders", json=po_payload(data, "10"), headers=auth(admin)
+    )
+    assert again.status_code == 201
+    assert again.json()["po_number"] != po["po_number"]
+    # An issued order can only be cancelled, never deleted.
+    other = again.json()
+    for action, token in (("SUBMIT", admin), ("APPROVE", super_admin), ("ISSUE", super_admin)):
+        await client.post(
+            f"/api/v1/purchase-orders/{other['id']}/actions",
+            json={"action": action, "reason": "x"},
+            headers=auth(token),
+        )
+    refused = await client.post(
+        f"/api/v1/purchase-orders/{other['id']}/delete",
+        json={"reason": "Entered by mistake", "confirm_po_number": other["po_number"]},
+        headers=auth(super_admin),
+    )
+    assert refused.status_code == 409

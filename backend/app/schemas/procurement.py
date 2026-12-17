@@ -221,6 +221,11 @@ class WorkflowAction(BaseModel):
     reason: str = Field(min_length=1, max_length=500)
 
 
+class PoDeleteRequest(BaseModel):
+    reason: str = Field(min_length=3, max_length=500)
+    confirm_po_number: str = Field(min_length=1, max_length=50)
+
+
 class CommitmentResponse(BaseModel):
     contractual_item_id: UUID
     origin: str

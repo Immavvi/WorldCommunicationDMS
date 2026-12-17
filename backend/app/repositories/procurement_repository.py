@@ -72,6 +72,22 @@ class ProcurementRepository:
             .where(PurchaseOrder.id == record_id)
         )
 
+    async def po_has_downstream_records(self, po_id: UUID) -> bool:
+        from app.models.assets import Asset
+        from app.models.receiving import MaterialReceipt
+
+        for model in (MaterialReceipt, Asset):
+            found = await self.session.scalar(
+                select(model.id).where(model.purchase_order_id == po_id).limit(1)
+            )
+            if found is not None:
+                return True
+        return False
+
+    async def delete(self, record) -> None:
+        await self.session.delete(record)
+        await self.session.flush()
+
     async def list_pos(self):
         result = await self.session.scalars(
             select(PurchaseOrder)

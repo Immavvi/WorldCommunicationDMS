@@ -318,6 +318,55 @@ class ProcurementService:
         )
         return await self.repository.get_po(po.id)
 
+    async def delete_po(
+        self, po_id: UUID, reason: str, confirm_po_number: str, actor_id: UUID, is_super_admin: bool
+    ):
+        """Permanently remove a purchase order raised by mistake.
+
+        Only orders that were never issued and have no receipts or assets can be deleted; the
+        full record is written to the audit log first. The PO number is not reused.
+        """
+        po = await self.repository.get_po(po_id)
+        if po is None:
+            raise AppError(404, "purchase_order_not_found", "Purchase order does not exist.")
+        if confirm_po_number.strip() != po.po_number:
+            raise AppError(
+                422, "po_number_mismatch", "Type the purchase order number exactly to confirm."
+            )
+        if po.status in {"ISSUED", "PARTIALLY_FULFILLED", "FULFILLED"}:
+            raise AppError(
+                409,
+                "purchase_order_not_deletable",
+                "An issued purchase order is a business record and cannot be deleted. "
+                "Cancel it instead.",
+            )
+        if po.status == "APPROVED" and not is_super_admin:
+            raise AppError(403, "authorization_denied", "SUPER-ADMIN access is required.")
+        if await self.repository.po_has_downstream_records(po.id):
+            raise AppError(
+                409,
+                "purchase_order_in_use",
+                "Receipts or assets already refer to this purchase order, so it cannot be deleted.",
+            )
+        snapshot = {
+            "po_number": po.po_number,
+            "status": po.status,
+            "po_date": str(po.po_date),
+            "vendor_party_id": str(po.vendor_party_id),
+            "grand_total": str(po.grand_total),
+            "lines": [
+                {
+                    "line_number": line.line_number,
+                    "description": line.description,
+                    "quantity": str(line.ordered_quantity),
+                    "rate": str(line.unit_rate),
+                }
+                for line in po.lines
+            ],
+        }
+        self.repository.audit(actor_id, "delete", "purchase_order", po.id, snapshot, None, reason)
+        await self.repository.delete(po)
+
     async def commitments(self, loa_id: UUID):
         position = await self.contract_service.approved_position(loa_id)
         result = []

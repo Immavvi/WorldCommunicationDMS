@@ -37,3 +37,6 @@ export const updatePurchaseOrderLine = (token: string, poId: string, lineId: str
   apiRequest<PurchaseOrder>(`/purchase-orders/${poId}/lines/${lineId}`, { method: "PUT", token, body: JSON.stringify(data) });
 export const getCommitments = (token: string, loaId: string) =>
   apiRequest<Commitment[]>(`/loas/${loaId}/procurement-commitments`, { token });
+
+export const deletePurchaseOrder = (token: string, id: string, reason: string, confirmPoNumber: string) =>
+  apiRequest<void>(`/purchase-orders/${id}/delete`, { method: "POST", token, body: JSON.stringify({ reason, confirm_po_number: confirmPoNumber }) });

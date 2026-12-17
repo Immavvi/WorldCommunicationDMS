@@ -11,6 +11,7 @@ from app.repositories.contract_repository import ContractRepository
 from app.repositories.procurement_repository import ProcurementRepository
 from app.schemas.procurement import (
     CommitmentResponse,
+    PoDeleteRequest,
     PoLineCreate,
     PurchaseOrderCreate,
     PurchaseOrderResponse,
@@ -132,6 +133,19 @@ async def purchase_order_action(
     is_super_admin = any(role.name == SUPER_ADMIN_ROLE for role in user.roles)
     return await service.transition_po(
         record_id, payload.action, payload.reason, user.id, is_super_admin
+    )
+
+
+@router.post("/purchase-orders/{record_id}/delete", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_purchase_order(
+    record_id: UUID,
+    payload: PoDeleteRequest,
+    user: User = Manager,
+    service: ProcurementService = Depends(get_service),
+):
+    is_super_admin = any(role.name == SUPER_ADMIN_ROLE for role in user.roles)
+    await service.delete_po(
+        record_id, payload.reason, payload.confirm_po_number, user.id, is_super_admin
     )
 
 
