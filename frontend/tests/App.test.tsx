@@ -625,8 +625,8 @@ test("keeps complete unmapped BOQ ready and reports Project code separately", as
   expect(screen.queryByText("Mandatory BOQ mappings require review")).not.toBeInTheDocument();
   expect(screen.getByText("New Project code is required")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Review Missing / Unresolved Items" }));
-  expect(screen.getByText("Unresolved BOQ Items — 0")).toBeInTheDocument();
-  expect(screen.getAllByRole("row")).toHaveLength(1);
+  expect(screen.getByText("Nothing is unresolved — every item was read and checked.")).toBeInTheDocument();
+  expect(screen.getByText("BOQ Items — All")).toBeInTheDocument();
   fireEvent.input(screen.getByLabelText("New Project code"), { target: { value: "RAIL-NEW" } });
   await waitFor(() => expect(screen.queryByText("New Project code is required")).not.toBeInTheDocument());
 });
@@ -870,4 +870,33 @@ test("shows Quotation revision history and SUPER-ADMIN approval", async () => {
   expect(await screen.findByRole("heading", { name: "QTN-000001 / Revision 0" })).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "Revision history" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument();
+});
+
+test("explains each reconciliation discrepancy and how to fix it", async () => {
+  sessionStorage.setItem("wcdms.access-token", "valid-token");
+  window.history.replaceState({}, "", "/loa-imports/import-1");
+  mockedGetCurrentUser.mockResolvedValue({
+    id: "admin-id", email: "admin@example.com", is_active: true, roles: [{ name: "ADMIN" }],
+  });
+  const current = await vi.mocked(getLoaImport)("valid-token", "import-1");
+  vi.mocked(getLoaImport).mockResolvedValueOnce({
+    ...current,
+    boq_reconciliation: {
+      source_rows_detected: 12, extracted_successfully: 12, needs_review: 0, unparsed_rejected: 0,
+      total_discrepancies: 1, complete: false,
+      discrepancy_details: [{
+        kind: "SCHEDULE_TOTAL", title: "Schedule A: total does not match its items",
+        message: "The LOA prints ₹1,00,000.00 for Schedule A, but the extracted items add up to ₹99,000.00.",
+        expected: "100000.00", found: "99000.00", difference: "-1000.00",
+        how_to_fix: "Compare each item with the original LOA and correct it.",
+      }],
+    },
+  });
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: /Total discrepancies/ }));
+  const panel = screen.getByRole("region", { name: "Reconciliation discrepancies" });
+  expect(panel).toHaveTextContent("Schedule A: total does not match its items");
+  expect(panel).toHaveTextContent("₹1,00,000.00");
+  expect(panel).toHaveTextContent("-₹1,000.00");
+  expect(panel).toHaveTextContent("How to fix: Compare each item with the original LOA and correct it.");
 });

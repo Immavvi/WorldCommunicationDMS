@@ -1692,3 +1692,68 @@ def test_description_words_must_exist_on_the_source_pages(monkeypatch):
     assert not module.PdfLoaExtractor._description_in_source(Path("x.pdf"), row)
     row.description_lines = ["Replacement of socket", "derivation joint"]
     assert module.PdfLoaExtractor._description_in_source(Path("x.pdf"), row)
+
+
+def test_total_value_with_percent_above_is_understood() -> None:
+    from decimal import Decimal
+
+    from app.services.loa_extraction import PdfLoaExtractor
+
+    text = (
+        "Schedule Totals   0.00\n"
+        "Total Value 10797902.11 4.40 %Above 11273009.80\n"
+        "Rebate on Total Value 0.00 (%)\n"
+        "Net Bid Value 11273009.80\n"
+    )
+    basis = PdfLoaExtractor._document_value_basis(text)
+    assert basis["base_total"] == Decimal("10797902.11")
+    assert basis["adjusted_total"] == Decimal("11273009.80")
+    assert basis["rebate_percentage"] == Decimal("0.00")
+
+
+def test_discrepancies_are_explained_in_plain_language() -> None:
+    from decimal import Decimal
+
+    from app.services.loa_extraction import PdfLoaExtractor
+
+    schedules = [
+        {
+            "title_normalized": "A",
+            "source_total": "0.00",
+            "extracted_total": "10797902.11",
+            "reconciliation_status": "NEEDS_REVIEW",
+        }
+    ]
+    basis = {
+        "base_total": Decimal("10797902.11"),
+        "adjusted_total": Decimal("11273009.80"),
+        "rebate_percentage": Decimal("0"),
+    }
+    details = PdfLoaExtractor._discrepancy_details(
+        schedules,
+        {"pages_total": 7, "pages_processed": 7, "needs_review": 0},
+        Decimal("11273009.80"),
+        Decimal("11273009.80"),
+        basis,
+        Decimal("0.00"),
+        None,
+    )
+    kinds = [item["kind"] for item in details]
+    assert kinds == ["SCHEDULE_TOTAL", "CONTRACT_VALUE"]
+    schedule, contract = details
+    assert "Schedule A" in schedule["title"]
+    assert schedule["expected"] == "0.00" and schedule["found"] == "10797902.11"
+    assert Decimal(schedule["difference"]) == Decimal("10797902.11")
+    assert "₹1,07,97,902.11" in schedule["message"]
+    assert "₹0.00" in schedule["message"]
+    assert schedule["how_to_fix"] and contract["how_to_fix"]
+    clean = PdfLoaExtractor._discrepancy_details(
+        [{**schedules[0], "source_total": "10797902.11", "reconciliation_status": "COMPLETE"}],
+        {"pages_total": 7, "pages_processed": 7, "needs_review": 0},
+        Decimal("11273009.80"),
+        Decimal("11273009.80"),
+        basis,
+        Decimal("10797902.11"),
+        None,
+    )
+    assert clean == []

@@ -713,6 +713,15 @@ class PdfLoaExtractor:
         reconciliation["total_discrepancies"] = (
             reconciliation.get("total_discrepancies", 0) + contract_discrepancies
         )
+        reconciliation["discrepancy_details"] = self._discrepancy_details(
+            extracted.schedules,
+            reconciliation,
+            extracted.contract_value,
+            net_value,
+            document_basis,
+            schedule_sum,
+            adjusted_schedule_sum,
+        )
         if contract_discrepancies:
             reconciliation["complete"] = False
         if reconciliation["pages_processed"] != reconciliation["pages_total"]:
@@ -763,6 +772,153 @@ class PdfLoaExtractor:
             if row.unit:
                 line.unit_text = line.uom_raw = row.unit
                 line.uom_normalized = self._normalize_uom(row.unit)
+
+    @staticmethod
+    def _discrepancy_details(
+        schedules,
+        reconciliation,
+        contract_value,
+        net_value,
+        document_basis,
+        schedule_sum,
+        adjusted_schedule_sum,
+    ) -> list[dict]:
+        """Plain-language explanation of every reconciliation discrepancy."""
+
+        def rupees(value) -> str:
+            if value is None:
+                return "not found"
+            whole, _, paise = f"{abs(Decimal(str(value))):.2f}".partition(".")
+            head, tail = whole[:-3], whole[-3:]
+            groups = []
+            while len(head) > 2:
+                groups.insert(0, head[-2:])
+                head = head[:-2]
+            if head:
+                groups.insert(0, head)
+            sign = "-" if Decimal(str(value)) < 0 else ""
+            return f"{sign}₹{','.join([*groups, tail])}.{paise}"
+
+        tolerance = Decimal("0.01")
+        details: list[dict] = []
+
+        def add(kind, title, message, expected, found, how_to_fix):
+            difference = None
+            if expected is not None and found is not None:
+                difference = str(Decimal(str(found)) - Decimal(str(expected)))
+            details.append(
+                {
+                    "kind": kind,
+                    "title": title,
+                    "message": message,
+                    "expected": str(expected) if expected is not None else None,
+                    "found": str(found) if found is not None else None,
+                    "difference": difference,
+                    "how_to_fix": how_to_fix,
+                }
+            )
+
+        for schedule in schedules:
+            name = f"Schedule {schedule.get('title_normalized') or schedule.get('title_raw')}"
+            source = _decimal(schedule.get("source_total"))
+            extracted_total = _decimal(schedule.get("extracted_total"))
+            if schedule.get("reconciliation_status") == "COMPLETE":
+                continue
+            if source is None:
+                add(
+                    "SCHEDULE_TOTAL",
+                    f"{name}: printed total not found",
+                    f"The LOA's printed total for {name} could not be read, so the "
+                    f"{rupees(extracted_total)} extracted from its items cannot be confirmed.",
+                    None,
+                    extracted_total,
+                    "Open the original LOA and find the total at the end of the schedule. If it "
+                    "equals the extracted amount, the items are right. Otherwise correct the item "
+                    "quantities or rates below.",
+                )
+            else:
+                add(
+                    "SCHEDULE_TOTAL",
+                    f"{name}: total does not match its items",
+                    f"The LOA prints {rupees(source)} for {name}, but the extracted items add up "
+                    f"to {rupees(extracted_total)}.",
+                    source,
+                    extracted_total,
+                    "Compare each item's quantity × rate × amount with the original LOA. A missed, "
+                    "duplicated or mis-read item is the usual cause. Correct it in the table below "
+                    "and save the draft; the totals are checked again.",
+                )
+        if net_value is not None and contract_value is not None:
+            if abs(contract_value - net_value) > tolerance:
+                add(
+                    "CONTRACT_VALUE",
+                    "Contract value differs from the Net Bid Value",
+                    f"The contract value is {rupees(contract_value)} but the LOA's Net Bid Value "
+                    f"is {rupees(net_value)}.",
+                    net_value,
+                    contract_value,
+                    "Set Contract Value (in Contract Details) to the amount stated in the LOA.",
+                )
+        if document_basis and schedule_sum is not None:
+            if abs(document_basis["base_total"] - schedule_sum) > tolerance:
+                add(
+                    "CONTRACT_VALUE",
+                    "Total Value does not match the schedule totals",
+                    f"The LOA's Total Value is {rupees(document_basis['base_total'])} but its "
+                    f"schedule totals add up to {rupees(schedule_sum)}.",
+                    document_basis["base_total"],
+                    schedule_sum,
+                    "Check the schedule totals against the original LOA.",
+                )
+        if document_basis and adjusted_schedule_sum is not None:
+            if abs(document_basis["adjusted_total"] - adjusted_schedule_sum) > tolerance:
+                add(
+                    "CONTRACT_VALUE",
+                    "Adjusted total does not match the schedules",
+                    f"The LOA's adjusted total is {rupees(document_basis['adjusted_total'])} but "
+                    f"the schedules give {rupees(adjusted_schedule_sum)}.",
+                    document_basis["adjusted_total"],
+                    adjusted_schedule_sum,
+                    "Check the premium / discount percentage and schedule totals in the original "
+                    "LOA.",
+                )
+        if document_basis and net_value is not None:
+            expected_net = document_basis["adjusted_total"] * (
+                Decimal("1") - document_basis["rebate_percentage"] / Decimal("100")
+            )
+            if abs(expected_net - net_value) > tolerance:
+                add(
+                    "CONTRACT_VALUE",
+                    "Net Bid Value does not follow from the Total Value",
+                    f"After the stated premium and rebate the Total Value gives "
+                    f"{rupees(expected_net)}, but the LOA's Net Bid Value is {rupees(net_value)}.",
+                    expected_net,
+                    net_value,
+                    "Check the Total Value, the %Above/%Below and the rebate in the original LOA.",
+                )
+        pages_total = reconciliation.get("pages_total")
+        if pages_total is not None and reconciliation.get("pages_processed") != pages_total:
+            add(
+                "COVERAGE",
+                "Some pages could not be read",
+                f"{reconciliation.get('pages_processed')} of {pages_total} pages were read.",
+                pages_total,
+                reconciliation.get("pages_processed"),
+                "Open the original LOA and check the pages that were skipped.",
+            )
+        needs_review = reconciliation.get("needs_review") or 0
+        if needs_review:
+            add(
+                "ITEMS",
+                f"{needs_review} item(s) need review",
+                "These rows could not be verified against the PDF. They are marked "
+                "'Needs review' in the table.",
+                None,
+                None,
+                "Open each marked row, compare its description and numbers with the original "
+                "LOA, correct them and save the draft.",
+            )
+        return details
 
     @staticmethod
     def _description_in_source(path: Path, row: TableRow) -> bool:
@@ -1560,7 +1716,7 @@ class PdfLoaExtractor:
             ]
         )
         match = re.search(
-            r"([\d,]+\.\d{2})\s+(\d+(?:\.\d+)?)\s+([\d,]+\.\d{2})",
+            r"([\d,]+\.\d{2})\s+(\d+(?:\.\d+)?)\s*%?\s*(?:Above|Below)?\s+([\d,]+\.\d{2})",
             evidence,
         )
         if not match:
@@ -1614,14 +1770,15 @@ class PdfLoaExtractor:
     @staticmethod
     def _document_value_basis(text: str) -> dict | None:
         total_match = re.search(
-            r"Total\s+Value\s+([\d,]+\.\d{2})\s+([\d,]+\.\d{2})",
+            r"Total\s+Value\s+([\d,]+\.\d{2})\s+"
+            r"(?:(\d+(?:\.\d+)?)\s*%\s*(?:Above|Below)\s+)?([\d,]+\.\d{2})",
             text,
             re.I,
         )
         if not total_match:
             return None
         base_total = _decimal(total_match.group(1))
-        adjusted_total = _decimal(total_match.group(2))
+        adjusted_total = _decimal(total_match.group(3))
         if base_total is None or adjusted_total is None:
             return None
         rebate_match = re.search(
