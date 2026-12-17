@@ -1,4 +1,3 @@
-from app.models.assets import Asset, AssetLifecycleEvent, ChallanAssetAssignment
 from app.models.attention import Alert, AlertRule, Notification
 from app.models.auth import AuditLog, Permission, Role, User
 from app.models.billing import ProformaInvoice, ProformaInvoiceLine
@@ -52,12 +51,9 @@ from app.models.receiving import MaterialReceipt, MaterialReceiptLine
 
 __all__ = [
     "AuditLog",
-    "Asset",
-    "AssetLifecycleEvent",
     "Alert",
     "AlertRule",
     "ChallanReceiptAllocation",
-    "ChallanAssetAssignment",
     "CustomerPayment",
     "BankAccount",
     "GstRegistration",

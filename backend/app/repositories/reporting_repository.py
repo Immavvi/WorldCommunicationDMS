@@ -1,7 +1,6 @@
 from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
-from app.models.assets import Asset
 from app.models.attention import Alert, Notification
 from app.models.billing import ProformaInvoice
 from app.models.contracts import LoaVariation
@@ -19,7 +18,6 @@ MODELS = {
     "purchase-orders": PurchaseOrder,
     "receipts": MaterialReceipt,
     "challans": SupplyChallan,
-    "assets": Asset,
     "proforma-invoices": ProformaInvoice,
     "tax-invoices": TaxInvoice,
     "payments": CustomerPayment,
@@ -32,7 +30,6 @@ DATE_FIELDS = {
     "purchase-orders": PurchaseOrder.po_date,
     "receipts": MaterialReceipt.receipt_date,
     "challans": SupplyChallan.challan_date,
-    "assets": Asset.created_at,
     "proforma-invoices": ProformaInvoice.pi_date,
     "tax-invoices": TaxInvoice.invoice_date,
     "payments": CustomerPayment.receipt_date,
@@ -53,14 +50,6 @@ class ReportingRepository:
             q = q.options(selectinload(CustomerPayment.allocations))
         if name == "projects" and filters.get("project_id"):
             q = q.where(Project.id == filters["project_id"])
-        if name == "assets" and filters.get("project_id"):
-            q = q.where(Asset.current_project_id == filters["project_id"])
-        if name == "assets" and filters.get("product_id"):
-            q = q.where(Asset.product_id == filters["product_id"])
-        if name == "assets" and filters.get("oem_party_id"):
-            q = q.where(Asset.oem_party_id == filters["oem_party_id"])
-        if name == "assets" and filters.get("railway_division_id"):
-            q = q.where(Asset.current_railway_division_id == filters["railway_division_id"])
         for field in (
             "project_id",
             "loa_id",

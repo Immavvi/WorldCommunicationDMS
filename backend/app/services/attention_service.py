@@ -5,7 +5,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from app.core.errors import AppError
-from app.models.assets import Asset
 from app.models.attention import Alert, Notification
 from app.models.billing import ProformaInvoice
 from app.models.contracts import LoaVariation
@@ -24,7 +23,6 @@ ROUTES = {
     "tax_invoice": "/tax-invoices",
     "quotation": "/quotations",
     "customer_payment": "/payments",
-    "asset": "/assets",
     "material_receipt": "/receiving",
     "project": "/projects",
     "loa": "/projects",
@@ -206,44 +204,6 @@ class AttentionService:
         await self._dated(
             rules, "LOA_DEADLINE", Loa, "loa", "loa_number", "completion_date", today, specs
         )
-        if "WARRANTY_EXPIRY" in rules:
-            window = rules["WARRANTY_EXPIRY"].warning_days or 0
-            for asset in await self.session.scalars(
-                select(Asset).where(
-                    Asset.warranty_expiry_date.is_not(None),
-                    Asset.status.not_in(("RETIRED", "DISPOSED", "REPLACED", "CANCELLED")),
-                )
-            ):
-                days = (asset.warranty_expiry_date - today).days
-                if days <= window:
-                    warranty_state = "expired" if days < 0 else f"expires in {days} days"
-                    add(
-                        "WARRANTY_EXPIRY",
-                        asset,
-                        "asset",
-                        asset.asset_number,
-                        "Warranty expired" if days < 0 else "Warranty expiring",
-                        f"Asset {asset.asset_number} warranty {warranty_state}.",
-                        asset.warranty_expiry_date,
-                        asset.current_project_id or asset.source_project_id,
-                        asset.source_loa_id,
-                        key="expired" if days < 0 else "warning",
-                        severity="HIGH" if days < 0 else None,
-                    )
-        for asset in await self.session.scalars(
-            select(Asset).where(Asset.status.in_(("LOST", "DAMAGED")))
-        ):
-            add(
-                "ASSET_EXCEPTION",
-                asset,
-                "asset",
-                asset.asset_number,
-                f"Asset {asset.status.lower()}",
-                f"Asset {asset.asset_number} is marked {asset.status}.",
-                project=asset.current_project_id or asset.source_project_id,
-                loa=asset.source_loa_id,
-                key=asset.status,
-            )
         if "RECEIVABLE_DUE" in rules:
             window = rules["RECEIVABLE_DUE"].warning_days or 0
             payments = PaymentRepository(self.session)

@@ -5,7 +5,6 @@ from io import BytesIO
 from openpyxl import Workbook
 from sqlalchemy import func, select
 
-from app.models.assets import Asset
 from app.models.attention import Alert
 from app.models.billing import ProformaInvoice, ProformaInvoiceLine
 from app.models.contracts import LoaVariation
@@ -63,14 +62,6 @@ class ReportingService:
                     SupplyChallanLine.dispatched_quantity,
                     SupplyChallan.status.in_(("DISPATCHED", "DELIVERED", "ACKNOWLEDGED")),
                     SupplyChallanLine.supply_challan_id == SupplyChallan.id,
-                ),
-                "assets_total": await r.count(Asset),
-                "assets_available": await r.count(Asset, Asset.status == "AVAILABLE"),
-                "assets_installed": await r.count(
-                    Asset, Asset.status.in_(("INSTALLED", "IN_SERVICE"))
-                ),
-                "assets_exception": await r.count(
-                    Asset, Asset.status.in_(("UNDER_REPAIR", "LOST", "DAMAGED"))
                 ),
                 "critical_alerts": await r.count(
                     Alert, Alert.status.in_(("OPEN", "ACKNOWLEDGED")), Alert.severity == "CRITICAL"
@@ -269,26 +260,6 @@ class ReportingService:
                 "quantity": sum((line.dispatched_quantity for line in x.lines), Decimal(0)),
                 "acknowledged_date": x.acknowledged_date,
                 "transport_reference": x.transport_reference,
-            }
-        if name == "assets":
-            return {
-                "id": x.id,
-                "asset_number": x.asset_number,
-                "serial_number": x.manufacturer_serial_number,
-                "product": x.product_snapshot,
-                "oem": x.oem_snapshot,
-                "model": x.model_snapshot,
-                "project": x.project_snapshot,
-                "status": x.status,
-                "location": " / ".join(
-                    filter(
-                        None, (x.current_site, x.current_building, x.current_room, x.current_rack)
-                    )
-                ),
-                "installation_date": x.installation_date,
-                "warranty_expiry": x.warranty_expiry_date,
-                "purchase_order_id": x.purchase_order_id,
-                "material_receipt_id": x.material_receipt_id,
             }
         if name == "proforma-invoices":
             return {

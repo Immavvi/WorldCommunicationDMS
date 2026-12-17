@@ -60,7 +60,6 @@ async def client(tmp_path) -> AsyncGenerator[AsyncClient]:
                     document_type="TAX_INVOICE", prefix="INV-", next_number=1, padding=6
                 ),
                 NumberingSeries(document_type="QUOTATION", prefix="QTN-", next_number=1, padding=6),
-                NumberingSeries(document_type="ASSET", prefix="AST-", next_number=1, padding=6),
                 NumberingSeries(
                     document_type="CUSTOMER_RECEIPT", prefix="RCT-", next_number=1, padding=6
                 ),
@@ -71,7 +70,6 @@ async def client(tmp_path) -> AsyncGenerator[AsyncClient]:
                 AlertRule(rule_type="LOA_DEADLINE", warning_days=30, severity="MEDIUM"),
                 AlertRule(rule_type="WARRANTY_EXPIRY", warning_days=30, severity="MEDIUM"),
                 AlertRule(rule_type="RECEIVABLE_DUE", warning_days=7, severity="MEDIUM"),
-                AlertRule(rule_type="ASSET_EXCEPTION", severity="HIGH"),
                 User(
                     email="admin@example.com",
                     password_hash=hash_password("admin-user-password"),

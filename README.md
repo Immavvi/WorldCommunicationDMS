@@ -4,7 +4,7 @@
 
 WCDMS is a production-oriented internal business and document management system for World Communication.
 
-It is designed to centralize and manage Railway-related projects, contracts, procurement, logistics, assets, billing, financial records and business documents.
+It is designed to centralize and manage Railway-related projects, contracts, procurement, logistics, billing, financial records and business documents.
 
 ---
 
@@ -20,7 +20,6 @@ Project
 → Dispatch
 → Challan
 → Railway Receiving
-→ Asset
 → Billing
 → Tax Invoice
 → Payment
@@ -85,18 +84,6 @@ Supporting systems include:
 - Material Receiving
 - Discrepancies
 
-### Assets
-
-- Asset Register
-- Serial Number Tracking
-- Asset Movement
-- Installation
-- Warranty
-- Verified receipt-to-Asset quantity control
-- Append-only lifecycle history
-- Structured Railway and non-Railway placement
-- Serialized Challan assignment
-
 ### Billing and Finance
 
 - Billing
@@ -160,7 +147,6 @@ Primary responsibility:
 - Dispatch
 - Challans
 - Receiving
-- Assets
 - Billing
 - Tax Invoice preparation
 - Documents
@@ -224,7 +210,7 @@ PostgreSQL
 The current application includes authentication/RBAC, Master Data, Railway hierarchy,
 Project/LOA contracts and variations, procurement and Purchase Orders, receiving,
 Supply Challans, Proforma and Tax Invoices, quotations, approved PDF/Excel document
-generation, historical document snapshots, and serialized Asset lifecycle management.
+generation, and historical document snapshots.
 Railway LOAs can also be uploaded as PDF or XLSX sources for controlled extraction,
 master-data mapping, human review, duplicate checking, and approval into the existing
 authoritative Project/LOA/BOQ domain.
@@ -234,12 +220,6 @@ The authenticated application also provides an operational Alerts inbox, configu
 warning rules, idempotent condition evaluation, and private in-app Notifications.
 Role-aware management dashboards and filterable operational/financial reports provide
 drill-down and Excel export without introducing separate reporting sources of truth.
-
-Serialized Assets originate from verified accepted receipt lines, retain PO/GRN and
-Project/LOA traceability, use centralized `AST-` numbering, and preserve append-oriented
-movement, installation, warranty, repair, replacement, retirement, and disposal history.
-Quantity-tracked and non-stock Products continue to use their authoritative transaction
-quantities without creating individual Asset records.
 
 ### Local requirements
 
@@ -340,11 +320,11 @@ npm run build
 - Phase 14 payments and receivables: centralized `RCT-` receipt numbering, customer and bank
   snapshots, draft allocation, protected confirmation/reversal, partial and multi-invoice
   settlement, and derived overdue/outstanding status
-- Phase 15 attention layer: configurable workflow, delivery, discrepancy, deadline, warranty,
-  Asset exception and receivable Alerts with acknowledgement, resolution, deduplication,
+- Phase 15 attention layer: configurable workflow, delivery, discrepancy, deadline
+  and receivable Alerts with acknowledgement, resolution, deduplication,
   role-targeted Notifications, and a protected manual evaluator
 - Phase 16 reporting: role-aware Dashboard, Project/contract and LOA reconciliation,
-  procurement, logistics, Asset, billing, receivable, payment and Alert registers with
+  procurement, logistics, billing, receivable, payment and Alert registers with
   contextual filters, pagination and permission-safe Excel exports
 - Phase 17 administration: audited one-time initial SUPER-ADMIN bootstrap, browser-based user
   lifecycle and password controls, last-active-SUPER-ADMIN protection, safe system health and

@@ -73,10 +73,9 @@ class ProcurementRepository:
         )
 
     async def po_has_downstream_records(self, po_id: UUID) -> bool:
-        from app.models.assets import Asset
         from app.models.receiving import MaterialReceipt
 
-        for model in (MaterialReceipt, Asset):
+        for model in (MaterialReceipt,):
             found = await self.session.scalar(
                 select(model.id).where(model.purchase_order_id == po_id).limit(1)
             )

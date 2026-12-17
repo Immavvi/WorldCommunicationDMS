@@ -324,7 +324,7 @@ class ProcurementService:
     ):
         """Permanently remove a purchase order raised by mistake.
 
-        Only orders that were never issued and have no receipts or assets can be deleted; the
+        Only orders that were never issued and have no receipts can be deleted; the
         full record is written to the audit log first. The PO number is not reused.
         """
         po = await self.repository.get_po(po_id)
@@ -347,7 +347,7 @@ class ProcurementService:
             raise AppError(
                 409,
                 "purchase_order_in_use",
-                "Receipts or assets already refer to this purchase order, so it cannot be deleted.",
+                "Receipts already refer to this purchase order, so it cannot be deleted.",
             )
         snapshot = {
             "po_number": po.po_number,

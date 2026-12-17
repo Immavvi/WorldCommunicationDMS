@@ -6,7 +6,6 @@ const paths: Record<string, ReactNode> = {
   document: <><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h8M9 17h8"/></>,
   cart: <><path d="M3 4h2l2.5 11h10l2-7H7"/><circle cx="9" cy="20" r="1"/><circle cx="17" cy="20" r="1"/></>,
   receipt: <><path d="M12 3a9 9 0 1 0 7 14"/><path d="M12 7v6l4 2M18 4v5h5"/></>,
-  asset: <><rect x="5" y="9" width="14" height="11" rx="2"/><path d="M8 9V6a4 4 0 0 1 8 0v3M12 13v3"/></>,
   truck: <><path d="M3 6h11v11H3zM14 10h4l3 4v3h-7z"/><circle cx="7" cy="19" r="2"/><circle cx="18" cy="19" r="2"/></>,
   payment: <><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M8 15h4"/></>,
   bell: <><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></>,

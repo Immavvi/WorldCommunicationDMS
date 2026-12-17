@@ -109,9 +109,6 @@ async def project_summary(
         "challans": await reports.report(
             "challans", {"project_id": project_id}, is_super(user), 0, 1000
         ),
-        "assets": await reports.report(
-            "assets", {"project_id": project_id}, is_super(user), 0, 1000
-        ),
         "alerts": await reports.report(
             "alerts", {"project_id": project_id}, is_super(user), 0, 1000
         ),
