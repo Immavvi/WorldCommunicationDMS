@@ -452,3 +452,26 @@ async def test_units_hsn_payment_terms_terms_sets_and_products_can_be_created(
         },
     )
     assert product["data"]["unit_id"] == unit["id"]
+
+
+@pytest.mark.asyncio
+async def test_gst_state_master_can_be_added_edited_and_removed(client: AsyncClient) -> None:
+    token = await login(client, "admin@example.com", "admin-user-password")
+    headers = authorization(token)
+    bad = await client.post(
+        "/api/v1/master-data/gst-states", json={"code": "1X", "name": "Nowhere"}, headers=headers
+    )
+    assert bad.status_code == 422
+    created = await client.post(
+        "/api/v1/master-data/gst-states", json={"code": "10", "name": "Bihar"}, headers=headers
+    )
+    assert created.status_code == 201, created.text
+    state_id = created.json()["id"]
+    edited = await client.patch(
+        f"/api/v1/master-data/gst-states/{state_id}", json={"name": "Bihar State"}, headers=headers
+    )
+    assert edited.json()["data"]["name"] == "Bihar State"
+    removed = await client.delete(f"/api/v1/master-data/gst-states/{state_id}", headers=headers)
+    assert removed.status_code == 204
+    listed = await client.get("/api/v1/master-data/gst-states", headers=headers)
+    assert listed.json()["total"] == 0

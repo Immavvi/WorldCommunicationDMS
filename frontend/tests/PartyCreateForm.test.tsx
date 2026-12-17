@@ -4,7 +4,8 @@ import { afterEach, expect, test, vi } from "vitest";
 import { createMasterData } from "../src/api/masterData";
 import { PartyCreateForm } from "../src/components/PartyCreateForm";
 
-vi.mock("../src/api/masterData", () => ({ createMasterData: vi.fn().mockResolvedValue({ id: "party-1" }) }));
+const states = [["10", "Bihar"], ["19", "West Bengal"], ["27", "Maharashtra"]].map(([code, name]) => ({ id: code, resource: "gst-states", data: { code, name }, is_active: true, created_at: "", updated_at: "" }));
+vi.mock("../src/api/masterData", () => ({ createMasterData: vi.fn().mockResolvedValue({ id: "party-1" }), listMasterData: vi.fn().mockImplementation(async () => ({ items: states, total: states.length, offset: 0, limit: 100 })) }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 const submit = () => fireEvent.submit(screen.getByRole("button", { name: "Save" }).closest("form")!);
@@ -16,6 +17,7 @@ function fill(label: string, value: string) {
 test("creates the party, its registered address and GSTIN registration, filling state and PAN from the GSTIN", async () => {
   const onCreated = vi.fn();
   render(<PartyCreateForm token="t" canRecordGstin onCreated={onCreated} />);
+  await screen.findByRole("option", { name: "West Bengal" });
   fireEvent.click(screen.getByLabelText("Vendor"));
   fill("Legal name", "Acme Telecom Pvt Ltd");
   fill("GSTIN", "19ABCDE1234F1Z5");

@@ -8,6 +8,7 @@ from app.core.errors import AppError
 from app.models.master_data import (
     BankAccount,
     GstRegistration,
+    GstState,
     HsnCode,
     Loa,
     OemProfile,
@@ -47,6 +48,7 @@ RESOURCE_MODELS = {
     "products": Product,
     "units": UnitOfMeasure,
     "hsn-codes": HsnCode,
+    "gst-states": GstState,
     "payment-terms": PaymentTerm,
     "terms-condition-sets": TermsConditionSet,
     "projects": Project,
@@ -125,6 +127,7 @@ RESOURCE_FIELDS = {
     },
     "units": {"code", "name", "symbol", "decimal_places"},
     "hsn-codes": {"code", "description"},
+    "gst-states": {"code", "name"},
     "payment-terms": {"code", "name", "description", "due_days"},
     "terms-condition-sets": {"code", "name", "context"},
     "projects": {
@@ -226,6 +229,7 @@ REQUIRED_FIELDS = {
     "product-categories": {"code", "name"},
     "units": {"code", "name", "symbol"},
     "hsn-codes": {"code", "description"},
+    "gst-states": {"code", "name"},
     "payment-terms": {"code", "name", "description"},
     "terms-condition-sets": {"code", "name", "context"},
     "projects": {"code", "name", "customer_party_id", "business_scope"},
@@ -413,12 +417,13 @@ class MasterDataService:
             "railway-divisions",
             "railway-locations",
             "railway-authorities",
+            "gst-states",
         }
         if resource not in railway_resources:
             raise AppError(
                 405,
                 "master_delete_not_allowed",
-                "Physical deletion is allowed only for Railway structured masters.",
+                "Physical deletion is allowed only for Railway and GST state masters.",
             )
         record = await self.get(resource, record_id)
         references = await self.repository.find_external_references(record)
@@ -499,6 +504,12 @@ class MasterDataService:
             components = supplied["components"] or {}
             if not components or not set(components) <= {"CGST", "SGST", "IGST"}:
                 raise AppError(422, "invalid_tax_components", "Tax components are invalid.")
+        if resource == "gst-states":
+            if "code" in supplied and not re.fullmatch(r"\d{2}", str(supplied["code"]).strip()):
+                raise AppError(422, "invalid_gst_state_code", "The GST state code is two digits.")
+            for key in ("code", "name"):
+                if key in supplied:
+                    supplied[key] = str(supplied[key]).strip()
         if resource == "terms-condition-sets" and supplied.get("context") not in TERMS_CONTEXTS:
             raise AppError(422, "invalid_terms_context", "The terms context is invalid.")
         return supplied
@@ -532,6 +543,7 @@ class MasterDataService:
             "railway-divisions",
             "railway-locations",
             "railway-authorities",
+            "gst-states",
         }
         if resource not in railway_resources:
             return

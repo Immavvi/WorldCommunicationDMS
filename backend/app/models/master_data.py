@@ -230,6 +230,15 @@ class RailwayAuthorityAddress(AddressFields, MasterRecord, Base):
     authority_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("railway_authorities.id"))
 
 
+class GstState(MasterRecord, Base):
+    """State / union territory with its two-digit GST state code (place of supply)."""
+
+    __tablename__ = "gst_states"
+
+    code: Mapped[str] = mapped_column(String(2), unique=True)
+    name: Mapped[str] = mapped_column(String(100), unique=True)
+
+
 class UnitOfMeasure(MasterRecord, Base):
     __tablename__ = "units_of_measure"
 

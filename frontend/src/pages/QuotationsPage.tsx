@@ -6,6 +6,7 @@ import { createMasterData, listMasterData, listTermsVersions, type MasterRecord,
 import { createQuotation, listQuotations, type Quotation } from "../api/quotations";
 import { useAuth } from "../auth/AuthContext";
 import { FormField, FormSection } from "../components/FormField";
+import { useGstStates } from "../components/useGstStates";
 import { QuickAddAddress } from "../components/QuickAddAddress";
 import { PageHero } from "../components/PageHero";
 import { RegisterRow } from "../components/RegisterRow";
@@ -33,6 +34,7 @@ export function QuotationsPage() {
   const [termsId, setTermsId] = useState("");
   const [gstRate, setGstRate] = useState("18");
   const [manualMode, setManualMode] = useState("");
+  const gstStates = useGstStates(token);
   const [pos, setPos] = useState({ state: "", code: "" });
   const [newCustomer, setNewCustomer] = useState<string | null>(null);
   const [rows, setRows] = useState<Row[]>([blank()]);
@@ -177,8 +179,7 @@ export function QuotationsPage() {
           <p className="form-note wide">{mode === "INTRA_STATE" ? `Intra-state supply: CGST ${rate / 2}% + SGST ${rate / 2}%.` : mode === "INTER_STATE" ? `Inter-state supply: IGST ${rate}%.` : "The tax type is worked out from the state of the bill-to / ship-to address."}</p>
           {!autoMode && <>
             <FormField label="Tax type *" hint="Needed only because the address has no state recorded."><select aria-label="Tax type" value={manualMode} onChange={(e) => setManualMode(e.target.value)}><option value="">— Select —</option><option value="INTRA_STATE">Intra-state (CGST + SGST)</option><option value="INTER_STATE">Inter-state (IGST)</option></select></FormField>
-            <FormField label="Place of supply — state"><input value={pos.state} onChange={(e) => setPos({ ...pos, state: e.target.value })} /></FormField>
-            <FormField label="State code"><input maxLength={2} value={pos.code} onChange={(e) => setPos({ ...pos, code: e.target.value })} /></FormField>
+            <FormField label="Place of supply — state"><select aria-label="Place of supply" value={pos.code} onChange={(e) => setPos({ code: e.target.value, state: gstStates.find((x) => x.code === e.target.value)?.name ?? "" })}><option value="">— Select state —</option>{gstStates.map((x) => <option key={x.code} value={x.code}>{x.name} ({x.code})</option>)}</select></FormField>
           </>}
           <dl className="po-totals"><div><dt>Taxable amount</dt><dd>{inr(taxable)}</dd></div>
             {mode === "INTRA_STATE" ? <><div><dt>CGST @ {rate / 2}%</dt><dd>{inr(tax / 2)}</dd></div><div><dt>SGST @ {rate / 2}%</dt><dd>{inr(tax / 2)}</dd></div></> : <div><dt>IGST @ {rate}%</dt><dd>{inr(tax)}</dd></div>}

@@ -25,6 +25,7 @@ const resources = [
   ["products", "Products"],
   ["units", "Units"],
   ["hsn-codes", "HSN Codes"],
+  ["gst-states", "GST States"],
   ["payment-terms", "Payment Terms"],
   ["terms-condition-sets", "Terms & Conditions"],
 ] as const;
@@ -149,6 +150,7 @@ export function MasterDataPage() {
   const railwayResource = ["railway-zones", "railway-divisions", "railway-authorities"].includes(resource);
   const simpleCreate = ["organizations"].includes(resource);
   const isParties = resource === "parties";
+  const isStates = resource === "gst-states";
   const panelResources = ["product-categories", "units", "hsn-codes", "payment-terms", "terms-condition-sets", "products"];
   const hasPanel = panelResources.includes(resource);
   const zones = railwayMasters["railway-zones"] ?? [];
@@ -177,6 +179,7 @@ export function MasterDataPage() {
     products: "Items you buy, supply and track.",
     units: "Units of measure used on quantities.",
     "hsn-codes": "Tax classification codes for products.",
+    "gst-states": "States and union territories with their GST state codes, used for place of supply and addresses.",
     "payment-terms": "Standard payment conditions.",
     "terms-condition-sets": "Reusable terms for documents.",
   };
@@ -282,11 +285,11 @@ export function MasterDataPage() {
           ? <><PartyCreateForm token={token} canRecordGstin={Boolean(user?.roles.some((role) => role.name === "SUPER-ADMIN"))} onCreated={(message) => { if (message) setShowPartyForm(false); void load(); }} /><button className="button-secondary" type="button" onClick={() => setShowPartyForm(false)}>Cancel</button></>
           : <button className="button-primary" type="button" onClick={() => setShowPartyForm(true)}>＋ Add Customer / Vendor / OEM</button>}
       </div>}
-      <div className={simpleCreate || hasPanel ? "rm-layout" : "rm-layout single"}>
+      <div className={simpleCreate || hasPanel || isStates ? "rm-layout" : "rm-layout single"}>
         <div className="rm-list">
           <div className="rm-toolbar"><label>Search<input aria-label="Search master data" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search code or name" /></label></div>
           {filteredRecords.length === 0
-            ? <div className="rm-empty"><strong>No {title} configured{search ? " for this search" : ""}</strong><span>{simpleCreate || isParties || hasPanel ? "Add the first record using the form." : "Records appear here once they are created."}</span></div>
+            ? <div className="rm-empty"><strong>No {title} configured{search ? " for this search" : ""}</strong><span>{simpleCreate || isParties || hasPanel || isStates ? "Add the first record using the form." : "Records appear here once they are created."}</span></div>
             : <div className="rm-grid">{filteredRecords.map((record) => {
               const roles = Array.isArray(record.data.roles) ? record.data.roles.map(String) : [];
               return <article key={record.id} className={`rm-card${record.is_active ? "" : " inactive"}`}>
@@ -316,12 +319,21 @@ export function MasterDataPage() {
                     {contact && <div><dt>Phone / Email</dt><dd>{contact}</dd></div>}
                   </dl>;
                 })()}
-                <footer><button className="button-secondary" onClick={() => void toggle(record)} type="button">{record.is_active ? "Deactivate" : "Activate"}</button></footer>
+                <footer>{isStates && <button className="button-secondary" onClick={() => setEditing(record)} type="button">Edit</button>}<button className="button-secondary" onClick={() => void toggle(record)} type="button">{record.is_active ? "Deactivate" : "Activate"}</button>{isStates && <button className="rm-delete" onClick={() => void remove(record)} type="button" aria-label={`Delete ${displayName(record)}`}>Delete</button>}</footer>
               </article>;
             })}</div>}
-          {!simpleCreate && !isParties && !hasPanel && <p className="page-note">This master uses structured relationships and is managed through its validated API in this foundation release.</p>}
+          {!simpleCreate && !isParties && !hasPanel && !isStates && <p className="page-note">This master uses structured relationships and is managed through its validated API in this foundation release.</p>}
         </div>
         {hasPanel && token && <aside className="rm-side"><MasterCreatePanel key={resource} resource={resource} token={token} categories={lookups["product-categories"] ?? []} units={lookups.units ?? []} hsnCodes={lookups["hsn-codes"] ?? []} onCreated={() => void load()} /></aside>}
+        {isStates && <aside className="rm-side">
+          <form key={editing?.id ?? "new"} className="rm-form" onSubmit={create}>
+            <h2>{editing ? "Edit" : "Add"} GST State</h2>
+            <p className="rm-form-hint">{masterNotes[resource]}</p>
+            <label>State code<input name="code" maxLength={2} inputMode="numeric" placeholder="e.g. 10" defaultValue={String(editing?.data.code ?? "")} required /></label>
+            <label>State / UT name<input name="name" placeholder="e.g. Bihar" defaultValue={String(editing?.data.name ?? "")} required /></label>
+            <div className="import-actions"><button className="button-primary" type="submit">{editing ? "Save Changes" : "Add State"}</button>{editing && <button className="button-secondary" type="button" onClick={() => setEditing(null)}>Cancel</button>}</div>
+          </form>
+        </aside>}
         {simpleCreate && <aside className="rm-side">
           <form className="rm-form" onSubmit={create}>
             <h2>Add {title}</h2>

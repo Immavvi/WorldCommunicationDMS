@@ -13,6 +13,7 @@ from app.models.loa_imports import (
 from app.models.master_data import (
     BankAccount,
     GstRegistration,
+    GstState,
     HsnCode,
     Loa,
     OemProfile,
@@ -57,6 +58,7 @@ __all__ = [
     "CustomerPayment",
     "BankAccount",
     "GstRegistration",
+    "GstState",
     "HsnCode",
     "Loa",
     "LoaItem",
