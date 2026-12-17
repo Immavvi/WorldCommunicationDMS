@@ -98,7 +98,7 @@ def _totals(record):
 
 
 def quotation(record):
-    project_loa = _project_loa(record)
+    quotation_project_name, quotation_loa_number = _project_loa_parts(record)
     return RenderDocument(
         "quotation",
         "QUOTATION",
@@ -112,9 +112,10 @@ def quotation(record):
                 ("REVISION", str(record.revision_number)),
                 ("DATE", str(record.quotation_date)),
                 ("VALIDITY", str(record.validity_date) if record.validity_date else None),
-                ("PROJECT NAME / LOA NUMBER", project_loa),
-                ("RAILWAY DIVISION", _reference(record.division_snapshot)),
                 ("REFERENCE", getattr(record, "custom_reference", None)),
+                ("LOA NUMBER", quotation_loa_number),
+                ("PROJECT NAME", quotation_project_name),
+                ("RAILWAY DIVISION", _reference(record.division_snapshot)),
                 ("ENQUIRY / TENDER / CUSTOMER REFERENCE", record.enquiry_reference),
                 ("REFERENCE DATE", str(record.enquiry_date) if record.enquiry_date else None),
                 ("SUBJECT", record.subject),
