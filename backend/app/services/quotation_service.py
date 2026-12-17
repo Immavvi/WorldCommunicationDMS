@@ -85,7 +85,9 @@ class QuotationService:
         self._validate_line_tax(payload.lines, automatic_mode)
         payment = await self._optional(PaymentTerm, payload.payment_term_id)
         terms = await self._optional(TermsConditionVersion, payload.terms_version_id)
-        customer_gst = await self.repository.customer_gst(customer.id, payload.quotation_date)
+        customer_gst = await self.repository.customer_gst(
+            customer.id, payload.quotation_date, bill.state_code
+        )
         quotation = Quotation(
             quotation_number=await self.numbering.next_number("QUOTATION"),
             revision_number=0,

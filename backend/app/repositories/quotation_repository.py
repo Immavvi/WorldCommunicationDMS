@@ -1,7 +1,7 @@
 from datetime import date
 from uuid import UUID
 
-from sqlalchemy import or_, select
+from sqlalchemy import case, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -57,7 +57,7 @@ class QuotationRepository:
         )
         return list(result.unique())
 
-    async def customer_gst(self, party_id: UUID, on_date: date):
+    async def customer_gst(self, party_id: UUID, on_date: date, state_code: str | None = None):
         return await self.session.scalar(
             select(GstRegistration)
             .where(
@@ -68,7 +68,11 @@ class QuotationRepository:
                     GstRegistration.effective_to.is_(None), GstRegistration.effective_to >= on_date
                 ),
             )
-            .order_by(GstRegistration.is_default.desc())
+            .order_by(
+                case((GstRegistration.state_code == state_code, 0), else_=1),
+                GstRegistration.is_default.desc(),
+                GstRegistration.effective_from.desc(),
+            )
         )
 
     def audit(self, actor_id, action, entity_type, entity_id, old=None, new=None, reason=None):

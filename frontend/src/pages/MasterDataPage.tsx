@@ -13,6 +13,7 @@ import { ApiError } from "../api/client";
 import { MasterCreatePanel } from "../components/MasterCreatePanel";
 import { TERMS_CONTEXTS } from "../components/masterOptions";
 import { PartyCreateForm } from "../components/PartyCreateForm";
+import { PartyGstRegistrations } from "../components/PartyGstRegistrations";
 import { useAuth } from "../auth/AuthContext";
 
 const resources = [
@@ -309,16 +310,15 @@ export function MasterDataPage() {
                 })()}
                 {isParties && (() => {
                   const address = partyAddresses.find((item) => item.data.party_id === record.id && item.is_active);
-                  const gst = partyGst.find((item) => item.data.party_id === record.id);
                   const contact = [record.data.phone, record.data.email].filter(Boolean).join(" · ");
                   return <dl className="party-facts">
-                    {gst && <div><dt>GSTIN</dt><dd>{String(gst.data.gstin)}</dd></div>}
                     {record.data.pan ? <div><dt>PAN</dt><dd>{String(record.data.pan)}</dd></div> : null}
                     {address && <div><dt>Address</dt><dd>{[address.data.address_line_1, address.data.address_line_2, address.data.city, address.data.state, address.data.postal_code].filter(Boolean).map(String).join(", ")}</dd></div>}
                     {address?.data.contact_name ? <div><dt>Contact</dt><dd>{String(address.data.contact_name)}</dd></div> : null}
                     {contact && <div><dt>Phone / Email</dt><dd>{contact}</dd></div>}
                   </dl>;
                 })()}
+                {isParties && token && <PartyGstRegistrations token={token} party={record} registrations={partyGst} canEdit={Boolean(user?.roles.some((role) => role.name === "SUPER-ADMIN"))} onSaved={() => void load()} />}
                 <footer>{isStates && <button className="button-secondary" onClick={() => setEditing(record)} type="button">Edit</button>}<button className="button-secondary" onClick={() => void toggle(record)} type="button">{record.is_active ? "Deactivate" : "Activate"}</button>{isStates && <button className="rm-delete" onClick={() => void remove(record)} type="button" aria-label={`Delete ${displayName(record)}`}>Delete</button>}</footer>
               </article>;
             })}</div>}

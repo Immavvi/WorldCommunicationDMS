@@ -1,3 +1,5 @@
+from datetime import date
+
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
@@ -6,7 +8,15 @@ from test_receiving import auth, login, master
 
 from app.models.auth import AuditLog
 from app.models.billing import ProformaInvoice
-from app.models.master_data import Organization, Product, ProductCategory, UnitOfMeasure
+from app.models.master_data import (
+    GstRegistration,
+    Organization,
+    Party,
+    Product,
+    ProductCategory,
+    UnitOfMeasure,
+)
+from app.repositories.quotation_repository import QuotationRepository
 
 
 async def quotation_foundation(client, admin, super_admin, tax_mode="INTRA_STATE"):
@@ -241,3 +251,34 @@ async def test_railway_pre_contract_quotation_without_project_or_loa(client: Asy
         value in created.text.lower()
         for value in ("vendor_snapshot", "purchase_order", "purchase_rate", "margin")
     )
+
+
+@pytest.mark.asyncio
+async def test_customer_gstin_follows_the_state_of_the_bill_to_address(client: AsyncClient):
+    """Indian Railways holds one GSTIN per state; the one for the address state is used."""
+    async with client._session_factory.begin() as session:  # type: ignore[attr-defined]
+        party = Party(code="RLY-GST", legal_name="Railway Body", business_scope="RAILWAY")
+        session.add(party)
+        await session.flush()
+        for gstin, state, code, default in (
+            ("10AAAGM0289C1ZY", "Bihar", "10", True),
+            ("19AAAGM0289C1ZX", "West Bengal", "19", False),
+        ):
+            session.add(
+                GstRegistration(
+                    party_id=party.id,
+                    gstin=gstin,
+                    registered_name="Railway Body",
+                    state=state,
+                    state_code=code,
+                    effective_from=date(2017, 7, 1),
+                    is_default=default,
+                )
+            )
+        await session.flush()
+        repository = QuotationRepository(session)
+        today = date(2026, 8, 28)
+        assert (await repository.customer_gst(party.id, today, "19")).gstin == "19AAAGM0289C1ZX"
+        assert (await repository.customer_gst(party.id, today, "10")).gstin == "10AAAGM0289C1ZY"
+        # No registration for the state: fall back to the default one.
+        assert (await repository.customer_gst(party.id, today, "27")).gstin == "10AAAGM0289C1ZY"

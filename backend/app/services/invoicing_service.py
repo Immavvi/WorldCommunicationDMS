@@ -133,7 +133,9 @@ class InvoicingService:
         tax_mode = automatic_mode
         payment = await self._optional(PaymentTerm, payload.payment_term_id)
         terms = await self._optional(TermsConditionVersion, payload.terms_version_id)
-        customer_gst = await self.repository.customer_gst(customer.id, payload.invoice_date)
+        customer_gst = await self.repository.customer_gst(
+            customer.id, payload.invoice_date, bill_to.state_code
+        )
         invoice = TaxInvoice(
             invoice_number=await self.numbering.next_number("TAX_INVOICE"),
             created_by_user_id=actor_id,

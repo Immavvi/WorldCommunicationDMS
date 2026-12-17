@@ -107,7 +107,6 @@ class BillingService:
         organization_gst = await self.repository.effective_gst(
             payload.pi_date, organization_id=organization.id
         )
-        customer_gst = await self.repository.effective_gst(payload.pi_date, party_id=customer.id)
         bank = await self._get(BankAccount, payload.bank_account_id, "bank_account")
         if bank.organization_id != organization.id or not bank.is_active:
             raise AppError(
@@ -116,6 +115,9 @@ class BillingService:
                 "Bank account must be active and belong to the organization.",
             )
         division, authority, bill_to, ship_to = await self._addresses(payload)
+        customer_gst = await self.repository.effective_gst(
+            payload.pi_date, party_id=customer.id, state_code=bill_to.state_code
+        )
         zone = await self._optional(RailwayZone, project.railway_zone_id)
         contract_division = division or await self._optional(
             RailwayDivision,

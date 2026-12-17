@@ -1,7 +1,7 @@
 from datetime import date
 from uuid import UUID
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -39,7 +39,9 @@ class BillingRepository:
             .where(ProformaInvoice.id == pi_id)
         )
 
-    async def effective_gst(self, on_date: date, *, party_id=None, organization_id=None):
+    async def effective_gst(
+        self, on_date: date, *, party_id=None, organization_id=None, state_code=None
+    ):
         return await self.session.scalar(
             select(GstRegistration)
             .where(
@@ -53,7 +55,11 @@ class BillingRepository:
                     GstRegistration.effective_to >= on_date,
                 ),
             )
-            .order_by(GstRegistration.is_default.desc(), GstRegistration.effective_from.desc())
+            .order_by(
+                case((GstRegistration.state_code == state_code, 0), else_=1),
+                GstRegistration.is_default.desc(),
+                GstRegistration.effective_from.desc(),
+            )
         )
 
     async def list_pis(self):
