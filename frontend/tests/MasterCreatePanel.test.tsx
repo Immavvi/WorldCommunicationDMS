@@ -91,3 +91,13 @@ test("choosing the duct category offers duct types, and GPON offers OLT, ONT and
   fireEvent.change(screen.getByLabelText("Product type in this category"), { target: { value: "GPON-ONT" } });
   expect(screen.getByLabelText("Stock tracking")).toHaveValue("SERIALIZED");
 });
+
+test("splitters include 1:4 and FDMS offers 6 to 48 port types", () => {
+  const categories = [record("c-gpon", { code: "NET-GPON", name: "GPON Equipment" }), record("c-fdms", { code: "PAS-FDMS", name: "FDMS / LIU / Fibre Termination" })];
+  render(<MasterCreatePanel {...base} resource="products" categories={categories} units={[record("u1", { name: "Numbers", code: "NOS" })]} />);
+  fireEvent.change(screen.getByLabelText("Category"), { target: { value: "c-gpon" } });
+  expect(screen.getByRole("option", { name: "PON Splitter 1:4" })).toBeInTheDocument();
+  expect(screen.getByRole("option", { name: "PON Splitter 1:8" })).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Category"), { target: { value: "c-fdms" } });
+  for (const ports of [6, 8, 12, 24, 48]) expect(screen.getByRole("option", { name: `FDMS ${ports} Port` })).toBeInTheDocument();
+});
