@@ -211,6 +211,10 @@ The current application includes authentication/RBAC, Master Data, Railway hiera
 Project/LOA contracts and variations, procurement and Purchase Orders, receiving,
 Supply Challans, Proforma and Tax Invoices, quotations, approved PDF/Excel document
 generation, and historical document snapshots.
+Railway Tax Invoices are raised from an LOA (agreement number kept per LOA in Master Data →
+LOA Agreement Nos.): billed to the division's Sr.DSTE, shipped to a consignee, with HSN/SAC from the
+master, manually entered quantity and rate, and the Railway invoice terms taken from the
+"Railway Tax Invoice" terms set.
 Railway LOAs can also be uploaded as PDF or XLSX sources for controlled extraction,
 master-data mapping, human review, duplicate checking, and approval into the existing
 authoritative Project/LOA/BOQ domain.

@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import {
   createMasterData,
@@ -35,6 +35,7 @@ const masterMenu: ReadonlyArray<readonly [string, string]> = [
   ...resources.filter(([value]) => !value.startsWith("railway-")).slice(0, 2),
   ["railways", "Railways"],
   ...resources.filter(([value]) => !value.startsWith("railway-")).slice(2),
+  ["loa-agreements", "LOA Agreement Nos."],
 ];
 const menuValue = (resource: string) => (resource.startsWith("railway-") ? "railways" : resource);
 
@@ -45,6 +46,7 @@ function displayName(record: MasterRecord): string {
 export function MasterDataPage() {
   const { token, user } = useAuth();
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const requestedReturn = searchParams.get("returnTo");
   const returnTo = requestedReturn?.startsWith("/loa-imports/") ? requestedReturn : null;
   const requestedResource = searchParams.get("type");
@@ -172,7 +174,7 @@ export function MasterDataPage() {
 
   const masterNavigation = (
     <nav className="rm-tabs rm-masters" aria-label="Master data type">
-      {masterMenu.map(([value, title]) => <button key={value} type="button" className={value === menuValue(resource) ? "active" : ""} aria-pressed={value === menuValue(resource)} onClick={() => setResource(value === "railways" ? "railway-zones" : value)}>{title}</button>)}
+      {masterMenu.map(([value, title]) => <button key={value} type="button" className={value === menuValue(resource) ? "active" : ""} aria-pressed={value === menuValue(resource)} onClick={() => (value === "loa-agreements" ? navigate("/master-data/loa-agreements") : setResource(value === "railways" ? "railway-zones" : value))}>{title}</button>)}
     </nav>
   );
   const masterNotes: Record<string, string> = {

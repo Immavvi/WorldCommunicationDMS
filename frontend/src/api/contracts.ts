@@ -7,6 +7,7 @@ export type Project = {
 };
 export type Loa = {
   id: string; project_id: string; loa_number: string; loa_date: string; description?: string;
+  railway_division_id?: string | null; agreement_number?: string | null;
   original_contract_value: string; status: string; is_active: boolean;
 };
 export type LoaItem = {
@@ -54,3 +55,5 @@ export const transitionVariation = (token: string, id: string, action: string, r
   });
 export const getApprovedPosition = (token: string, id: string) =>
   apiRequest<ApprovedPosition>(`/loas/${id}/approved-position`, { token });
+export const updateLoa = (token: string, id: string, data: Record<string, unknown>) =>
+  apiRequest<Loa>(`/loas/${id}`, { method: "PATCH", token, body: JSON.stringify(data) });

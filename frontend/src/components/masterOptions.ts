@@ -1,6 +1,6 @@
 export const TERMS_CONTEXTS: ReadonlyArray<readonly [string, string]> = [
   ["GENERAL", "General"], ["PURCHASE", "Purchase Order"], ["SALES_QUOTATION", "Sales Quotation"],
-  ["INVOICE", "Invoice"], ["DELIVERY_CHALLAN", "Delivery Challan"], ["RAILWAY", "Railway"], ["NON_RAILWAY", "Non-Railway"],
+  ["INVOICE", "Invoice"], ["DELIVERY_CHALLAN", "Delivery Challan"], ["RAILWAY", "Railway"], ["RAILWAY_INVOICE", "Railway Tax Invoice"], ["NON_RAILWAY", "Non-Railway"],
 ];
 
 // Suggested starting categories for a networking and railway-signalling supplier.

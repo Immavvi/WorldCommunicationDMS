@@ -6,6 +6,7 @@ import { AppLayout } from "./layouts/AppLayout";
 import { ForbiddenPage } from "./pages/ForbiddenPage";
 import { LoginPage } from "./pages/LoginPage";
 import { MasterDataPage } from "./pages/MasterDataPage";
+import { LoaAgreementsPage } from "./pages/LoaAgreementsPage";
 import { LoaDetailPage } from "./pages/LoaDetailPage";
 import { LoaImportReviewPage } from "./pages/LoaImportReviewPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
@@ -46,6 +47,7 @@ export default function App() {
               <Route path="/" element={<DashboardPage />} />
               <Route path="/reports" element={<ReportsPage />} />
               <Route path="/master-data" element={<MasterDataPage />} />
+              <Route path="/master-data/loa-agreements" element={<LoaAgreementsPage />} />
               <Route path="/projects" element={<ProjectsPage />} />
               <Route path="/loas/:loaId" element={<LoaDetailPage />} />
               <Route path="/loa-imports/:importId" element={<LoaImportReviewPage />} />
