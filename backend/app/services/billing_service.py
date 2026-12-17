@@ -235,9 +235,9 @@ class BillingService:
             raise AppError(409, "invalid_pi_transition", "PI action is not allowed.")
         if action in {"APPROVE", "ISSUE", "CANCEL"} and not is_super_admin:
             raise AppError(403, "authorization_denied", "SUPER-ADMIN access is required.")
+        self_approved = False
         if action == "APPROVE":
-            if pi.created_by_user_id == actor_id:
-                raise AppError(403, "self_approval_denied", "The PI creator cannot approve it.")
+            self_approved = pi.created_by_user_id == actor_id  # permitted for a SUPER-ADMIN
             await self._validate_quantities(pi)
             pi.approved_by_user_id = actor_id
             pi.approved_at = datetime.now(UTC)
@@ -253,7 +253,7 @@ class BillingService:
             "proforma_invoice",
             pi.id,
             {"status": old},
-            {"status": new},
+            {"status": new, **({"self_approved": True} if self_approved else {})},
             reason,
         )
         return await self.repository.get_pi(pi.id)

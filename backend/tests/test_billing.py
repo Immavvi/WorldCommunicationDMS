@@ -340,3 +340,19 @@ async def test_interstate_tax_overbilling_and_cancel_release(client: AsyncClient
     approved_after_release = await action(client, super_admin, second["id"], "APPROVE")
     assert approved_after_release.status_code == 200
     assert Decimal(approved_after_release.json()["grand_total"]) == Decimal("531.00")
+
+
+@pytest.mark.asyncio
+async def test_super_admin_can_approve_their_own_proforma_invoice(client: AsyncClient):
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
+    data = await pi_foundation(client, admin, super_admin)
+    created = await client.post(
+        "/api/v1/proforma-invoices", json=pi_payload(data), headers=auth(super_admin)
+    )
+    assert created.status_code == 201, created.text
+    pi = created.json()
+    assert (await action(client, super_admin, pi["id"], "SUBMIT")).status_code == 200
+    approved = await action(client, super_admin, pi["id"], "APPROVE")
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["status"] == "APPROVED"

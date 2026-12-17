@@ -254,11 +254,9 @@ class InvoicingService:
             raise AppError(409, "invalid_invoice_transition", "Invoice action is not allowed.")
         if action in {"APPROVE", "ISSUE", "CANCEL"} and not is_super_admin:
             raise AppError(403, "authorization_denied", "SUPER-ADMIN access is required.")
+        self_approved = False
         if action == "APPROVE":
-            if invoice.created_by_user_id == actor_id:
-                raise AppError(
-                    403, "self_approval_denied", "The invoice creator cannot approve it."
-                )
+            self_approved = invoice.created_by_user_id == actor_id  # permitted for a SUPER-ADMIN
             await self._validate_quantities(invoice)
             invoice.approved_by_user_id, invoice.approved_at = actor_id, datetime.now(UTC)
         if action == "ISSUE":
@@ -273,7 +271,7 @@ class InvoicingService:
             "tax_invoice",
             invoice.id,
             {"status": old},
-            {"status": new},
+            {"status": new, **({"self_approved": True} if self_approved else {})},
             reason,
         )
         return await self.repository.get_invoice(invoice.id)
