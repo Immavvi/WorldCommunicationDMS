@@ -2,10 +2,11 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { ApiError } from "../api/client";
-import { listMasterData, listTermsVersions, type MasterRecord, type TermsVersion } from "../api/masterData";
+import { createMasterData, listMasterData, listTermsVersions, type MasterRecord, type TermsVersion } from "../api/masterData";
 import { createQuotation, listQuotations, type Quotation } from "../api/quotations";
 import { useAuth } from "../auth/AuthContext";
 import { FormField, FormSection } from "../components/FormField";
+import { QuickAddAddress } from "../components/QuickAddAddress";
 import { PageHero } from "../components/PageHero";
 import { RegisterRow } from "../components/RegisterRow";
 
@@ -33,6 +34,7 @@ export function QuotationsPage() {
   const [gstRate, setGstRate] = useState("18");
   const [manualMode, setManualMode] = useState("");
   const [pos, setPos] = useState({ state: "", code: "" });
+  const [newCustomer, setNewCustomer] = useState<string | null>(null);
   const [rows, setRows] = useState<Row[]>([blank()]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -55,6 +57,16 @@ export function QuotationsPage() {
   const gstRegs = (masters["gst-registrations"] ?? []).filter((x) => x.data.organization_id === organization?.id);
   const gst = gstRegs.find((x) => x.data.is_default) ?? gstRegs[0];
 
+  const hasIndianRailways = (masters.parties ?? []).some((x) => /indian\s+railways?/i.test(label(x)) && Array.isArray(x.data.roles) && x.data.roles.includes("CUSTOMER"));
+  async function addCustomer(name: string, code?: string) {
+    if (!token || !name.trim()) return;
+    try {
+      const made = (code ?? name.trim().toUpperCase().replace(/[^A-Z0-9]+/g, "-").slice(0, 25)) || "CUST";
+      const created = await createMasterData(token, "parties", { code: made, legal_name: name.trim(), roles: ["CUSTOMER"] });
+      await load(); setCustomer(created.id); setNewCustomer(null); setError(null);
+    } catch (e) { setError(e instanceof ApiError ? e.message : "Unable to add the customer."); }
+  }
+  const addIndianRailways = () => addCustomer("Indian Railways", "INDIAN-RLY");
   const customers = (masters.parties ?? []).filter((x) => Array.isArray(x.data.roles) && x.data.roles.includes("CUSTOMER"));
   const railway = scope === "RAILWAY";
   const divisions = (masters["railway-divisions"] ?? []).filter((x) => !zoneId || x.data.zone_id === zoneId);
@@ -114,7 +126,12 @@ export function QuotationsPage() {
         <FormField label="Quotation type *"><select aria-label="Quotation type" value={scope} onChange={(e) => { setScope(e.target.value); setBillId(""); setShipId(""); }}><option value="RAILWAY">Railway</option><option value="NON_RAILWAY">Non-Railway (normal customer)</option></select></FormField>
         <FormField label={railway ? "Customer (the Railway body) *" : "Customer *"} hint={railway ? "One customer record, e.g. “Indian Railways”. You do not create each Sr.DSTE as a customer." : undefined}>
           <select aria-label="Customer" required value={customer} onChange={(e) => { setCustomer(e.target.value); setBillId(""); setShipId(""); }}><option value="">— Select customer —</option>{customers.map((x) => <option key={x.id} value={x.id}>{label(x)}</option>)}</select></FormField>
-        {customers.length === 0 && <p className="form-note wide">No customer exists yet. Add one under Master Data → Parties with the role CUSTOMER{railway ? " (for Railway work create a single “Indian Railways” customer)" : ""}.</p>}
+        <div className="ship-add wide-block">
+          {railway && !hasIndianRailways && <button type="button" onClick={() => void addIndianRailways()}>+ Add “Indian Railways” as a customer (one time)</button>}
+          {railway && hasIndianRailways && <small>Indian Railways is the customer for every Railway quotation. Each railway authority (Sr.DSTE etc.) keeps its own address below.</small>}
+          {!railway && <><button type="button" onClick={() => setNewCustomer((x) => x === null ? "" : null)}>{newCustomer === null ? "+ Add a new customer" : "Cancel new customer"}</button>
+            {newCustomer !== null && <div className="ship-add-grid"><FormField label="Customer name *"><input aria-label="New customer name" value={newCustomer} onChange={(e) => setNewCustomer(e.target.value)} /></FormField><button type="button" className="button-primary" onClick={() => void addCustomer(newCustomer)}>Save and use this customer</button></div>}</>}
+        </div>
         {railway && <>
           <FormField label="Railway zone"><select aria-label="Railway zone" value={zoneId} onChange={(e) => { setZoneId(e.target.value); setDivisionId(""); setAuthorityId(""); }}><option value="">— All zones —</option>{(masters["railway-zones"] ?? []).map((x) => <option key={x.id} value={x.id}>{String(x.data.code ?? "")} — {label(x)}</option>)}</select></FormField>
           <FormField label="Railway division *"><select aria-label="Railway division" required value={divisionId} onChange={(e) => { setDivisionId(e.target.value); setAuthorityId(""); }}><option value="">— Select division —</option>{divisions.map((x) => <option key={x.id} value={x.id}>{label(x)}</option>)}</select></FormField>
@@ -133,7 +150,7 @@ export function QuotationsPage() {
       <FormSection title="3 · Bill to & Ship to" hint={railway ? "Saved addresses of the selected railway authority." : "Saved addresses of the selected customer."}>
         <FormField label="Bill-to address *"><select aria-label="Bill-to address" required value={billId} onChange={(e) => setBillId(e.target.value)}><option value="">— Select bill-to —</option>{addressOptions.map((x) => <option key={x.id} value={x.id}>{addressLabel(x)}</option>)}</select></FormField>
         <FormField label="Ship-to address" hint="Leave as is if delivery goes to the bill-to address."><select aria-label="Ship-to address" value={shipId} onChange={(e) => setShipId(e.target.value)}><option value="">Same as bill-to</option>{addressOptions.map((x) => <option key={x.id} value={x.id}>{addressLabel(x)}</option>)}</select></FormField>
-        {addressOptions.length === 0 && <p className="form-note wide">{railway ? (authorityId ? "This authority has no saved address. Add one under Master Data → Railway Authority Addresses." : "Select the railway authority first.") : customer ? "This customer has no saved address. Add one under Master Data → Party Addresses." : "Select the customer first."}</p>}
+        {token && <QuickAddAddress token={token} kind={railway ? "railway" : "party"} ownerId={railway ? authorityId : customer} onSaved={async (id) => { await load(); setBillId(id); }} />}
       </FormSection>
 
       <section className="form-section"><div className="po-items-head"><h3>4 · Items quoted</h3><button type="button" onClick={() => setRows((c) => [...c, blank(units[0]?.id)])}>+ Add item</button></div>
