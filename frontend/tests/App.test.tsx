@@ -834,7 +834,8 @@ test("shows readable independent Quotation creation", async () => {
   render(<App />);
   expect(await screen.findByRole("heading", { name: "Quotation Management" })).toBeInTheDocument();
   expect(screen.getByRole("combobox", { name: "Customer" })).toBeInTheDocument();
-  expect(screen.getByRole("option", { name: "Type the description myself" })).toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: "Description 1" })).toBeInTheDocument();
+  expect(screen.queryByRole("option", { name: "Type the description myself" })).not.toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Quotations" })).toBeInTheDocument();
   expect(screen.queryByText(/vendor rate|purchase cost|margin/i)).not.toBeInTheDocument();
 });
