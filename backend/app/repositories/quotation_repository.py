@@ -8,7 +8,7 @@ from sqlalchemy.orm import selectinload
 from app.models.auth import AuditLog
 from app.models.master_data import Party, RailwayAuthority, TermsConditionVersion
 from app.models.quotations import Quotation
-from app.repositories.gst_lookup import find_customer_gst, zone_of_division
+from app.repositories.gst_lookup import find_customer_gst
 
 
 class QuotationRepository:
@@ -64,7 +64,7 @@ class QuotationRepository:
         on_date: date,
         state_code: str | None = None,
         railway: bool = False,
-        zone_id: UUID | None = None,
+        division_id: UUID | None = None,
     ):
         return await find_customer_gst(
             self.session,
@@ -72,11 +72,9 @@ class QuotationRepository:
             on_date=on_date,
             state_code=state_code,
             railway=railway,
-            zone_id=zone_id,
+            division_id=division_id,
         )
 
-    async def zone_of_division(self, division_id: UUID | None):
-        return await zone_of_division(self.session, division_id)
 
     def audit(self, actor_id, action, entity_type, entity_id, old=None, new=None, reason=None):
         self.session.add(

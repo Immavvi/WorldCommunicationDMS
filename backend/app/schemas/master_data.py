@@ -28,7 +28,7 @@ class MasterDataWrite(BaseModel):
     organization_id: UUID | None = None
     party_id: UUID | None = None
     zone_id: UUID | None = None
-    railway_zone_id: UUID | None = None
+    railway_division_id: UUID | None = None
     division_id: UUID | None = None
     location_id: UUID | None = None
     oem_profile_id: UUID | None = None

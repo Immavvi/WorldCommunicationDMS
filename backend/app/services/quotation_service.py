@@ -90,7 +90,7 @@ class QuotationService:
             payload.quotation_date,
             bill.state_code,
             payload.business_scope == "RAILWAY",
-            zone.id if zone else (division.zone_id if division else None),
+            division.id if division else None,
         )
         quotation = Quotation(
             quotation_number=await self.numbering.next_number("QUOTATION"),
@@ -265,8 +265,7 @@ class QuotationService:
             record.quotation_date,
             state_code,
             record.business_scope == "RAILWAY",
-            record.railway_zone_id
-            or await self.repository.zone_of_division(record.railway_division_id),
+            record.railway_division_id,
         )
         old = record.customer_gst_snapshot
         record.customer_gst_snapshot = gst_snapshot(gst) if gst else None

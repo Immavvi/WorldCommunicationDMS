@@ -125,7 +125,7 @@ class BillingService:
             party_id=customer.id,
             state_code=bill_to.state_code,
             railway=payload.business_scope == "RAILWAY",
-            zone_id=zone.id if zone else (contract_division.zone_id if contract_division else None),
+            division_id=contract_division.id if contract_division else None,
         )
         payment = await self._optional(PaymentTerm, payload.payment_term_id)
         terms = await self._optional(TermsConditionVersion, payload.terms_version_id)
@@ -207,7 +207,7 @@ class BillingService:
             party_id=record.customer_party_id,
             state_code=state_code,
             railway=record.business_scope == "RAILWAY",
-            zone_id=await self.repository.zone_of_division(record.railway_division_id),
+            division_id=record.railway_division_id,
         )
         old = record.customer_gst_snapshot
         record.customer_gst_snapshot = gst_snapshot_values(gst) if gst else None

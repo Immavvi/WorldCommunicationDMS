@@ -55,7 +55,7 @@ export function MasterDataPage() {
   const [lookups, setLookups] = useState<Record<string, MasterRecord[]>>({});
   const [showPartyForm, setShowPartyForm] = useState(false);
   const [partyGst, setPartyGst] = useState<MasterRecord[]>([]);
-  const [zoneGst, setZoneGst] = useState<MasterRecord[]>([]);
+  const [divisionGst, setDivisionGst] = useState<MasterRecord[]>([]);
   const [editing, setEditing] = useState<MasterRecord | null>(null);
   const [search, setSearch] = useState("");
   const [railwayZoneFilter, setRailwayZoneFilter] = useState("");
@@ -76,7 +76,7 @@ export function MasterDataPage() {
         setPartyAddresses(addresses.items);
         setPartyGst(gst.items.filter((item) => item.data.party_id));
       }
-      if (resource === "railway-zones") setZoneGst((await listMasterData(token, "gst-registrations")).items.filter((item) => item.data.railway_zone_id));
+      if (resource === "railway-divisions") setDivisionGst((await listMasterData(token, "gst-registrations")).items.filter((item) => item.data.railway_division_id));
       if (resource.startsWith("railway-")) {
         const related = ["railway-zones", "railway-divisions", "railway-authorities"];
         const lists = await Promise.all(related.map((name) => listMasterData(token, name)));
@@ -247,7 +247,7 @@ export function MasterDataPage() {
                   {parent && <p className="rm-parent">{parent}</p>}
                   {count !== null && <p className="rm-count"><strong>{count}</strong> {childLabel}</p>}
                   {(aliases.length > 0 || roles.length > 0) && <ul className="rm-chips">{aliases.map((alias) => <li key={`a-${alias}`}>{alias}</li>)}{roles.map((role) => <li className="role" key={`r-${role}`}>{role.replaceAll("_", " ")}</li>)}</ul>}
-                  {resource === "railway-zones" && token && <PartyGstRegistrations token={token} party={record} ownerField="railway_zone_id" registrations={zoneGst} canEdit={Boolean(user?.roles.some((role) => role.name === "SUPER-ADMIN"))} onSaved={() => void load()} />}
+                  {resource === "railway-divisions" && token && <PartyGstRegistrations token={token} party={record} ownerField="railway_division_id" registrations={divisionGst} canEdit={Boolean(user?.roles.some((role) => role.name === "SUPER-ADMIN"))} onSaved={() => void load()} />}
                   <footer>
                     <button className="button-secondary" onClick={() => setEditing(record)} type="button">Edit</button>
                     <button className="button-secondary" onClick={() => void toggle(record)} type="button">{record.is_active ? "Deactivate" : "Activate"}</button>

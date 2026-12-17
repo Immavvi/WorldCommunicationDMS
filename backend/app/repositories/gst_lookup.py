@@ -4,7 +4,7 @@ from uuid import UUID
 from sqlalchemy import case, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.master_data import GstRegistration, RailwayDivision
+from app.models.master_data import GstRegistration
 
 
 async def find_customer_gst(
@@ -14,18 +14,18 @@ async def find_customer_gst(
     on_date: date,
     state_code: str | None = None,
     railway: bool = False,
-    zone_id: UUID | None = None,
+    division_id: UUID | None = None,
 ):
     """Customer GSTIN for a document.
 
-    Railway documents use the GSTIN registered against the railway zone (NFR, SER, ...), the
-    one for the address state when the zone holds several, and never any other zone's.
+    Railway documents use the GSTIN registered against the railway division (KIR, ADRA, ...),
+    the one for the address state when the division holds several, and never another division's.
     Other customers use their own registrations, preferring the address state.
     """
-    if railway and zone_id is None:
+    if railway and division_id is None:
         return None
     owner = (
-        GstRegistration.railway_zone_id == zone_id
+        GstRegistration.railway_division_id == division_id
         if railway
         else GstRegistration.party_id == party_id
     )
@@ -44,10 +44,3 @@ async def find_customer_gst(
         )
     )
 
-
-async def zone_of_division(session: AsyncSession, division_id: UUID | None) -> UUID | None:
-    if division_id is None:
-        return None
-    return await session.scalar(
-        select(RailwayDivision.zone_id).where(RailwayDivision.id == division_id)
-    )

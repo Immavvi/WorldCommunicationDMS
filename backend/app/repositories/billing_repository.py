@@ -9,7 +9,7 @@ from app.models.auth import AuditLog
 from app.models.billing import ProformaInvoice, ProformaInvoiceLine
 from app.models.dispatch import SupplyChallan, SupplyChallanLine
 from app.models.master_data import GstRegistration, Party, RailwayAuthority, TermsConditionVersion
-from app.repositories.gst_lookup import find_customer_gst, zone_of_division
+from app.repositories.gst_lookup import find_customer_gst
 
 COMMITTED_PI_STATUSES = ("APPROVED", "ISSUED")
 
@@ -48,7 +48,7 @@ class BillingRepository:
         organization_id=None,
         state_code=None,
         railway=False,
-        zone_id=None,
+        division_id=None,
     ):
         if party_id:
             return await find_customer_gst(
@@ -57,7 +57,7 @@ class BillingRepository:
                 on_date=on_date,
                 state_code=state_code,
                 railway=railway,
-                zone_id=zone_id,
+                division_id=division_id,
             )
         return await self.session.scalar(
             select(GstRegistration)
@@ -73,8 +73,6 @@ class BillingRepository:
             .order_by(GstRegistration.is_default.desc(), GstRegistration.effective_from.desc())
         )
 
-    async def zone_of_division(self, division_id):
-        return await zone_of_division(self.session, division_id)
 
     async def list_pis(self):
         result = await self.session.scalars(

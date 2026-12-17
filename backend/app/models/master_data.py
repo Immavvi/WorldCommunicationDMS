@@ -129,7 +129,7 @@ class GstRegistration(MasterRecord, Base):
         CheckConstraint(
             "(CASE WHEN organization_id IS NOT NULL THEN 1 ELSE 0 END) "
             "+ (CASE WHEN party_id IS NOT NULL THEN 1 ELSE 0 END) "
-            "+ (CASE WHEN railway_zone_id IS NOT NULL THEN 1 ELSE 0 END) = 1",
+            "+ (CASE WHEN railway_division_id IS NOT NULL THEN 1 ELSE 0 END) = 1",
             name="ck_gst_registrations_single_owner",
         ),
         UniqueConstraint("gstin", name="uq_gst_registrations_gstin"),
@@ -137,7 +137,9 @@ class GstRegistration(MasterRecord, Base):
 
     organization_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("organizations.id"))
     party_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("parties.id"))
-    railway_zone_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("railway_zones.id"))
+    railway_division_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("railway_divisions.id")
+    )
     gstin: Mapped[str] = mapped_column(String(15))
     registered_name: Mapped[str] = mapped_column(String(255))
     state: Mapped[str] = mapped_column(String(100))

@@ -258,12 +258,9 @@ async def test_railway_pre_contract_quotation_without_project_or_loa(client: Asy
     empty = await client.post(url, headers=auth(admin))
     assert empty.status_code == 200 and empty.json()["customer_gst_snapshot"] is None
     async with client._session_factory.begin() as session:  # type: ignore[attr-defined]
-        zone_id = await session.scalar(
-            select(RailwayDivision.zone_id).where(RailwayDivision.id == pi.railway_division_id)
-        )
         session.add(
             GstRegistration(
-                railway_zone_id=zone_id,
+                railway_division_id=pi.railway_division_id,
                 gstin="19AAAGM0289C1ZX",
                 registered_name="Railway Body",
                 state="West Bengal",
@@ -310,17 +307,20 @@ async def test_customer_gstin_follows_the_state_of_the_bill_to_address(client: A
         assert (await repository.customer_gst(party.id, today, "10")).gstin == "10AAAGM0289C1ZY"
         # No registration for the state: ordinary customers fall back to their default GSTIN.
         assert (await repository.customer_gst(party.id, today, "27")).gstin == "10AAAGM0289C1ZY"
-        # Railway documents use only the GSTIN registered against the zone.
+        # Railway documents use only the GSTIN registered against their division.
         assert await repository.customer_gst(party.id, today, "10", True, None) is None
         zone = RailwayZone(code="TZ", name="Test Zone")
-        other = RailwayZone(code="OZ", name="Other Zone")
-        session.add_all([zone, other])
+        session.add(zone)
+        await session.flush()
+        kgp = RailwayDivision(zone_id=zone.id, code="KGP", name="Kharagpur")
+        ckp = RailwayDivision(zone_id=zone.id, code="CKP", name="Chakradharpur")
+        session.add_all([kgp, ckp])
         await session.flush()
         session.add(
             GstRegistration(
-                railway_zone_id=zone.id,
+                railway_division_id=kgp.id,
                 gstin="19AAAGM0289C1ZW",
-                registered_name="Test Zone",
+                registered_name="Kharagpur Division",
                 state="West Bengal",
                 state_code="19",
                 effective_from=date(2017, 7, 1),
@@ -328,6 +328,7 @@ async def test_customer_gstin_follows_the_state_of_the_bill_to_address(client: A
             )
         )
         await session.flush()
-        zone_gst = await repository.customer_gst(party.id, today, "27", True, zone.id)
-        assert zone_gst.gstin == "19AAAGM0289C1ZW"
-        assert await repository.customer_gst(party.id, today, "19", True, other.id) is None
+        kgp_gst = await repository.customer_gst(party.id, today, "19", True, kgp.id)
+        assert kgp_gst.gstin == "19AAAGM0289C1ZW"
+        # Another division of the same zone never borrows it.
+        assert await repository.customer_gst(party.id, today, "20", True, ckp.id) is None

@@ -138,7 +138,7 @@ class InvoicingService:
             payload.invoice_date,
             bill_to.state_code,
             payload.business_scope == "RAILWAY",
-            zone.id if zone else (contract_division.zone_id if contract_division else None),
+            contract_division.id if contract_division else None,
         )
         invoice = TaxInvoice(
             invoice_number=await self.numbering.next_number("TAX_INVOICE"),
@@ -452,7 +452,7 @@ class InvoicingService:
             record.invoice_date,
             state_code,
             record.business_scope == "RAILWAY",
-            await self.repository.zone_of_division(record.railway_division_id),
+            record.railway_division_id,
         )
         old = record.customer_gst_snapshot
         record.customer_gst_snapshot = gst_snapshot(gst) if gst else None

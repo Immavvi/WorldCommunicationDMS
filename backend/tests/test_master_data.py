@@ -478,7 +478,7 @@ async def test_gst_state_master_can_be_added_edited_and_removed(client: AsyncCli
 
 
 @pytest.mark.asyncio
-async def test_super_admin_can_register_a_gstin_against_a_railway_zone(client: AsyncClient) -> None:
+async def test_super_admin_registers_a_gstin_against_a_division(client: AsyncClient) -> None:
     super_admin = await login(client, "superadmin@example.com", "super-admin-password")
     headers = authorization(super_admin)
     zone = await client.post(
@@ -487,8 +487,14 @@ async def test_super_admin_can_register_a_gstin_against_a_railway_zone(client: A
         headers=headers,
     )
     assert zone.status_code == 201, zone.text
+    division = await client.post(
+        "/api/v1/master-data/railway-divisions",
+        json={"code": "TD", "name": "Test Division", "zone_id": zone.json()["id"]},
+        headers=headers,
+    )
+    assert division.status_code == 201, division.text
     payload = {
-        "railway_zone_id": zone.json()["id"],
+        "railway_division_id": division.json()["id"],
         "gstin": "19AAAGM0289C1ZX",
         "registered_name": "Test Zone",
         "state": "West Bengal",
@@ -500,7 +506,7 @@ async def test_super_admin_can_register_a_gstin_against_a_railway_zone(client: A
         "/api/v1/master-data/gst-registrations", json=payload, headers=headers
     )
     assert created.status_code == 201, created.text
-    assert created.json()["data"]["railway_zone_id"] == zone.json()["id"]
+    assert created.json()["data"]["railway_division_id"] == division.json()["id"]
     admin = await login(client, "admin@example.com", "admin-user-password")
     denied = await client.post(
         "/api/v1/master-data/gst-registrations",

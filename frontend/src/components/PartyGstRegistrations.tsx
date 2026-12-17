@@ -6,8 +6,8 @@ import { useGstStates } from "./useGstStates";
 
 const GSTIN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 
-/** GSTINs of a customer, or of a railway zone (NFR, SER, ...) when ownerField is railway_zone_id. */
-export function PartyGstRegistrations({ token, party, registrations, canEdit, onSaved, ownerField = "party_id" }: { token: string; party: MasterRecord; registrations: MasterRecord[]; canEdit: boolean; onSaved: () => void; ownerField?: "party_id" | "railway_zone_id" }) {
+/** GSTINs of a customer, or of a railway division (KIR, ADRA, CKP, ...) when ownerField is railway_division_id. */
+export function PartyGstRegistrations({ token, party, registrations, canEdit, onSaved, ownerField = "party_id" }: { token: string; party: MasterRecord; registrations: MasterRecord[]; canEdit: boolean; onSaved: () => void; ownerField?: "party_id" | "railway_division_id" }) {
   const states = useGstStates(token);
   const [open, setOpen] = useState(false);
   const [stateCode, setStateCode] = useState("");
@@ -29,9 +29,9 @@ export function PartyGstRegistrations({ token, party, registrations, canEdit, on
   }
 
   return <div className="party-gst">
-    <strong>{ownerField === "railway_zone_id" ? "Zone GSTIN" : "GST registrations (by state)"}</strong>
+    <strong>{ownerField === "railway_division_id" ? "Division GSTIN" : "GST registrations (by state)"}</strong>
     {mine.length === 0 ? <p>No GSTIN recorded.</p> : <ul>{mine.map((x) => <li key={x.id}><span>{String(x.data.state)} ({String(x.data.state_code)})</span> <code>{String(x.data.gstin)}</code></li>)}</ul>}
-    {canEdit && <><button type="button" className="button-secondary" onClick={() => setOpen((v) => !v)}>{open ? "Cancel" : ownerField === "railway_zone_id" ? "+ Add GSTIN for this zone" : "+ Add GSTIN for a state"}</button>
+    {canEdit && <><button type="button" className="button-secondary" onClick={() => setOpen((v) => !v)}>{open ? "Cancel" : ownerField === "railway_division_id" ? "+ Add GSTIN for this division" : "+ Add GSTIN for a state"}</button>
       {open && <form onSubmit={(e) => void save(e)} className="party-gst-form">
         <select aria-label="GSTIN state" value={stateCode} onChange={(e) => setStateCode(e.target.value)}><option value="">— State —</option>{states.map((x) => <option key={x.code} value={x.code}>{x.name} ({x.code})</option>)}</select>
         <input aria-label="GSTIN" placeholder="15-character GSTIN" maxLength={15} value={gstin} onChange={(e) => setGstin(e.target.value.toUpperCase())} />
