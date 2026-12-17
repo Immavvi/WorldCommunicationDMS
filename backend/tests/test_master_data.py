@@ -359,6 +359,23 @@ async def test_railway_master_delete_is_restricted_and_reference_safe(
     )
     assert blocked_location.status_code == 409
     assert used_authority["id"]
+    spare_address = await create(
+        "railway-authority-addresses",
+        {
+            "authority_id": used_authority["id"],
+            "label": "Duplicate office",
+            "address_line_1": "Same building",
+            "city": "Adra",
+            "state": "West Bengal",
+            "postal_code": "723121",
+            "country": "India",
+        },
+    )
+    removed = await client.delete(
+        f"/api/v1/master-data/railway-authority-addresses/{spare_address['id']}",
+        headers=headers,
+    )
+    assert removed.status_code == 204
 
     party = await create(
         "parties", {"code": "NO-DELETE", "legal_name": "Protected Party", "roles": ["OEM"]}

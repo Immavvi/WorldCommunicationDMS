@@ -425,6 +425,7 @@ class MasterDataService:
             "railway-divisions",
             "railway-locations",
             "railway-authorities",
+            "railway-authority-addresses",
             "gst-states",
         }
         if resource not in railway_resources:

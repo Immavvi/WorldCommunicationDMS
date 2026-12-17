@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { ApiError } from "../api/client";
-import { setMasterDataActive, updateMasterData, type MasterRecord } from "../api/masterData";
+import { deleteMasterData, setMasterDataActive, updateMasterData, type MasterRecord } from "../api/masterData";
 import { QuickAddAddress } from "./QuickAddAddress";
 import { useGstStates } from "./useGstStates";
 
@@ -35,6 +35,12 @@ export function AuthorityAddresses({ token, authority, addresses, onChanged }: {
     catch (exception) { setError(exception instanceof ApiError ? exception.message : "Unable to update the address."); }
   }
 
+  async function remove(record: MasterRecord) {
+    if (!window.confirm(`Delete "${text(record, "label")}" permanently? This cannot be undone.`)) return;
+    try { await deleteMasterData(token, "railway-authority-addresses", record.id); setError(null); await onChanged(); }
+    catch (exception) { setError(exception instanceof ApiError && exception.status === 409 ? "This address is used by an existing document. Deactivate it instead." : exception instanceof ApiError ? exception.message : "Unable to delete the address."); }
+  }
+
   return <div className="authority-addresses">
     <h4>Addresses ({mine.length})</h4>
     {mine.length === 0 && <p className="rm-parent">No address yet.</p>}
@@ -53,7 +59,7 @@ export function AuthorityAddresses({ token, authority, addresses, onChanged }: {
       </form>
       : <div key={record.id} className={`authority-address${record.is_active ? "" : " inactive"}`}>
         <div><strong>{text(record, "label")}</strong><span>{[text(record, "address_line_1"), text(record, "address_line_2"), text(record, "city"), text(record, "state"), text(record, "postal_code")].filter(Boolean).join(", ")}</span>{!record.is_active && <em> (inactive)</em>}</div>
-        <div className="authority-address-actions"><button type="button" className="button-secondary" onClick={() => { setEditingId(record.id); setError(null); }}>Edit</button><button type="button" className="button-secondary" onClick={() => void toggle(record)}>{record.is_active ? "Deactivate" : "Activate"}</button></div>
+        <div className="authority-address-actions"><button type="button" className="button-secondary" onClick={() => { setEditingId(record.id); setError(null); }}>Edit</button><button type="button" className="button-secondary" onClick={() => void toggle(record)}>{record.is_active ? "Deactivate" : "Activate"}</button><button type="button" className="rm-delete" onClick={() => void remove(record)}>Delete</button></div>
       </div>)}
     {error && <p className="settings-feedback error" role="alert">{error}</p>}
     <QuickAddAddress token={token} kind="railway" ownerId={authority.id} purpose="ANY" onSaved={async () => { await onChanged(); }} />
