@@ -900,3 +900,27 @@ test("explains each reconciliation discrepancy and how to fix it", async () => {
   expect(panel).toHaveTextContent("-₹1,000.00");
   expect(panel).toHaveTextContent("How to fix: Compare each item with the original LOA and correct it.");
 });
+
+test("explains discrepancies even for an import stored without explanations", async () => {
+  sessionStorage.setItem("wcdms.access-token", "valid-token");
+  window.history.replaceState({}, "", "/loa-imports/import-1");
+  mockedGetCurrentUser.mockResolvedValue({
+    id: "admin-id", email: "admin@example.com", is_active: true, roles: [{ name: "ADMIN" }],
+  });
+  const current = await vi.mocked(getLoaImport)("valid-token", "import-1");
+  vi.mocked(getLoaImport).mockResolvedValueOnce({
+    ...current,
+    boq_reconciliation: {
+      source_rows_detected: 28, extracted_successfully: 28, needs_review: 0, unparsed_rejected: 0,
+      total_discrepancies: 4, complete: false,
+      schedules: [{ title_normalized: "A", source_total: "0.00", extracted_total: "10797902.11", reconciliation_status: "NEEDS_REVIEW" }],
+      contract_value_reconciliation: { selected_value: "11273009.8", net_bid_value: "11273009.80", schedule_total_sum: "0.00" },
+    },
+  });
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: /Total discrepancies/ }));
+  const panel = screen.getByRole("region", { name: "Reconciliation discrepancies" });
+  expect(panel).toHaveTextContent("Schedule A: total does not match its items");
+  expect(panel).toHaveTextContent("₹1,07,97,902.11");
+  expect(panel).toHaveTextContent("How to fix:");
+});
