@@ -35,6 +35,7 @@ const masterMenu: ReadonlyArray<readonly [string, string]> = [
   ...resources.filter(([value]) => !value.startsWith("railway-")).slice(0, 2),
   ["railways", "Railways"],
   ...resources.filter(([value]) => !value.startsWith("railway-")).slice(2),
+  ["loa-authorities", "Consignee & Bill-to Authority"],
   ["loa-agreements", "LOA Agreement Nos."],
 ];
 const menuValue = (resource: string) => (resource.startsWith("railway-") ? "railways" : resource);
@@ -174,7 +175,7 @@ export function MasterDataPage() {
 
   const masterNavigation = (
     <nav className="rm-tabs rm-masters" aria-label="Master data type">
-      {masterMenu.map(([value, title]) => <button key={value} type="button" className={value === menuValue(resource) ? "active" : ""} aria-pressed={value === menuValue(resource)} onClick={() => (value === "loa-agreements" ? navigate("/master-data/loa-agreements") : setResource(value === "railways" ? "railway-zones" : value))}>{title}</button>)}
+      {masterMenu.map(([value, title]) => <button key={value} type="button" className={value === menuValue(resource) ? "active" : ""} aria-pressed={value === menuValue(resource)} onClick={() => (value === "loa-agreements" || value === "loa-authorities" ? navigate(`/master-data/${value}`) : setResource(value === "railways" ? "railway-zones" : value))}>{title}</button>)}
     </nav>
   );
   const masterNotes: Record<string, string> = {
@@ -208,6 +209,30 @@ export function MasterDataPage() {
       ? divisions.filter((item) => item.data.zone_id === record.id).length
       : resource === "railway-divisions" ? authorities.filter((item) => item.data.division_id === record.id).length : null;
     const childLabel = resource === "railway-zones" ? "Divisions" : "Authorities";
+    const renderCard = (record: MasterRecord) => {
+                const aliases = Array.isArray(record.data.aliases) ? record.data.aliases.map(String) : [];
+                const roles = Array.isArray(record.data.roles) ? record.data.roles.map(String) : [];
+                const count = childCount(record);
+                const parent = parentName(record);
+                return <article key={record.id} className={`rm-card${record.is_active ? "" : " inactive"}`}>
+                  <header><span className="rm-code">{String(record.data.code ?? "—")}</span><span className={`rm-status${record.is_active ? " on" : ""}`}>{record.is_active ? "Active" : "Inactive"}</span></header>
+                  <h3>{displayName(record)}</h3>
+                  {parent && <p className="rm-parent">{parent}</p>}
+                  {count !== null && <p className="rm-count"><strong>{count}</strong> {childLabel}</p>}
+                  {(aliases.length > 0 || roles.length > 0) && <ul className="rm-chips">{aliases.map((alias) => <li key={`a-${alias}`}>{alias}</li>)}{roles.map((role) => <li className="role" key={`r-${role}`}>{role.replaceAll("_", " ")}</li>)}</ul>}
+                  {resource === "railway-divisions" && token && <PartyGstRegistrations token={token} party={record} ownerField="railway_division_id" registrations={divisionGst} canEdit={Boolean(user?.roles.some((role) => role.name === "SUPER-ADMIN"))} onSaved={() => void load()} />}
+                  <footer>
+                    <button className="button-secondary" onClick={() => setEditing(record)} type="button">Edit</button>
+                    <button className="button-secondary" onClick={() => void toggle(record)} type="button">{record.is_active ? "Deactivate" : "Activate"}</button>
+                    <button className="rm-delete" onClick={() => void remove(record)} type="button" aria-label={`Delete ${displayName(record)}`}>Delete</button>
+                  </footer>
+                </article>;
+    };
+    const divisionGroups = resource === "railway-authorities"
+      ? [...divisions].sort((x, y) => `${displayName(zones.find((z) => z.id === x.data.zone_id) ?? x)}${displayName(x)}`.localeCompare(`${displayName(zones.find((z) => z.id === y.data.zone_id) ?? y)}${displayName(y)}`))
+          .map((division) => ({ division, items: filteredRecords.filter((record) => record.data.division_id === division.id) }))
+          .filter((group) => group.items.length > 0 || (!search && (!railwayZoneFilter || group.division.data.zone_id === railwayZoneFilter)))
+      : null;
     return (
       <section className="rm-page">
         {returnTo && <Link className="button-secondary" to={returnTo}>← Return to LOA Review</Link>}
@@ -238,25 +263,9 @@ export function MasterDataPage() {
             </div>
             {filteredRecords.length === 0
               ? <div className="rm-empty"><strong>No {label} configured{search ? " for this search" : ""}</strong><span>Add the first record using the form.</span></div>
-              : <div className="rm-grid">{filteredRecords.map((record) => {
-                const aliases = Array.isArray(record.data.aliases) ? record.data.aliases.map(String) : [];
-                const roles = Array.isArray(record.data.roles) ? record.data.roles.map(String) : [];
-                const count = childCount(record);
-                const parent = parentName(record);
-                return <article key={record.id} className={`rm-card${record.is_active ? "" : " inactive"}`}>
-                  <header><span className="rm-code">{String(record.data.code ?? "—")}</span><span className={`rm-status${record.is_active ? " on" : ""}`}>{record.is_active ? "Active" : "Inactive"}</span></header>
-                  <h3>{displayName(record)}</h3>
-                  {parent && <p className="rm-parent">{parent}</p>}
-                  {count !== null && <p className="rm-count"><strong>{count}</strong> {childLabel}</p>}
-                  {(aliases.length > 0 || roles.length > 0) && <ul className="rm-chips">{aliases.map((alias) => <li key={`a-${alias}`}>{alias}</li>)}{roles.map((role) => <li className="role" key={`r-${role}`}>{role.replaceAll("_", " ")}</li>)}</ul>}
-                  {resource === "railway-divisions" && token && <PartyGstRegistrations token={token} party={record} ownerField="railway_division_id" registrations={divisionGst} canEdit={Boolean(user?.roles.some((role) => role.name === "SUPER-ADMIN"))} onSaved={() => void load()} />}
-                  <footer>
-                    <button className="button-secondary" onClick={() => setEditing(record)} type="button">Edit</button>
-                    <button className="button-secondary" onClick={() => void toggle(record)} type="button">{record.is_active ? "Deactivate" : "Activate"}</button>
-                    <button className="rm-delete" onClick={() => void remove(record)} type="button" aria-label={`Delete ${displayName(record)}`}>Delete</button>
-                  </footer>
-                </article>;
-              })}</div>}
+              : divisionGroups
+                ? <div className="rm-list">{divisionGroups.map(({ division, items }) => <section key={division.id} className="rm-division-group"><h2>{displayName(division)} Division<small>{displayName(zones.find((z) => z.id === division.data.zone_id) ?? division)} · {items.length} {items.length === 1 ? "authority" : "authorities"}</small></h2>{items.length === 0 ? <div className="rm-empty"><span>No authorities for this division yet.</span></div> : <div className="rm-grid">{items.map(renderCard)}</div>}</section>)}</div>
+                : <div className="rm-grid">{filteredRecords.map(renderCard)}</div>}
             <p className="page-note">Deletion is possible only while no WCDMS record references the master; otherwise deactivate it.</p>
           </div>
           <aside className="rm-side">

@@ -54,7 +54,10 @@ export function RailwayTaxInvoiceForm({ token, onCreated }: { token: string; onC
     const chosen = railwayLoas.find((l) => l.id === id);
     const pool = authorities.filter((a) => chosen?.railway_division_id && text(a, "division_id") === chosen.railway_division_id);
     const sr = pool.find((a) => /sr\.?\s*dste/i.test(authorityLabel(a)));
-    if (sr) pickBill(sr.id);
+    const bill = pool.find((a) => a.id === chosen?.bill_to_authority_id) ?? sr;
+    if (bill) pickBill(bill.id);
+    const consignee = pool.find((a) => a.id === chosen?.consignee_authority_id);
+    if (consignee) pickShip(consignee.id);
   }
   function pickBill(id: string) { setBillAuthority(id); setBillAddress(addressesOf(id).find((x) => x.data.is_default)?.id ?? addressesOf(id)[0]?.id ?? ""); }
   function pickShip(id: string) { setShipAuthority(id); const found = addressesOf(id); setShipAddress(found.find((x) => x.data.is_default)?.id ?? found[0]?.id ?? ""); setStateCode((current) => current || text(found[0] ?? ({ data: {} } as MasterRecord), "state_code")); }
@@ -99,8 +102,8 @@ export function RailwayTaxInvoiceForm({ token, onCreated }: { token: string; onC
     </fieldset>
     <fieldset className="form-section"><legend>Bill to and ship to</legend>
       <div className="grid gap-3 md:grid-cols-2">
-        <div>{authorityPicker(billAuthority, pickBill, "Bill to (Sr.DSTE of the division)")}{addressPicker(billAuthority, billAddress, setBillAddress, "BILL_TO")}</div>
-        <div>{authorityPicker(shipAuthority, pickShip, "Ship to (consignee)")}{addressPicker(shipAuthority, shipAddress, setShipAddress, "SHIP_TO")}</div>
+        <div>{authorityPicker(billAuthority, pickBill, "Bill to")}{addressPicker(billAuthority, billAddress, setBillAddress, "BILL_TO")}</div>
+        <div>{authorityPicker(shipAuthority, pickShip, "Ship to consignee")}{addressPicker(shipAuthority, shipAddress, setShipAddress, "SHIP_TO")}</div>
       </div>
       <label className="mt-3 block">Place of supply<select value={stateCode} onChange={(e) => setStateCode(e.target.value)} required><option value="">Select state</option>{states.map((s) => <option key={s.code} value={s.code}>{s.name} ({s.code})</option>)}</select></label>
     </fieldset>

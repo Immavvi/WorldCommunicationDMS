@@ -7,7 +7,7 @@ export type Project = {
 };
 export type Loa = {
   id: string; project_id: string; loa_number: string; loa_date: string; description?: string;
-  railway_division_id?: string | null; agreement_number?: string | null;
+  railway_division_id?: string | null; agreement_number?: string | null; bill_to_authority_id?: string | null; consignee_authority_id?: string | null;
   original_contract_value: string; status: string; is_active: boolean;
 };
 export type LoaItem = {
