@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { type Loa, type Project } from "../api/contracts";
-import { type MasterRecord, type TermsVersion } from "../api/masterData";
+import { createMasterData, type MasterRecord, type TermsVersion } from "../api/masterData";
+import { ApiError } from "../api/client";
 import { getCommitments, type Commitment } from "../api/procurement";
 import { useAuth } from "../auth/AuthContext";
 import { FormField, FormSection } from "./FormField";
@@ -15,7 +16,7 @@ const label = (r: MasterRecord) => String(r.data.legal_name ?? r.data.name ?? r.
 const inr = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const addressText = (r: MasterRecord) => [r.data.address_line_1, r.data.address_line_2, r.data.city, r.data.state, r.data.postal_code].filter(Boolean).join(", ") || label(r);
 
-export function PurchaseOrderForm({ lookups, onCreate }: { lookups: PoFormLookups; onCreate: (payload: Record<string, unknown>) => Promise<void> }) {
+export function PurchaseOrderForm({ lookups, onCreate, onAddressAdded }: { lookups: PoFormLookups; onCreate: (payload: Record<string, unknown>) => Promise<void>; onAddressAdded?: () => Promise<void> }) {
   const { token } = useAuth();
   const { vendors, organizations, addresses, units, paymentTerms, termsVersions, projects, loas } = lookups;
   const [vendorId, setVendorId] = useState("");
@@ -27,6 +28,10 @@ export function PurchaseOrderForm({ lookups, onCreate }: { lookups: PoFormLookup
   const [commitments, setCommitments] = useState<Commitment[]>([]);
   const [busy, setBusy] = useState(false);
   const [organizationId, setOrganizationId] = useState("");
+  const [shipId, setShipId] = useState("");
+  const [addingShip, setAddingShip] = useState(false);
+  const [shipError, setShipError] = useState<string | null>(null);
+  const [newShip, setNewShip] = useState({ label: "", line1: "", line2: "", city: "", state: "", pin: "" });
   useEffect(() => { if (!organizationId && organizations[0]) setOrganizationId(organizations[0].id); }, [organizations, organizationId]);
   const vendor = vendors.find((v) => v.id === vendorId);
   const loa = loas.find((l) => l.id === loaId);
@@ -43,6 +48,17 @@ export function PurchaseOrderForm({ lookups, onCreate }: { lookups: PoFormLookup
   const billTo = addresses.filter((a) => ["BILL_TO", "OFFICE", "REGISTERED"].includes(String(a.data.address_type)) && (!organizationId || a.data.organization_id === organizationId));
   const shipTo = addresses.filter((a) => ["SHIP_TO", "OFFICE", "REGISTERED"].includes(String(a.data.address_type)) && (!organizationId || a.data.organization_id === organizationId));
 
+  async function saveShipTo() {
+    if (!token || !organizationId) return;
+    const { label: name, line1, line2, city, state, pin } = newShip;
+    if (!name.trim() || !line1.trim() || !city.trim() || !state.trim() || !pin.trim()) { setShipError("Enter a name, address line 1, city, state and PIN."); return; }
+    try {
+      const created = await createMasterData(token, "organization-addresses", { organization_id: organizationId, address_type: "SHIP_TO", label: name.trim(), address_line_1: line1.trim(), address_line_2: line2.trim() || undefined, city: city.trim(), state: state.trim(), postal_code: pin.trim(), country: "India" });
+      await onAddressAdded?.();
+      setShipId(created.id); setAddingShip(false); setShipError(null); setNewShip({ label: "", line1: "", line2: "", city: "", state: "", pin: "" });
+    } catch (e) { setShipError(e instanceof ApiError ? e.message : "Unable to save the address."); }
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget, d = new FormData(form), intra = taxMode === "INTRA_STATE";
@@ -51,7 +67,7 @@ export function PurchaseOrderForm({ lookups, onCreate }: { lookups: PoFormLookup
       await onCreate({
         po_date: d.get("po_date"), delivery_date: d.get("delivery_date") || undefined, delivery_terms: d.get("delivery_terms") || undefined,
         vendor_party_id: vendorId, project_id: projectId, loa_id: loaId || undefined,
-        organization_id: d.get("organization_id"), billing_organization_address_id: d.get("billing_id"), ship_to_organization_address_id: d.get("shipping_id"),
+        organization_id: d.get("organization_id"), billing_organization_address_id: d.get("billing_id"), ship_to_organization_address_id: shipId || d.get("shipping_id"),
         payment_term_id: d.get("payment_term_id") || undefined, terms_version_id: d.get("terms_version_id") || undefined,
         special_instructions: d.get("special_instructions") || undefined, tax_mode: taxMode,
         round_off: d.get("round_off") || "0",
@@ -84,7 +100,17 @@ export function PurchaseOrderForm({ lookups, onCreate }: { lookups: PoFormLookup
       <FormField label="Buyer organization *"><select name="organization_id" required value={organizationId} onChange={(e) => setOrganizationId(e.target.value)}>{organizations.map((x) => <option value={x.id} key={x.id}>{label(x)}</option>)}</select></FormField>
       <FormField label="Bill to address *"><select name="billing_id" required>{billTo.map((x) => <option value={x.id} key={x.id}>{addressText(x)}</option>)}</select></FormField>
       {(billTo.length === 0 || shipTo.length === 0) && <p className="form-note wide">The buyer organization has no saved address. Add one under Administration → Organization settings.</p>}
-      <FormField label="Ship to address *"><select name="shipping_id" required>{shipTo.map((x) => <option value={x.id} key={x.id}>{addressText(x)}</option>)}</select></FormField>
+      <FormField label="Ship to address *" hint="Changes with each LOA — pick a saved site or add a new one."><select name="shipping_id" required value={shipId || shipTo[0]?.id || ""} onChange={(e) => setShipId(e.target.value)}>{shipTo.map((x) => <option value={x.id} key={x.id}>{addressText(x)}</option>)}</select></FormField>
+      <div className="ship-add wide-block"><button type="button" onClick={() => setAddingShip((v) => !v)}>{addingShip ? "Cancel new ship-to" : "+ Add a new ship-to address"}</button>
+        {addingShip && <div className="ship-add-grid">
+          <FormField label="Site name *"><input aria-label="Ship-to site name" value={newShip.label} onChange={(e) => setNewShip({ ...newShip, label: e.target.value })} placeholder="e.g. SSE/Sig Chakradharpur store" /></FormField>
+          <FormField label="Address line 1 *"><input aria-label="Ship-to address line 1" value={newShip.line1} onChange={(e) => setNewShip({ ...newShip, line1: e.target.value })} /></FormField>
+          <FormField label="Address line 2"><input aria-label="Ship-to address line 2" value={newShip.line2} onChange={(e) => setNewShip({ ...newShip, line2: e.target.value })} /></FormField>
+          <FormField label="City *"><input aria-label="Ship-to city" value={newShip.city} onChange={(e) => setNewShip({ ...newShip, city: e.target.value })} /></FormField>
+          <FormField label="State *"><input aria-label="Ship-to state" value={newShip.state} onChange={(e) => setNewShip({ ...newShip, state: e.target.value })} /></FormField>
+          <FormField label="PIN *"><input aria-label="Ship-to PIN" inputMode="numeric" maxLength={10} value={newShip.pin} onChange={(e) => setNewShip({ ...newShip, pin: e.target.value })} /></FormField>
+          {shipError && <p className="form-note wide" role="alert">{shipError}</p>}
+          <button type="button" className="button-primary" onClick={() => void saveShipTo()}>Save and use this address</button></div>}</div>
     </FormSection>
     <FormSection title="4 · LOA / project reference" hint="Choose the LOA this purchase is made against. The project and LOA date are filled in from it.">
       <FormField label="LOA"><select aria-label="PO LOA" value={loaId} onChange={(e) => setLoaId(e.target.value)}><option value="">— No LOA (non-contract purchase) —</option>{loas.map((x) => <option value={x.id} key={x.id}>{x.loa_number}</option>)}</select></FormField>

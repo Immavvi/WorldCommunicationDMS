@@ -3,6 +3,7 @@ import { expect, test, vi } from "vitest";
 import { PurchaseOrderForm } from "../src/components/PurchaseOrderForm";
 
 vi.mock("../src/auth/AuthContext", () => ({ useAuth: () => ({ token: "t" }) }));
+vi.mock("../src/api/masterData", () => ({ createMasterData: vi.fn().mockResolvedValue({ id: "new-ship" }) }));
 vi.mock("../src/api/procurement", () => ({ getCommitments: vi.fn().mockResolvedValue([]) }));
 
 const rec = (id: string, data: Record<string, unknown>) => ({ id, data }) as never;
@@ -37,4 +38,21 @@ test("builds a multi-item PO payload with free-text model, delivery terms and no
   expect(payload).toMatchObject({ vendor_party_id: "v1", project_id: "p1", tax_mode: "INTER_STATE", delivery_terms: "Ex-Works", special_instructions: "RITES fee borne by WC" });
   expect(payload.lines).toHaveLength(1);
   expect(payload.lines[0]).toMatchObject({ model_number: "CYGNUS 845P", ordered_quantity: "7", unit_rate: "102000", igst_percent: "18", cgst_percent: "0" });
+});
+
+test("adds a new ship-to address for this LOA and uses it on the PO", async () => {
+  const { createMasterData } = await import("../src/api/masterData");
+  const onAddressAdded = vi.fn().mockResolvedValue(undefined);
+  render(<PurchaseOrderForm lookups={lookups} onCreate={vi.fn()} onAddressAdded={onAddressAdded} />);
+  fireEvent.click(screen.getByRole("button", { name: "+ Add a new ship-to address" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save and use this address" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Enter a name");
+  fireEvent.change(screen.getByLabelText("Ship-to site name"), { target: { value: "CKP store" } });
+  fireEvent.change(screen.getByLabelText("Ship-to address line 1"), { target: { value: "Station Road" } });
+  fireEvent.change(screen.getByLabelText("Ship-to city"), { target: { value: "Chakradharpur" } });
+  fireEvent.change(screen.getByLabelText("Ship-to state"), { target: { value: "Jharkhand" } });
+  fireEvent.change(screen.getByLabelText("Ship-to PIN"), { target: { value: "833102" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save and use this address" }));
+  await waitFor(() => expect(onAddressAdded).toHaveBeenCalled());
+  expect(createMasterData).toHaveBeenCalledWith("t", "organization-addresses", expect.objectContaining({ organization_id: "o1", address_type: "SHIP_TO", label: "CKP store", postal_code: "833102" }));
 });
