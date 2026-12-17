@@ -10,7 +10,7 @@ import { Icon } from "../components/Icon";
 const indian=(value:string|number)=>`₹${Number(value).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2})}`;
 const relative=(value:string)=>{const hours=Math.max(0,Math.floor((Date.now()-new Date(value).getTime())/3600000));return hours<1?"Just now":hours<24?`${hours}h ago`:`${Math.floor(hours/24)}d ago`};
 const metricConfig=[
-  ["active_projects","Active Projects","projects","/projects","View all projects"],["active_loas","Active LOAs","document","/projects#loas","View all LOAs"],
+  ["active_projects","Active Projects","projects","/projects","View all projects"],
   ["active_purchase_orders","Open POs","cart","/procurement","View all POs"],["overdue_deliveries","Pending Deliveries","truck","/procurement","View all deliveries"],
   ["open_requirements","Open Requirements","receipt","/procurement","View requirements"],["dispatched_quantity","Dispatched Quantity","document","/dispatch","View all challans"],
   ["assets_installed","Assets Installed","box","/assets","View all assets"],["critical_alerts","Critical Alerts","alert","/alerts","View all alerts"],

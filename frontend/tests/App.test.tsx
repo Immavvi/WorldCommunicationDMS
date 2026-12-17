@@ -466,6 +466,18 @@ test("shows Master Data navigation to an ADMIN", async () => {
   expect(await screen.findByRole("link", { name: "Master Data" })).toBeInTheDocument();
 });
 
+test("confirms a newly registered LOA on the Projects page instead of listing its items", async () => {
+  sessionStorage.setItem("wcdms.access-token", "valid-token");
+  window.history.replaceState({ usr: { added: { loaId: "loa-9", loaNumber: "CKP/120", projectCode: "CKP-OT", items: 12 } }, key: "k" }, "", "/projects");
+  mockedGetCurrentUser.mockResolvedValue({
+    id: "admin-id", email: "admin@example.com", is_active: true, roles: [{ name: "ADMIN" }],
+  });
+  render(<App />);
+  expect(await screen.findByText("LOA CKP/120 has been added")).toBeInTheDocument();
+  expect(screen.getByText(/Registered under project CKP-OT with 12 items/)).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "View LOA" })).toHaveAttribute("href", "/loas/loa-9");
+});
+
 test("shows the Project and LOA workspace to an ADMIN", async () => {
   sessionStorage.setItem("wcdms.access-token", "valid-token");
   window.history.replaceState({}, "", "/projects");
