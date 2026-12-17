@@ -116,7 +116,8 @@ export function QuotationsPage() {
     event.preventDefault();
     if (!token || !organization || !gst) { setError("World Communication's GST registration is missing. Add it under Master Data → GST Registrations."); return; }
     if (!mode) { setError("Choose the tax type: the state of the bill-to / ship-to address is not known."); return; }
-    const d = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    const d = new FormData(form);
     setBusy(true);
     try {
       await createQuotation(token, {
@@ -135,7 +136,7 @@ export function QuotationsPage() {
           cgst_percent: mode === "INTRA_STATE" ? String(rate / 2) : "0", sgst_percent: mode === "INTRA_STATE" ? String(rate / 2) : "0", igst_percent: mode === "INTER_STATE" ? String(rate) : "0",
         })),
       });
-      event.currentTarget.reset(); setRows([blank(units[0]?.id)]); setBillId(""); setShipId(""); setTermsId(""); setRef(""); setError(null); await load();
+      form.reset(); setRows([blank(units[0]?.id)]); setBillId(""); setShipId(""); setTermsId(""); setRef(""); setError(null); await load();
     } catch (e) { setError(e instanceof ApiError ? e.message : "Unable to create the quotation."); } finally { setBusy(false); }
   }
 

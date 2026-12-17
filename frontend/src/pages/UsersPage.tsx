@@ -26,7 +26,8 @@ export function UsersPage() {
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!token) return;
-    const data = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    const data = new FormData(form);
     try {
       await createUser(token, {
         display_name: String(data.get("display_name")),
@@ -35,7 +36,7 @@ export function UsersPage() {
         role_name: String(data.get("role_name")) as (typeof roles)[number],
         is_active: true,
       });
-      event.currentTarget.reset();
+      form.reset();
       await loadUsers();
     } catch (exception) { setError(exception instanceof ApiError ? exception.message : "Unable to create user."); }
   }
@@ -63,10 +64,12 @@ export function UsersPage() {
   async function resetPassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!token || !selectedUser) return;
-    const password = String(new FormData(event.currentTarget).get("new_password"));
+    const form = event.currentTarget;
+    const password = String(new FormData(form).get("new_password"));
+    const reason = String(new FormData(form).get("reason"));
     try {
-      await resetUserPassword(token, selectedUser, password, String(new FormData(event.currentTarget).get("reason")));
-      event.currentTarget.reset();
+      await resetUserPassword(token, selectedUser, password, reason);
+      form.reset();
       setSelectedUser(null);
     } catch (exception) { setError(exception instanceof ApiError ? exception.message : "Unable to reset password."); }
   }
