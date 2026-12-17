@@ -696,14 +696,15 @@ test("presents original variations and current approved position on LOA detail",
 
 test("shows the labelled purchase order form to an ADMIN", async () => {
   sessionStorage.setItem("wcdms.access-token", "valid-token");
-  window.history.replaceState({}, "", "/procurement");
+  window.history.replaceState({}, "", "/purchase-orders");
   mockedGetCurrentUser.mockResolvedValue({
     id: "admin-id", email: "admin@example.com", is_active: true,
     roles: [{ name: "ADMIN" }],
   });
   render(<App />);
-  expect(await screen.findByRole("heading", { name: "Procurement & Purchase Orders" })).toBeInTheDocument();
-  expect(screen.getByRole("form", { name: "New purchase order" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Purchase Orders" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "+ New Purchase Order" }));
+  expect(await screen.findByRole("form", { name: "New purchase order" })).toBeInTheDocument();
   expect(screen.getByRole("combobox", { name: "Vendor" })).toBeInTheDocument();
   expect(screen.queryByRole("textbox", { name: "Search vendors" })).not.toBeInTheDocument();
   expect(screen.getByText("Special instructions")).toBeInTheDocument();

@@ -14,7 +14,7 @@ export type PurchaseOrder = {
   payment_terms_snapshot?: Record<string, string> | null; project_name_snapshot?: string | null;
   loa_number_snapshot?: string | null; loa_date_snapshot?: string | null; railway_zone_snapshot?: string | null;
   railway_division_snapshot?: string | null; courier_charges?: string; round_off?: string;
-  special_instructions?: string | null; discount_amount?: string; vendor_gstin_snapshot?: string | null;
+  special_instructions?: string | null; created_by_user_id?: string; discount_amount?: string; vendor_gstin_snapshot?: string | null;
   lines: Array<{ id: string; line_number: number; description: string; unit_id: string;
     ordered_quantity: string; unit_rate: string; discount_percent: string; cgst_percent: string;
     sgst_percent: string; igst_percent: string; taxable_amount: string; line_total: string;

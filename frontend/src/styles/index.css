@@ -157,3 +157,10 @@ button.danger:disabled{opacity:.45;cursor:not-allowed}
 
 .po-totals .grand dt,.po-totals .grand dd{color:#fff}
 .contract-table td.po-project-cell{white-space:normal;max-width:380px;min-width:240px}
+
+.po-toolbar{margin:0 0 14px}
+.po-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr))}
+.po-card{min-width:0}
+.po-field{grid-template-columns:110px minmax(0,1fr)}
+.po-field dd{overflow-wrap:anywhere;word-break:break-word}
+.po-note{margin:0;padding:10px 14px;border-radius:10px;background:#fdf3dc;color:#5a3d0a;font-size:.9rem}

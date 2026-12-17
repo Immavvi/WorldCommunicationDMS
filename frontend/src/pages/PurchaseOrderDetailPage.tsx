@@ -44,6 +44,7 @@ export function PurchaseOrderDetailPage() {
 
   const status = po.status;
   const canDelete = ["DRAFT", "SUBMITTED", "REJECTED", "CANCELLED"].includes(status) || (status === "APPROVED" && superAdmin);
+  const isCreator = po.created_by_user_id === user?.id;
   const gst = Number(po.cgst_amount) + Number(po.sgst_amount) + Number(po.igst_amount);
   return <section className="po-detail">
     <Link className="po-back" to="/purchase-orders">← All purchase orders</Link>
@@ -52,10 +53,11 @@ export function PurchaseOrderDetailPage() {
       <div className="po-detail-status"><StatusPill status={status} /><strong>{money(po.grand_total)}</strong><small>Grand total (incl. GST)</small></div>
     </header>
     {error && <p role="alert" className="po-error">{error}</p>}
+    {status === "SUBMITTED" && isCreator && <p className="po-note">You created this order, so it must be approved by a different SUPER-ADMIN. Approve and Reject are hidden for you.</p>}
 
     <div className="po-actions">
       {status === "DRAFT" && <button className="button-primary" onClick={() => void act("SUBMIT")}>Submit for approval</button>}
-      {status === "SUBMITTED" && superAdmin && <><button className="button-primary" onClick={() => void act("APPROVE")}>Approve</button><button className="button-secondary" onClick={() => void act("REJECT")}>Reject</button></>}
+      {status === "SUBMITTED" && superAdmin && !isCreator && <><button className="button-primary" onClick={() => void act("APPROVE")}>Approve</button><button className="button-secondary" onClick={() => void act("REJECT")}>Reject</button></>}
       {["DRAFT", "SUBMITTED"].includes(status) && <button className="button-secondary" onClick={() => void act("CANCEL")}>Cancel order</button>}
       {canDelete && <button type="button" className="danger" onClick={() => setDeleting((v) => !v)}>Delete</button>}
     </div>
