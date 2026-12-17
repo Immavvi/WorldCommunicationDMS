@@ -194,6 +194,7 @@ async def test_railway_pre_contract_quotation_without_project_or_loa(client: Asy
             "place_of_supply_state": "West Bengal",
             "place_of_supply_state_code": "19",
             "subject": "Railway tender offer",
+            "custom_reference": "Our letter SNT/CCTV/12",
             "lines": [
                 {
                     "description": "Railway networking equipment",
@@ -210,6 +211,7 @@ async def test_railway_pre_contract_quotation_without_project_or_loa(client: Asy
     assert created.status_code == 201, created.text
     body = created.json()
     assert body["project_id"] is None and body["loa_id"] is None
+    assert body["custom_reference"] == "Our letter SNT/CCTV/12"
     assert body["division_snapshot"] and body["authority_snapshot"]
     assert not any(
         value in created.text.lower()

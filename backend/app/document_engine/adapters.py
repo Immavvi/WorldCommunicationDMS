@@ -114,6 +114,7 @@ def quotation(record):
                 ("VALIDITY", str(record.validity_date) if record.validity_date else None),
                 ("PROJECT NAME / LOA NUMBER", project_loa),
                 ("RAILWAY DIVISION", _reference(record.division_snapshot)),
+                ("REFERENCE", getattr(record, "custom_reference", None)),
                 ("ENQUIRY / TENDER / CUSTOMER REFERENCE", record.enquiry_reference),
                 ("REFERENCE DATE", str(record.enquiry_date) if record.enquiry_date else None),
                 ("SUBJECT", record.subject),

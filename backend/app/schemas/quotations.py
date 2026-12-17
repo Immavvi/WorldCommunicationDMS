@@ -56,6 +56,7 @@ class QuotationCreate(BaseModel):
     terms_version_id: UUID | None = None
     enquiry_reference: str | None = Field(default=None, max_length=255)
     enquiry_date: date | None = None
+    custom_reference: str | None = Field(default=None, max_length=255)
     subject: str = Field(min_length=1, max_length=500)
     tax_mode: str | None = Field(default=None, pattern="^(INTRA_STATE|INTER_STATE)$")
     place_of_supply_state: str | None = Field(default=None, max_length=100)
@@ -87,6 +88,7 @@ class QuotationHeaderUpdate(BaseModel):
     validity_date: date | None = None
     enquiry_reference: str | None = Field(default=None, max_length=255)
     enquiry_date: date | None = None
+    custom_reference: str | None = Field(default=None, max_length=255)
     subject: str | None = Field(default=None, min_length=1, max_length=500)
     payment_term_id: UUID | None = None
     terms_version_id: UUID | None = None
@@ -141,6 +143,7 @@ class QuotationResponse(BaseModel):
     railway_authority_id: UUID | None
     enquiry_reference: str | None
     enquiry_date: date | None
+    custom_reference: str | None
     subject: str
     tax_mode: str
     place_of_supply_state: str

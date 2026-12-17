@@ -77,6 +77,7 @@ class Quotation(Base):
     )
     enquiry_reference: Mapped[str | None] = mapped_column(String(255))
     enquiry_date: Mapped[date | None] = mapped_column(Date)
+    custom_reference: Mapped[str | None] = mapped_column(String(255))
     subject: Mapped[str] = mapped_column(String(500))
     tax_mode: Mapped[str] = mapped_column(String(20))
     place_of_supply_state: Mapped[str] = mapped_column(String(100))

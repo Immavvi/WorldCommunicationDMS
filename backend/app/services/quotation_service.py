@@ -40,7 +40,7 @@ class QuotationService:
             raise AppError(422, "invalid_customer", "Selected party is not a customer.")
         project = await self._optional(Project, payload.project_id)
         if project and (
-            project.customer_party_id != customer.id
+            (project.customer_party_id and project.customer_party_id != customer.id)
             or project.business_scope != payload.business_scope
         ):
             raise AppError(

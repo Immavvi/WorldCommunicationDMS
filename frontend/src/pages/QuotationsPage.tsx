@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 
 import { ApiError } from "../api/client";
 import { createMasterData, listMasterData, listTermsVersions, type MasterRecord, type TermsVersion } from "../api/masterData";
+import { listLoas, listProjects, type Loa, type Project } from "../api/contracts";
 import { createQuotation, listQuotations, type Quotation } from "../api/quotations";
 import { useAuth } from "../auth/AuthContext";
 import { FormField, FormSection } from "../components/FormField";
@@ -36,6 +37,8 @@ export function QuotationsPage() {
   const [manualMode, setManualMode] = useState("");
   const gstStates = useGstStates(token);
   const [pos, setPos] = useState({ state: "", code: "" });
+  const [ref, setRef] = useState("");
+  const [contracts, setContracts] = useState<{ loas: Loa[]; projects: Project[] }>({ loas: [], projects: [] });
   const [newCustomer, setNewCustomer] = useState<string | null>(null);
   const [rows, setRows] = useState<Row[]>([blank()]);
   const [error, setError] = useState<string | null>(null);
@@ -46,6 +49,7 @@ export function QuotationsPage() {
     try {
       const [quotes, ...lists] = await Promise.all([listQuotations(token), ...resources.map((r) => listMasterData(token, r))]);
       setItems(quotes);
+      try { const [loas, projects] = await Promise.all([listLoas(token), listProjects(token)]); setContracts({ loas, projects }); } catch { /* the reference list is optional */ }
       const mapped = Object.fromEntries(resources.map((r, i) => [r, lists[i].items])) as Record<string, MasterRecord[]>;
       setMasters(mapped);
       const sets = mapped["terms-condition-sets"].filter((x) => ["SALES_QUOTATION", "GENERAL", "RAILWAY", "NON_RAILWAY"].includes(String(x.data.context)));
@@ -87,6 +91,7 @@ export function QuotationsPage() {
   const autoMode = destCode && orgCode ? (destCode === orgCode ? "INTRA_STATE" : "INTER_STATE") : "";
   const mode = autoMode || manualMode;
   const rate = Number(gstRate) || 0;
+  const selectedLoa = contracts.loas.find((l) => l.id === ref);
 
   const setRow = (i: number, patch: Partial<Row>) => setRows((c) => c.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const lineNet = (r: Row) => (Number(r.quantity) || 0) * (Number(r.rate) || 0) * (1 - (Number(r.discount) || 0) / 100);
@@ -106,6 +111,7 @@ export function QuotationsPage() {
         bill_to_party_address_id: railway ? undefined : billId, ship_to_party_address_id: railway ? undefined : shipId || undefined,
         bill_to_railway_address_id: railway ? billId : undefined, ship_to_railway_address_id: railway ? shipId || undefined : undefined,
         organization_id: organization.id, gst_registration_id: gst.id, payment_term_id: d.get("payment") || undefined, terms_version_id: termsId || undefined,
+        project_id: selectedLoa?.project_id, loa_id: selectedLoa?.id, custom_reference: ref === "CUSTOM" ? String(d.get("custom_reference") ?? "").trim() || undefined : undefined,
         subject: d.get("subject"), enquiry_reference: d.get("enquiry") || undefined, enquiry_date: d.get("enquiry_date") || undefined,
         tax_mode: mode, place_of_supply_state: autoMode ? undefined : pos.state || undefined, place_of_supply_state_code: autoMode ? undefined : pos.code || undefined,
         notes: d.get("notes") || undefined, special_instructions: d.get("special_instructions") || undefined,
@@ -115,7 +121,7 @@ export function QuotationsPage() {
           cgst_percent: mode === "INTRA_STATE" ? String(rate / 2) : "0", sgst_percent: mode === "INTRA_STATE" ? String(rate / 2) : "0", igst_percent: mode === "INTER_STATE" ? String(rate) : "0",
         })),
       });
-      event.currentTarget.reset(); setRows([blank(units[0]?.id)]); setBillId(""); setShipId(""); setTermsId(""); setError(null); await load();
+      event.currentTarget.reset(); setRows([blank(units[0]?.id)]); setBillId(""); setShipId(""); setTermsId(""); setRef(""); setError(null); await load();
     } catch (e) { setError(e instanceof ApiError ? e.message : "Unable to create the quotation."); } finally { setBusy(false); }
   }
 
@@ -144,6 +150,11 @@ export function QuotationsPage() {
         <FormField label="Quotation date *" hint="The date printed on the quotation."><input name="date" type="date" required defaultValue={new Date().toISOString().slice(0, 10)} /></FormField>
         <FormField label="Valid until" hint="Last date on which these rates can be accepted."><input name="validity" type="date" /></FormField>
         <FormField label="Subject *" hint="The heading of the quotation, e.g. “Supply and installation of CCTV at Adra yard”." wide><input name="subject" required maxLength={500} /></FormField>
+        <FormField label="Reference" hint="Pick the LOA / project this quotation refers to, or write your own reference." wide>
+          <select aria-label="Reference" value={ref} onChange={(e) => setRef(e.target.value)}><option value="">— No reference —</option>
+            {contracts.loas.filter((l) => l.is_active).map((l) => <option key={l.id} value={l.id}>{`LOA ${l.loa_number} — ${contracts.projects.find((p) => p.id === l.project_id)?.name ?? "Project"}`}</option>)}
+            <option value="CUSTOM">Custom reference (type my own)</option></select>
+          {ref === "CUSTOM" && <input aria-label="Custom reference" name="custom_reference" required maxLength={255} placeholder="e.g. Your letter no. SnT/CCTV/25 dated 12.12.2026" />}</FormField>
         <FormField label="Customer's enquiry / tender reference" hint="The letter, enquiry or tender number you are replying to."><input name="enquiry" maxLength={255} /></FormField>
         <FormField label="Enquiry / tender date" hint="Date of that letter or tender."><input name="enquiry_date" type="date" /></FormField>
       </FormSection>
