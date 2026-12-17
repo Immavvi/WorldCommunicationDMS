@@ -31,10 +31,12 @@ export function PurchaseOrderForm({ lookups, onCreate, onAddressAdded }: { looku
   const [organizationId, setOrganizationId] = useState("");
   const [shipId, setShipId] = useState("");
   const [billId, setBillId] = useState("");
+  const [termsId, setTermsId] = useState("");
   const [addingShip, setAddingShip] = useState(false);
   const [shipError, setShipError] = useState<string | null>(null);
   const [newShip, setNewShip] = useState({ label: "", line1: "", line2: "", city: "", state: "", pin: "", contact: "", phone: "", email: "" });
   useEffect(() => { if (!organizationId && organizations[0]) setOrganizationId(organizations[0].id); }, [organizations, organizationId]);
+  const selectedTerms = termsVersions.find((x) => x.id === termsId);
   const vendor = vendors.find((v) => v.id === vendorId);
   const loa = loas.find((l) => l.id === loaId);
 
@@ -143,7 +145,8 @@ export function PurchaseOrderForm({ lookups, onCreate, onAddressAdded }: { looku
     <div className="po-lower">
       <FormSection title="6 · Special instructions / notes">
         <FormField label="Special instructions" wide><textarea name="special_instructions" rows={4} maxLength={10000} placeholder="e.g. RITES fee will be borne by World Communication" /></FormField>
-        <FormField label="Terms & conditions" wide><select name="terms_version_id" defaultValue=""><option value="">— None —</option>{termsVersions.map((x) => <option value={x.id} key={x.id}>Version {x.version}</option>)}</select></FormField>
+        <FormField label="Terms & conditions" wide><select name="terms_version_id" value={termsId} onChange={(e) => setTermsId(e.target.value)}><option value="">— None —</option>{termsVersions.map((x) => <option value={x.id} key={x.id}>{x.set_name ? `${x.set_name} — ` : ""}Version {x.version}</option>)}</select></FormField>
+      {selectedTerms && <pre className="terms-preview wide">{selectedTerms.content}</pre>}
       </FormSection>
       <FormSection title="7 · Tax & totals">
         <FormField label="GST mode"><select aria-label="Tax mode" value={taxMode} onChange={(e) => setTaxMode(e.target.value)}><option value="INTRA_STATE">Intra-state (CGST + SGST)</option><option value="INTER_STATE">Inter-state (IGST)</option></select></FormField>
