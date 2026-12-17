@@ -167,7 +167,11 @@ async def transition_variation(
     service: ContractService = Depends(get_service),
 ) -> VariationResponse:
     variation = await service.transition_variation(
-        variation_id, payload.action, payload.reason, user.id
+        variation_id,
+        payload.action,
+        payload.reason,
+        user.id,
+        any(role.name == SUPER_ADMIN_ROLE for role in user.roles),
     )
     return VariationResponse.model_validate(variation)
 

@@ -182,7 +182,12 @@ class ContractService:
         return await self.repository.get_variation(variation.id)
 
     async def transition_variation(
-        self, variation_id: UUID, action: str, reason: str, actor_id: UUID
+        self,
+        variation_id: UUID,
+        action: str,
+        reason: str,
+        actor_id: UUID,
+        is_super_admin: bool = False,
     ) -> LoaVariation:
         variation = await self._variation(variation_id)
         if variation.status in TERMINAL_VARIATION_STATUSES:
@@ -199,7 +204,9 @@ class ContractService:
             raise AppError(
                 409, "invalid_variation_transition", "The variation action is not allowed."
             )
-        if action == "APPROVE" and variation.created_by_user_id == actor_id:
+        self_approved = action == "APPROVE" and variation.created_by_user_id == actor_id
+        if self_approved and not is_super_admin:
+            # Only a SUPER-ADMIN may approve their own variation; the audit entry flags it.
             raise AppError(403, "self_approval_denied", "The variation creator cannot approve it.")
         if action == "APPROVE":
             await self._validate_nonnegative_position(variation)
@@ -214,7 +221,7 @@ class ContractService:
             "loa_variation",
             variation.id,
             {"status": old_status},
-            {"status": new_status},
+            {"status": new_status, **({"self_approved": True} if self_approved else {})},
             reason,
         )
         return variation

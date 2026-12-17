@@ -285,8 +285,7 @@ class QuotationService:
             raise AppError(409, "invalid_quotation_transition", "Quotation action is not allowed.")
         if action in {"APPROVE", "ISSUE", "CANCEL"} and not is_super:
             raise AppError(403, "authorization_denied", "SUPER-ADMIN access is required.")
-        if action == "APPROVE" and quotation.created_by_user_id == actor_id:
-            raise AppError(403, "self_approval_denied", "The quotation creator cannot approve it.")
+        self_approved = action == "APPROVE" and quotation.created_by_user_id == actor_id
         old = quotation.status
         quotation.status = new
         if new == "APPROVED":
@@ -300,7 +299,7 @@ class QuotationService:
             "quotation",
             quotation.id,
             {"status": old},
-            {"status": new},
+            {"status": new, **({"self_approved": True} if self_approved else {})},
             reason,
         )
         return await self.repository.get_quotation(quotation.id)

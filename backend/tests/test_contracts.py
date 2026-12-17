@@ -374,3 +374,57 @@ async def test_rejected_cancelled_new_items_are_excluded_and_standalone_negative
         line["contractual_item_id"] for line in position["lines"]
     )
     assert (await client.get(f"/api/v1/loas/{loa_id}/items", headers=auth(admin))).json() == []
+
+
+@pytest.mark.asyncio
+async def test_only_a_super_admin_may_approve_their_own_variation(client: AsyncClient) -> None:
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
+    _, loa_id, unit_id = await create_foundation(client, admin)
+    item = (
+        await client.post(
+            f"/api/v1/loas/{loa_id}/items",
+            json={
+                "item_number": "1",
+                "description": "Item",
+                "unit_id": unit_id,
+                "original_approved_quantity": "10.0000",
+                "contractual_rate": "10.00",
+            },
+            headers=auth(admin),
+        )
+    ).json()
+
+    async def create(token: str, reference: str) -> str:
+        response = await client.post(
+            f"/api/v1/loas/{loa_id}/variations",
+            json={
+                "reference_number": reference,
+                "variation_date": "2026-08-25",
+                "lines": [
+                    {
+                        "loa_item_id": item["id"],
+                        "description": "Item",
+                        "unit_id": unit_id,
+                        "direction": "POSITIVE",
+                        "quantity": "1.0000",
+                        "rate": "10.00",
+                    }
+                ],
+            },
+            headers=auth(token),
+        )
+        assert response.status_code == 201, response.text
+        return response.json()["id"]
+
+    approve = {"action": "APPROVE", "reason": "Approved"}
+    by_admin = await create(admin, "VAR/A")
+    denied = await client.post(
+        f"/api/v1/variations/{by_admin}/actions", json=approve, headers=auth(admin)
+    )
+    assert denied.status_code == 403
+    by_super = await create(super_admin, "VAR/S")
+    allowed = await client.post(
+        f"/api/v1/variations/{by_super}/actions", json=approve, headers=auth(super_admin)
+    )
+    assert allowed.status_code == 200, allowed.text
