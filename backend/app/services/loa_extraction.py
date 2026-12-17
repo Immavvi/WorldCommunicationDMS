@@ -1404,13 +1404,21 @@ class PdfLoaExtractor:
                 for group in group_results
                 if group["contributes_to_schedule"]
             ) + sum(summary_reference_amounts, Decimal("0"))
-            if schedule_basis is not None:
+            # A "Total Value ... %Above ..." line may be the whole LOA's total (it then sits
+            # after the last schedule). In a multi-schedule LOA, a figure that does not belong to
+            # this schedule's items is replaced by the totals printed for the schedule's groups.
+            doc_wide_total = (
+                schedule_basis is not None
+                and len(by_schedule) > 1
+                and abs(schedule_basis["base_total"] - schedule_extracted_total) > Decimal("0.01")
+            )
+            if schedule_basis is not None and not doc_wide_total:
                 schedule_source_total = schedule_basis["base_total"]
             else:
                 awarded_totals = [
                     total
                     for region, _, total in awarded
-                    if total is not None
+                    if total is not None and total != 0  # "Schedule Totals 0.00" is a placeholder
                 ]
                 schedule_source_total = (
                     awarded_totals[-1]
@@ -1527,7 +1535,7 @@ class PdfLoaExtractor:
                 parsed = self._parse_awarded_row(raw)
                 if parsed is not None or not re.search(r"\bAt\s+Par\b", raw, re.I):
                     return parsed
-                return self._parse_ocr_inline_row(raw)
+                return self._parse_ocr_inline_row(raw) or self._parse_awarded_row_unit_above(raw)
         elif region["source_kind"] == "SCHEDULE_TABLE":
             interpreter = self._parse_ocr_inline_row
         else:
@@ -1594,6 +1602,8 @@ class PdfLoaExtractor:
                 )
                 continue
             serial, inline_description, uom, quantity, rate, amount = parsed
+            if not uom:
+                uom = self._wrapped_unit(lines, anchor_index) or uom
             description_parts: list[str] = []
             for span_index, source in enumerate(span, start):
                 is_anchor = span_index == anchor_index
@@ -1846,8 +1856,8 @@ class PdfLoaExtractor:
                 line["text"] or "",
                 re.I,
             )
-            if match and (value := _decimal(match.group(1))) is not None:
-                values.append(value)
+            if match and (value := _decimal(match.group(1))) is not None and value != 0:
+                values.append(value)  # a printed 0.00 is IREPS' placeholder, not a total
         return values[-1] if values else None
 
     @staticmethod
@@ -2075,6 +2085,43 @@ class PdfLoaExtractor:
             "complete": coverage_complete and unresolved == 0,
         }
         return lines
+
+    @staticmethod
+    def _parse_awarded_row_unit_above(raw: str):
+        """Awarded row whose unit is printed on the lines above/below it (e.g. 'Per Block /
+        Section'): the row itself carries serial, description tail, code, quantity, rate, amount.
+        The unit is returned empty and filled from the neighbouring lines by the caller."""
+        parts = [part.strip() for part in re.split(r"\s{2,}|\|", raw) if part.strip()]
+        if len(parts) != 5 or not re.fullmatch(r"\d+", parts[0]):
+            return None
+        description = re.sub(r"\s*\b[A-Z]{1,3}\d+$", "", parts[1])  # trailing item code, e.g. B6
+        quantity = _decimal(parts[2])
+        rate = re.match(r"([\d,]+(?:\.\d+)?)\s+At\s+Par$", parts[3], re.I)
+        amount = _decimal(parts[4])
+        if quantity is None or not rate or amount is None:
+            return None
+        return parts[0], _clean(description), "", quantity, _decimal(rate.group(1)), amount
+
+    @staticmethod
+    def _wrapped_unit(lines: list[dict], anchor_index: int) -> str:
+        """Unit words wrapped onto the lines directly above and below the row's anchor line."""
+        anchor_raw = lines[anchor_index]["raw"]
+        column = anchor_raw.find(re.search(r"\d[\d,.]*\s+At\s+Par", anchor_raw).group(0)) if (
+            re.search(r"\d[\d,.]*\s+At\s+Par", anchor_raw)
+        ) else -1
+        if column < 0:
+            return ""
+        words: list[str] = []
+        for index in (anchor_index - 1, anchor_index + 1):
+            if not 0 <= index < len(lines):
+                continue
+            raw = lines[index]["raw"]
+            text = raw.strip()
+            start = len(raw) - len(raw.lstrip())
+            if text and re.fullmatch(r"[A-Za-z][A-Za-z .]*", text) and abs(start - column) <= 40 \
+                    and start >= 40:
+                words.append(text)
+        return _clean(" ".join(words))
 
     @staticmethod
     def _parse_awarded_row(raw: str):

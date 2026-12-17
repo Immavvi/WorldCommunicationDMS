@@ -1855,3 +1855,20 @@ def test_owner_correction_recomputes_amount_and_clears_resolved_flags() -> None:
     assert Service._apply_owner_review(existing, values) is True
     assert values["extraction_outcome"] == "EXTRACTED"
     assert values["extraction_issues"] == []
+
+
+def test_awarded_row_whose_unit_wraps_above_and_below_is_parsed() -> None:
+    row = (
+        "        6           in each required location B6               9"
+        "                2059.10 At Par        18531.90"
+    )
+    parsed = PdfLoaExtractor._parse_awarded_row_unit_above(row)
+    assert parsed == ("6", "in each required location", "", Decimal("9"), Decimal("2059.10"),
+                      Decimal("18531.90"))
+    lines = [
+        {"raw": " " * 67 + "Per Block"},
+        {"raw": row},
+        {"raw": " " * 67 + "Section"},
+        {"raw": " " * 20 + "to confirm to the system"},
+    ]
+    assert PdfLoaExtractor._wrapped_unit(lines, 1) == "Per Block Section"
