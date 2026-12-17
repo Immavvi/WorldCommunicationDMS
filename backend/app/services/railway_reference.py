@@ -26,35 +26,58 @@ ZONES: list[tuple[str, str, tuple[str, ...]]] = [
     ("SWR", "South Western Railway", ("S W", "SW")),
     ("WR", "Western Railway", ()),
     ("WCR", "West Central Railway", ("W C", "WC")),
-    ("KR", "Konkan Railway", ("Konkan Railway Corporation",)),
+    ("KRC", "Konkan Railway", ("KR", "Konkan Railway Corporation")),
+    ("MRK", "Metro Railway Kolkata", ("Metro Railway", "Kolkata Metro", "Metro Rly")),
 ]
 
-# zone code -> (division code or None, official name)
+# zone code -> (division codes, official name). Several codes are separated by "/": the first is
+# the Railway Board standard code (letter of 17.07.2023); the others are older or common forms.
 DIVISIONS: dict[str, list[tuple[str | None, str]]] = {
-    "CR": [("BB", "Mumbai"), ("BSL", "Bhusawal"), ("NGP", "Nagpur"), (None, "Pune"),
+    "CR": [("CSTM/BB/CSMT", "Mumbai"), ("BSL", "Bhusawal"), ("NGP", "Nagpur"), ("PUNE", "Pune"),
            ("SUR", "Solapur")],
     "ER": [("HWH", "Howrah"), ("SDAH", "Sealdah"), ("ASN", "Asansol"), ("MLDT", "Malda")],
-    "ECR": [("DNR", "Danapur"), ("DHN", "Dhanbad"), ("MGS", "Pt. Deen Dayal Upadhyaya"),
+    "ECR": [("DNR", "Danapur"), ("DHN", "Dhanbad"), ("DDU/MGS", "Pt. Deen Dayal Upadhyaya"),
             ("SPJ", "Samastipur"), ("SEE", "Sonpur")],
     "ECOR": [("KUR", "Khurda Road"), ("WAT", "Waltair"), ("SBP", "Sambalpur")],
-    "NR": [("DLI", "Delhi"), ("UMB", "Ambala"), ("FZR", "Firozpur"), ("LKO", "Lucknow"),
+    "NR": [("DLI/DU", "Delhi"), ("UMB", "Ambala"), ("FZR", "Firozpur"), ("LKO", "Lucknow"),
            ("MB", "Moradabad")],
-    "NCR": [("PRYJ", "Prayagraj"), ("AGC", "Agra"), ("JHS", "Jhansi")],
+    "NCR": [("PRYJ/ALD", "Prayagraj"), ("AGC/AGRA", "Agra"), ("JHS", "Jhansi")],
     "NER": [("IZN", "Izzatnagar"), ("LJN", "Lucknow"), ("BSB", "Varanasi")],
     "NFR": [("KIR", "Katihar"), ("APDJ", "Alipurduar"), ("RNY", "Rangiya"), ("LMG", "Lumding"),
             ("TSK", "Tinsukia")],
-    "NWR": [("JP", "Jaipur"), ("AII", "Ajmer"), ("BKN", "Bikaner"), ("JU", "Jodhpur")],
+    "NWR": [("JP", "Jaipur"), ("AII/AM", "Ajmer"), ("BKN", "Bikaner"), ("JU", "Jodhpur")],
     "SR": [("MAS", "Chennai"), ("MDU", "Madurai"), ("SA", "Salem"), ("TPJ", "Tiruchirappalli"),
            ("PGT", "Palakkad"), ("TVC", "Thiruvananthapuram")],
     "SCR": [("SC", "Secunderabad"), ("HYB", "Hyderabad"), ("BZA", "Vijayawada"),
             ("GNT", "Guntur"), ("GTL", "Guntakal"), ("NED", "Nanded")],
     "SER": [("KGP", "Kharagpur"), ("ADRA", "Adra"), ("CKP", "Chakradharpur"), ("RNC", "Ranchi")],
-    "SECR": [("BSP", "Bilaspur"), (None, "Raipur"), ("NGP", "Nagpur")],
-    "SWR": [("UBL", "Hubballi"), ("BNC", "Bengaluru"), ("MYS", "Mysuru")],
+    "SECR": [("BSP", "Bilaspur"), (None, "Raipur"), ("NAG/NGP", "Nagpur")],
+    "SWR": [("UBL", "Hubballi"), ("SBC/BNC", "Bengaluru"), ("MYS", "Mysuru")],
     "WR": [("BCT", "Mumbai Central"), ("BRC", "Vadodara"), ("RTM", "Ratlam"),
-           ("ADI", "Ahmedabad"), ("RJT", "Rajkot"), ("BVC", "Bhavnagar")],
+           ("ADI", "Ahmedabad"), ("RJT", "Rajkot"), ("BVP/BVC", "Bhavnagar")],
     "WCR": [("JBP", "Jabalpur"), ("BPL", "Bhopal"), ("KOTA", "Kota")],
-    "KR": [(None, "Ratnagiri")],
+    "KRC": [("RN", "Ratnagiri"), ("KAWR", "Karwar")],
+    "MRK": [],
+}
+
+# Former or alternative spellings of official names.
+NAME_ALIASES: dict[str, str] = {
+    "Palghat": "Palakkad",
+    "Trivandrum": "Thiruvananthapuram",
+    "Tiruchchirappalli": "Tiruchirappalli",
+    "Trichy": "Tiruchirappalli",
+    "Izzat Nagar": "Izzatnagar",
+    "Mughalsarai": "Pt. Deen Dayal Upadhyaya",
+    "Pt. Deendayal Upadhyaya": "Pt. Deen Dayal Upadhyaya",
+    "Bangalore": "Bengaluru",
+    "Hubli": "Hubballi",
+    "Mysore": "Mysuru",
+    "Allahabad": "Prayagraj",
+    "Alipurduar Jn": "Alipurduar",
+    "Khurda": "Khurda Road",
+    "Madras": "Chennai",
+    "Bombay": "Mumbai",
+    "Bombay Central": "Mumbai Central",
 }
 
 _CLEAN = re.compile(r"\b(?:railways?|rly|division|divn|zone)\b|[^a-z0-9]")
@@ -92,13 +115,16 @@ def known_division(text: str | None, zone_code: str | None = None) -> KnownDivis
     key = _key(text or "")
     if not key:
         return None
-    hits = {
-        (zone, code, name)
-        for zone, items in DIVISIONS.items()
-        if zone_code is None or zone == zone_code
-        for code, name in items
-        if key == _key(name) or (code is not None and key == _key(code))
-    }
+    alias_target = {_key(old): new for old, new in NAME_ALIASES.items()}
+    key_name = _key(alias_target.get(key, "")) or key
+    hits = set()
+    for zone, items in DIVISIONS.items():
+        if zone_code is not None and zone != zone_code:
+            continue
+        for codes, name in items:
+            forms = [code for code in (codes or "").split("/") if code]
+            if key_name == _key(name) or key in {_key(code) for code in forms}:
+                hits.add((zone, forms[0] if forms else None, name))
     if len(hits) != 1:
         return None  # unknown or ambiguous (e.g. NGP in two zones): never guess
     zone, code, name = next(iter(hits))

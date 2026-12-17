@@ -1151,6 +1151,15 @@ def test_railway_abbreviations_resolve_to_official_zone_and_division_names() -> 
     assert known_division("NGP") is None
     assert known_division("NGP", "CR").name == "Nagpur"
     assert known_zone("Kharagpur") is None
+    # Railway Board standard codes (17.07.2023) and the older forms both resolve.
+    assert known_zone("MRK").name == "Metro Railway Kolkata"
+    assert known_zone("KRC").name == "Konkan Railway"
+    assert known_division("CSTM").name == "Mumbai" and known_division("BB").name == "Mumbai"
+    assert known_division("DU", "NR").name == "Delhi"
+    assert known_division("DLI", "NR").name == "Delhi"
+    assert known_division("SBC").name == "Bengaluru" and known_division("BNC").name == "Bengaluru"
+    assert known_division("Palghat").name == "Palakkad"
+    assert known_division("NAG").zone_code == "SECR"
 
 
 @pytest.mark.asyncio
