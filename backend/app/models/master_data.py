@@ -428,6 +428,12 @@ class Loa(MasterRecord, Base):
     )
     customer_reference: Mapped[str | None] = mapped_column(String(255))
     agreement_number: Mapped[str | None] = mapped_column(String(100))
+    bill_to_authority_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("railway_authorities.id", name="fk_loas_bill_to_authority")
+    )
+    consignee_authority_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("railway_authorities.id", name="fk_loas_consignee_authority")
+    )
     description: Mapped[str | None] = mapped_column(Text)
     original_contract_value: Mapped[Decimal] = mapped_column(
         Numeric(18, 2), default=Decimal("0.00"), server_default="0.00"

@@ -12,7 +12,12 @@ from test_receiving import auth, login, master
 
 from app.models.auth import AuditLog
 from app.models.billing import ProformaInvoice
-from app.models.master_data import BankAccount, Organization
+from app.models.master_data import (
+    BankAccount,
+    Organization,
+    RailwayAuthority,
+    RailwayDivision,
+)
 
 
 async def invoice_foundation(client, admin, super_admin, tax_mode="INTRA_STATE"):
@@ -392,3 +397,39 @@ async def test_railway_invoice_from_loa_with_manual_lines(client: AsyncClient):
         f"/api/v1/documents/tax-invoice/{invoice['id']}/pdf", headers=auth(admin)
     )
     assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
+
+
+@pytest.mark.asyncio
+async def test_loa_bill_to_and_consignee_must_belong_to_the_loa_division(client: AsyncClient):
+    await setup_railway_pi(client)
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    async with client._session_factory() as session:  # type: ignore[attr-defined]
+        pi = await session.scalar(select(ProformaInvoice))
+        authority_id = pi.railway_authority_id
+        other = RailwayDivision(
+            zone_id=(await session.scalar(select(RailwayDivision))).zone_id,
+            code="OTHERDIV",
+            name="Other Division",
+        )
+        session.add(other)
+        await session.flush()
+        stranger = RailwayAuthority(division_id=other.id, code="SRDSTEOTH", name="Sr.DSTE/Other")
+        session.add(stranger)
+        await session.commit()
+        stranger_id = stranger.id
+    url = f"/api/v1/loas/{pi.loa_id}"
+    ok = await client.patch(
+        url,
+        json={
+            "bill_to_authority_id": str(authority_id),
+            "consignee_authority_id": str(authority_id),
+        },
+        headers=auth(admin),
+    )
+    assert ok.status_code == 200, ok.text
+    assert ok.json()["bill_to_authority_id"] == str(authority_id)
+    bad = await client.patch(
+        url, json={"bill_to_authority_id": str(stranger_id)}, headers=auth(admin)
+    )
+    assert bad.status_code == 422
+    assert bad.json()["error"]["code"] == "authority_division_mismatch"

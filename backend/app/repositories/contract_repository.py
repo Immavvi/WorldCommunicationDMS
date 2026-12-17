@@ -7,7 +7,7 @@ from sqlalchemy.orm import selectinload
 
 from app.models.auth import AuditLog
 from app.models.contracts import LoaItem, LoaVariation
-from app.models.master_data import Loa, Party, Project, UnitOfMeasure
+from app.models.master_data import Loa, Party, Project, RailwayAuthority, UnitOfMeasure
 from app.models.procurement import PurchaseOrder, PurchaseOrderLine
 
 
@@ -43,6 +43,9 @@ class ContractRepository:
         return await self.session.scalar(
             select(Party).options(selectinload(Party.roles)).where(Party.id == party_id)
         )
+
+    async def get_authority(self, authority_id: UUID) -> RailwayAuthority | None:
+        return await self.session.get(RailwayAuthority, authority_id)
 
     async def get_unit(self, unit_id: UUID) -> UnitOfMeasure | None:
         return await self.session.get(UnitOfMeasure, unit_id)

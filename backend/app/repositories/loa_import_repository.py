@@ -78,6 +78,15 @@ class RailwayLoaImportRepository:
             await self.session.scalars(select(RailwayZone).where(RailwayZone.is_active.is_(True)))
         )
 
+    async def division_authorities(self, division_id: UUID) -> list[RailwayAuthority]:
+        return list(
+            await self.session.scalars(
+                select(RailwayAuthority).where(
+                    RailwayAuthority.division_id == division_id, RailwayAuthority.is_active
+                )
+            )
+        )
+
     async def authorities(self) -> list[RailwayAuthority]:
         return list(
             await self.session.scalars(

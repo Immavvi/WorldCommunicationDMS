@@ -872,6 +872,24 @@ class RailwayLoaImportService:
                 {"authorities": created},
             )
 
+    async def _loa_authorities(self, record: RailwayLoaImport):
+        """Bill-to (the division's Sr.DSTE) and consignee named in the LOA, when mapped."""
+
+        def mapped(role: str):
+            for candidate in record.authority_candidates or []:
+                if candidate.get("role") == role and candidate.get("master_id"):
+                    return UUID(str(candidate["master_id"]))
+            return None
+
+        bill_to = mapped("EXECUTION_AUTHORITY")
+        if bill_to is None and record.railway_division_id:
+            pattern = re.compile(r"sr\.?\s*dste", re.IGNORECASE)
+            for authority in await self.repository.division_authorities(record.railway_division_id):
+                if pattern.search(authority.designation or authority.name or ""):
+                    bill_to = authority.id
+                    break
+        return bill_to, mapped("CONSIGNEE")
+
     @staticmethod
     def _ready(record: RailwayLoaImport) -> bool:
         return bool(
@@ -1244,6 +1262,7 @@ class RailwayLoaImportService:
                 422, "loa_import_unresolved", "Mandatory LOA or BOQ fields still need review."
             )
         await self._ensure_authorities(record, actor_id)
+        bill_to_id, consignee_id = await self._loa_authorities(record)
         loa = await contract_service.create_loa(
             LoaCreate(
                 project_id=project_id,
@@ -1251,6 +1270,8 @@ class RailwayLoaImportService:
                 loa_date=record.loa_date,
                 issuing_party_id=record.issuing_party_id,
                 railway_division_id=record.railway_division_id,
+                bill_to_authority_id=bill_to_id,
+                consignee_authority_id=consignee_id,
                 customer_reference=(record.tender_reference or "")[:255] or None,
                 description=record.work_description,
                 original_contract_value=record.contract_value,

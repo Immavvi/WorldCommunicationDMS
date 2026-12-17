@@ -79,6 +79,10 @@ class ContractService:
         await self._project(payload.project_id)
         if payload.issuing_party_id:
             await self._validate_customer(payload.issuing_party_id)
+        project = await self._project(payload.project_id)
+        await self._validate_loa_authorities(
+            None, payload.railway_division_id or project.railway_division_id, payload.model_dump()
+        )
         loa = Loa(**payload.model_dump())
         await self.repository.save(loa)
         self.repository.audit(
@@ -100,11 +104,18 @@ class ContractService:
         values = payload.model_dump(exclude_unset=True)
         if "issuing_party_id" in values and values["issuing_party_id"]:
             await self._validate_customer(values["issuing_party_id"])
+        project = await self._project(loa.project_id)
+        division_id = (
+            values.get("railway_division_id")
+            or loa.railway_division_id
+            or project.railway_division_id
+        )
+        await self._validate_loa_authorities(loa, division_id, values)
         for field, value in values.items():
             setattr(loa, field, value)
         await self.repository.save(loa)
         audited = {
-            key: str(value) if isinstance(value, Decimal) else value
+            key: str(value) if isinstance(value, Decimal | UUID) else value
             for key, value in values.items()
         }
         self.repository.audit(actor_id, "update", "loa", loa.id, old, audited)
@@ -359,6 +370,22 @@ class ContractService:
             or not any(role.role == "CUSTOMER" for role in party.roles)
         ):
             raise AppError(422, "invalid_customer", "The selected party is not an active customer.")
+
+    async def _validate_loa_authorities(self, loa_or_payload, division_id, values) -> None:
+        """Bill-to / consignee must be active authorities of the LOA's own division."""
+        for field in ("bill_to_authority_id", "consignee_authority_id"):
+            authority_id = values.get(field)
+            if not authority_id:
+                continue
+            authority = await self.repository.get_authority(authority_id)
+            if authority is None or not authority.is_active:
+                raise AppError(422, "invalid_authority", "The selected authority is unavailable.")
+            if division_id and authority.division_id != division_id:
+                raise AppError(
+                    422,
+                    "authority_division_mismatch",
+                    "The authority must belong to the LOA's Railway Division.",
+                )
 
     async def _validate_unit(self, unit_id: UUID) -> None:
         unit = await self.repository.get_unit(unit_id)
