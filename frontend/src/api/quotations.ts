@@ -14,3 +14,5 @@ export const createQuotationRevision = (token: string, id: string, reason: strin
 export const quotationHistory = (token: string, id: string) => apiRequest<Quotation[]>(`/quotations/${id}/revisions`, { token });
 
 export const deleteQuotation = (token: string, id: string) => apiRequest<void>(`/quotations/${id}`, { method: "DELETE", token });
+export type GstinPreview = { gstin: string | null; state: string | null; state_code: string | null };
+export const previewCustomerGstin = (token: string, params: Record<string, string>) => apiRequest<GstinPreview>(`/customer-gstin?${new URLSearchParams(params).toString()}`, { token });

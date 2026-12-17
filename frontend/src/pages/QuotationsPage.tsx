@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { createMasterData, listMasterData, listTermsVersions, type MasterRecord, type TermsVersion } from "../api/masterData";
 import { listLoas, listProjects, type Loa, type Project } from "../api/contracts";
-import { createQuotation } from "../api/quotations";
+import { createQuotation, previewCustomerGstin, type GstinPreview } from "../api/quotations";
 import { useAuth } from "../auth/AuthContext";
 import { FormField, FormSection } from "../components/FormField";
 import { useGstStates } from "../components/useGstStates";
@@ -36,6 +36,7 @@ export function QuotationsPage() {
   const gstStates = useGstStates(token);
   const [pos, setPos] = useState({ state: "", code: "" });
   const [ref, setRef] = useState("");
+  const [gstinPreview, setGstinPreview] = useState<GstinPreview | null>(null);
   const [contracts, setContracts] = useState<{ loas: Loa[]; projects: Project[] }>({ loas: [], projects: [] });
   const [newCustomer, setNewCustomer] = useState<string | null>(null);
   const [newContact, setNewContact] = useState({ email: "", phone: "" });
@@ -103,6 +104,17 @@ export function QuotationsPage() {
     return false;
   });
   const selectedLoa = refLoas.find((l) => l.id === ref);
+  const billStateCode = String(bill?.data.state_code ?? "");
+  const divisionName = divisions.find((x) => x.id === divisionId)?.data.name as string | undefined;
+  useEffect(() => {
+    if (!token || !customer || (railway && !divisionId)) { setGstinPreview(null); return; }
+    const params: Record<string, string> = { party_id: customer, business_scope: scope };
+    if (railway) params.division_id = divisionId;
+    if (billStateCode) params.state_code = billStateCode;
+    let live = true;
+    previewCustomerGstin(token, params).then((r) => { if (live) setGstinPreview(r); }).catch(() => { if (live) setGstinPreview(null); });
+    return () => { live = false; };
+  }, [token, customer, scope, railway, divisionId, billStateCode]);
 
   const setRow = (i: number, patch: Partial<Row>) => setRows((c) => c.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const lineNet = (r: Row) => (Number(r.quantity) || 0) * (Number(r.rate) || 0) * (1 - (Number(r.discount) || 0) / 100);
@@ -176,6 +188,12 @@ export function QuotationsPage() {
         <FormField label="Ship-to address" hint="Leave as is if delivery goes to the bill-to address."><select aria-label="Ship-to address" value={shipId} onChange={(e) => setShipId(e.target.value)}><option value="">Same as bill-to</option>{addressOptions.map((x) => <option key={x.id} value={x.id}>{addressLabel(x)}</option>)}</select></FormField>
         {token && <><QuickAddAddress token={token} kind={railway ? "railway" : "party"} ownerId={railway ? authorityId : customer} purpose="BILL_TO" onSaved={async (id) => { await load(); setBillId(id); }} />
           <QuickAddAddress token={token} kind={railway ? "railway" : "party"} ownerId={railway ? authorityId : customer} purpose="SHIP_TO" onSaved={async (id) => { await load(); setShipId(id); }} /></>}
+              {customer && (!railway || divisionId) && <p className="form-note wide gstin-preview" role="status">
+          {gstinPreview?.gstin
+            ? <>Customer GSTIN on this quotation: <strong>{gstinPreview.gstin}</strong> ({railway ? `${divisionName ?? "division"} division, ` : ""}{gstinPreview.state})</>
+            : railway
+              ? <>No {divisionName ?? "division"} division GSTIN{billStateCode ? ` for ${String(bill?.data.state ?? "this state")}` : ""}. Add it in Master Data → Railways → Divisions, then Refresh GSTIN on the draft.</>
+              : <>No GSTIN is recorded for this customer; the quotation will print without one.</>}</p>}
       </FormSection>
 
       <section className="form-section"><div className="po-items-head"><h3>4 · Items quoted</h3><button type="button" onClick={() => setRows((c) => [...c, blank(units[0]?.id)])}>+ Add item</button></div>

@@ -330,5 +330,10 @@ async def test_customer_gstin_follows_the_state_of_the_bill_to_address(client: A
         await session.flush()
         kgp_gst = await repository.customer_gst(party.id, today, "19", True, kgp.id)
         assert kgp_gst.gstin == "19AAAGM0289C1ZW"
+        # Known address state with no matching GSTIN: blank, never another state's GSTIN.
+        assert await repository.customer_gst(party.id, today, "20", True, kgp.id) is None
+        # Unknown address state: the division's default is used.
+        default_gst = await repository.customer_gst(party.id, today, None, True, kgp.id)
+        assert default_gst.state_code == "19"
         # Another division of the same zone never borrows it.
         assert await repository.customer_gst(party.id, today, "20", True, ckp.id) is None

@@ -1,3 +1,4 @@
+from datetime import date
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Response, status
@@ -38,6 +39,27 @@ async def create_quotation(
     payload: QuotationCreate, user: User = Manager, service: QuotationService = Depends(get_service)
 ):
     return await service.create(payload, user.id)
+
+
+@router.get("/customer-gstin")
+async def preview_customer_gstin(
+    party_id: UUID,
+    business_scope: str,
+    division_id: UUID | None = None,
+    state_code: str | None = None,
+    on_date: date | None = None,
+    _: User = Manager,
+    service: QuotationService = Depends(get_service),
+):
+    """The GSTIN a new document would carry, so the form can show it before saving."""
+    gst = await service.repository.customer_gst(
+        party_id, on_date or date.today(), state_code, business_scope == "RAILWAY", division_id
+    )
+    return {
+        "gstin": gst.gstin if gst else None,
+        "state": gst.state if gst else None,
+        "state_code": gst.state_code if gst else None,
+    }
 
 
 @router.get("/quotations/{quotation_id}", response_model=QuotationResponse)

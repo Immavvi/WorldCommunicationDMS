@@ -29,7 +29,7 @@ async def find_customer_gst(
         if railway
         else GstRegistration.party_id == party_id
     )
-    return await session.scalar(
+    record = await session.scalar(
         select(GstRegistration)
         .where(
             owner,
@@ -43,4 +43,8 @@ async def find_customer_gst(
             GstRegistration.effective_from.desc(),
         )
     )
-
+    # The address state is known but this division holds no GSTIN for it: leave it blank
+    # rather than print another state's GSTIN.
+    if railway and state_code and record is not None and record.state_code != state_code:
+        return None
+    return record
