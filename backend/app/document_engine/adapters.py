@@ -264,6 +264,56 @@ def proforma_invoice(record):
     )
 
 
+def _tax_invoice_identity(record):
+    payment = (getattr(record, "payment_terms_snapshot", None) or {}).get("name")
+    place = f"{record.place_of_supply_state} ({record.place_of_supply_state_code})"
+    if record.business_scope != "RAILWAY":
+        return [
+            ("WORLD COMMUNICATION DOCUMENT NUMBER", record.invoice_number),
+            ("DATE", str(record.invoice_date)),
+            ("DUE DATE", str(record.due_date) if record.due_date else None),
+            ("PROJECT NAME / LOA NUMBER", _project_loa(record)),
+            ("LOA DATE", getattr(record, "loa_date_snapshot", None)),
+            ("Place of Supply", place),
+            ("RAILWAY DIVISION / AUTHORITY", _reference(record.division_snapshot)),
+            ("PI REFERENCE", _line_references(record.lines, "pi_number_snapshot")),
+            ("CHALLAN REFERENCE", _line_references(record.lines, "challan_number_snapshot")),
+        ]
+    project_name, loa_number = _project_loa_parts(record)
+    return [
+        ("INVOICE NO.", record.invoice_number),
+        ("INVOICE DATE", str(record.invoice_date)),
+        ("LOA NUMBER", loa_number),
+        ("LOA DATE", getattr(record, "loa_date_snapshot", None)),
+        ("AGREEMENT NO.", getattr(record, "agreement_number", None)),
+        ("PROJECT NAME", project_name),
+        ("RAILWAY DIVISION", _reference(record.division_snapshot)),
+        _railway_gstin_cell(record, "customer_gst_snapshot"),
+        ("PLACE OF SUPPLY", place),
+        ("PAYMENT TERMS", payment),
+        ("DUE DATE", str(record.due_date) if record.due_date else None),
+        ("CURRENCY", "INR"),
+        ("PI REFERENCE", _line_references(record.lines, "pi_number_snapshot")),
+        ("CHALLAN REFERENCE", _line_references(record.lines, "challan_number_snapshot")),
+    ]
+
+
+def _tax_invoice_parties(record):
+    if record.business_scope != "RAILWAY":
+        return [
+            ("CUSTOMER DETAILS", _party(record.customer_snapshot, record.customer_gst_snapshot)),
+            ("BILL TO", _address(record.bill_to_snapshot)),
+            ("SHIP TO", _address(record.ship_to_snapshot)),
+        ]
+    buyer = _party(record.customer_snapshot)
+    authority = _party(getattr(record, "authority_snapshot", None))
+    return [
+        ("BUYER DETAILS", "\n".join(part for part in (buyer, authority) if part)),
+        ("BILL TO", _address(record.bill_to_snapshot)),
+        ("SHIP TO", _address(record.ship_to_snapshot)),
+    ]
+
+
 def tax_invoice(record):
     return RenderDocument(
         "tax_invoice",
@@ -271,27 +321,8 @@ def tax_invoice(record):
         record.invoice_number,
         record.status,
         record.organization_snapshot | {"gstin": record.organization_gst_snapshot.get("gstin")},
-        _clean_identity(
-            [
-                ("WORLD COMMUNICATION DOCUMENT NUMBER", record.invoice_number),
-                ("DATE", str(record.invoice_date)),
-                ("DUE DATE", str(record.due_date) if record.due_date else None),
-                ("PROJECT NAME / LOA NUMBER", _project_loa(record)),
-                ("LOA DATE", getattr(record, "loa_date_snapshot", None)),
-                (
-                    "Place of Supply",
-                    f"{record.place_of_supply_state} ({record.place_of_supply_state_code})",
-                ),
-                ("RAILWAY DIVISION / AUTHORITY", _reference(record.division_snapshot)),
-                ("PI REFERENCE", _line_references(record.lines, "pi_number_snapshot")),
-                ("CHALLAN REFERENCE", _line_references(record.lines, "challan_number_snapshot")),
-            ]
-        ),
-        [
-            ("CUSTOMER DETAILS", _party(record.customer_snapshot, record.customer_gst_snapshot)),
-            ("BILL TO", _address(record.bill_to_snapshot)),
-            ("SHIP TO", _address(record.ship_to_snapshot)),
-        ],
+        _clean_identity(_tax_invoice_identity(record)),
+        _tax_invoice_parties(record),
         _commercial_lines(record, "invoiced_quantity", "sales_rate"),
         True,
         _totals(record),
