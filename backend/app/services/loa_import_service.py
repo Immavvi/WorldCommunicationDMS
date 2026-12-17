@@ -1329,4 +1329,4 @@ class RailwayLoaImportService:
         self.repository.audit(
             actor_id, "cancel", record.id, {"status": old}, {"status": "CANCELLED"}
         )
-        return record
+        return await self.get(record.id)
