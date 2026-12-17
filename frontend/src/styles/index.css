@@ -88,3 +88,4 @@
 .contract-table td small{max-width:300px}.contract-table th,.contract-table td{padding-left:12px;padding-right:12px}
 .project-panel table{width:100%;table-layout:auto}.project-panel td:first-child{max-width:240px;overflow-wrap:anywhere}.project-panel td:nth-child(3){max-width:200px;overflow-wrap:anywhere}.project-panel th,.project-panel td{padding-left:10px;padding-right:10px}
 .project-panel td:first-child{max-width:190px}.project-panel td:nth-child(3){max-width:150px}.project-panel th,.project-panel td{padding-left:7px;padding-right:7px;font-size:11px}
+.register-title{margin:0;font-size:15px;color:#2d190d}.register-title span{margin-left:6px;padding:1px 8px;border-radius:999px;background:#efe1c7;color:#67370f;font-size:11px}
