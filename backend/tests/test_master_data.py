@@ -507,6 +507,22 @@ async def test_super_admin_registers_a_gstin_against_a_division(client: AsyncCli
     )
     assert created.status_code == 201, created.text
     assert created.json()["data"]["railway_division_id"] == division.json()["id"]
+    # One registration can cover two divisions; the same division cannot repeat it.
+    second = await client.post(
+        "/api/v1/master-data/railway-divisions",
+        json={"code": "TD2", "name": "Second Division", "zone_id": zone.json()["id"]},
+        headers=headers,
+    )
+    shared = await client.post(
+        "/api/v1/master-data/gst-registrations",
+        json={**payload, "railway_division_id": second.json()["id"]},
+        headers=headers,
+    )
+    assert shared.status_code == 201, shared.text
+    repeated = await client.post(
+        "/api/v1/master-data/gst-registrations", json=payload, headers=headers
+    )
+    assert repeated.status_code == 409
     admin = await login(client, "admin@example.com", "admin-user-password")
     denied = await client.post(
         "/api/v1/master-data/gst-registrations",

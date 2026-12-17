@@ -3,6 +3,7 @@ from typing import Any
 from uuid import UUID
 
 from sqlalchemy import inspect
+from sqlalchemy.exc import IntegrityError
 
 from app.core.errors import AppError
 from app.models.master_data import (
@@ -348,7 +349,12 @@ class MasterDataService:
             record.components = [
                 TaxRateComponent(component=name, rate=rate) for name, rate in components.items()
             ]
-        await self.repository.save(record)
+        try:
+            await self.repository.save(record)
+        except IntegrityError as error:
+            raise AppError(
+                409, "master_record_duplicate", "This record already exists or conflicts."
+            ) from error
         response = self.serialize(resource, record)
         self.repository.audit(
             actor_user_id=actor_id,

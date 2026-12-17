@@ -16,6 +16,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -132,7 +133,23 @@ class GstRegistration(MasterRecord, Base):
             "+ (CASE WHEN railway_division_id IS NOT NULL THEN 1 ELSE 0 END) = 1",
             name="ck_gst_registrations_single_owner",
         ),
-        UniqueConstraint("gstin", name="uq_gst_registrations_gstin"),
+        # A division may reuse a GSTIN held by another division (one registration can cover
+        # several divisions); everyone else (organizations, customers) keeps one record per GSTIN.
+        Index(
+            "uq_gst_registrations_gstin",
+            "gstin",
+            unique=True,
+            postgresql_where=text("railway_division_id IS NULL"),
+            sqlite_where=text("railway_division_id IS NULL"),
+        ),
+        Index(
+            "uq_gst_registrations_division_gstin",
+            "railway_division_id",
+            "gstin",
+            unique=True,
+            postgresql_where=text("railway_division_id IS NOT NULL"),
+            sqlite_where=text("railway_division_id IS NOT NULL"),
+        ),
     )
 
     organization_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("organizations.id"))
