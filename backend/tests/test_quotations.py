@@ -198,6 +198,8 @@ async def test_railway_pre_contract_quotation_without_project_or_loa(client: Asy
             "lines": [
                 {
                     "description": "Railway networking equipment",
+                    "model_number": "AIO-X1",
+                    "hsn_code": "8471",
                     "unit_text": "Nos",
                     "quantity": "1",
                     "quoted_rate": "1000",
@@ -212,6 +214,8 @@ async def test_railway_pre_contract_quotation_without_project_or_loa(client: Asy
     body = created.json()
     assert body["project_id"] is None and body["loa_id"] is None
     assert body["custom_reference"] == "Our letter SNT/CCTV/12"
+    assert body["lines"][0]["model_snapshot"] == "AIO-X1"
+    assert body["lines"][0]["hsn_snapshot"] == "8471"
     assert body["division_snapshot"] and body["authority_snapshot"]
     assert not any(
         value in created.text.lower()

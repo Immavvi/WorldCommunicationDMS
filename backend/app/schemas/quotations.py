@@ -11,6 +11,7 @@ class QuotationLineInput(BaseModel):
     oem_party_id: UUID | None = None
     description: str | None = Field(default=None, max_length=2000)
     hsn_code: str | None = Field(default=None, max_length=20)
+    model_number: str | None = Field(default=None, max_length=255)
     unit_id: UUID | None = None
     unit_text: str | None = Field(default=None, max_length=100)
     quantity: Decimal = Field(gt=0, max_digits=18, decimal_places=4)

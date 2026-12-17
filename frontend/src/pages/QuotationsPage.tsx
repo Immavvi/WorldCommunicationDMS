@@ -17,8 +17,8 @@ const label = (x?: MasterRecord) => String(x?.data.legal_name ?? x?.data.name ??
 const addressLabel = (x: MasterRecord) => [x.data.label, x.data.address_line_1, x.data.city, x.data.state].filter(Boolean).join(", ") || label(x);
 const inr = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-type Row = { productId: string; description: string; unitId: string; unitText: string; quantity: string; rate: string; discount: string };
-const blank = (unitId = ""): Row => ({ productId: "", description: "", unitId, unitText: "", quantity: "", rate: "", discount: "" });
+type Row = { productId: string; description: string; model: string; hsn: string; unitId: string; unitText: string; quantity: string; rate: string; discount: string };
+const blank = (unitId = ""): Row => ({ productId: "", description: "", model: "", hsn: "", unitId, unitText: "", quantity: "", rate: "", discount: "" });
 
 export function QuotationsPage() {
   const { token } = useAuth();
@@ -131,7 +131,7 @@ export function QuotationsPage() {
         tax_mode: mode, place_of_supply_state: autoMode ? undefined : pos.state || undefined, place_of_supply_state_code: autoMode ? undefined : pos.code || undefined,
         notes: d.get("notes") || undefined, special_instructions: d.get("special_instructions") || undefined,
         lines: rows.map((r) => ({
-          product_id: r.productId || undefined, description: r.productId ? undefined : r.description, unit_id: r.unitId || undefined, unit_text: r.unitId ? undefined : r.unitText || undefined,
+          product_id: r.productId || undefined, description: r.productId ? undefined : r.description, model_number: r.model.trim() || undefined, hsn_code: r.hsn.trim() || undefined, unit_id: r.unitId || undefined, unit_text: r.unitId ? undefined : r.unitText || undefined,
           quantity: r.quantity, quoted_rate: r.rate, discount_percent: r.discount || "0",
           cgst_percent: mode === "INTRA_STATE" ? String(rate / 2) : "0", sgst_percent: mode === "INTRA_STATE" ? String(rate / 2) : "0", igst_percent: mode === "INTER_STATE" ? String(rate) : "0",
         })),
@@ -182,9 +182,11 @@ export function QuotationsPage() {
       </FormSection>
 
       <section className="form-section"><div className="po-items-head"><h3>4 · Items quoted</h3><button type="button" onClick={() => setRows((c) => [...c, blank(units[0]?.id)])}>+ Add item</button></div>
-        <div className="po-items-scroll"><table className="po-items"><thead><tr><th>S.No.</th><th>Item *</th><th>UOM *</th><th>Qty *</th><th>Rate (₹) *</th><th>Discount %</th><th className="num">Amount (₹)</th><th aria-label="Remove" /></tr></thead>
+        <div className="po-items-scroll"><table className="po-items"><thead><tr><th>S.No.</th><th>Item *</th><th>Model / Part No.</th><th>HSN / SAC</th><th>UOM *</th><th>Qty *</th><th>Rate (₹) *</th><th>Discount %</th><th className="num">Amount (₹)</th><th aria-label="Remove" /></tr></thead>
           <tbody>{rows.map((r, i) => <tr key={i}><td>{i + 1}</td>
             <td><textarea aria-label={`Description ${i + 1}`} rows={2} required maxLength={2000} placeholder="Description of goods / services" value={r.description} onChange={(e) => setRow(i, { description: e.target.value })} /></td>
+            <td><input aria-label={`Model ${i + 1}`} maxLength={255} value={r.model} onChange={(e) => setRow(i, { model: e.target.value })} /></td>
+            <td><input aria-label={`HSN ${i + 1}`} maxLength={20} inputMode="numeric" value={r.hsn} onChange={(e) => setRow(i, { hsn: e.target.value })} /></td>
             <td><select aria-label={`UOM ${i + 1}`} required value={r.unitId} onChange={(e) => setRow(i, { unitId: e.target.value })}><option value="">— Select UOM —</option>{units.map((x) => <option key={x.id} value={x.id}>{label(x)}</option>)}</select></td>
             <td><input aria-label={`Quantity ${i + 1}`} type="number" min="0" step="0.0001" required value={r.quantity} onChange={(e) => setRow(i, { quantity: e.target.value })} /></td>
             <td><input aria-label={`Rate ${i + 1}`} type="number" min="0" step="0.01" required value={r.rate} onChange={(e) => setRow(i, { rate: e.target.value })} /></td>
