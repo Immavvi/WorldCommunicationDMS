@@ -614,3 +614,23 @@ async def test_mistaken_purchase_order_can_be_deleted_with_confirmation_and_audi
         headers=auth(super_admin),
     )
     assert refused.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_super_admin_can_approve_their_own_purchase_order(client: AsyncClient):
+    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    data = await foundation(client, admin)
+    po = (
+        await client.post(
+            "/api/v1/purchase-orders", json=po_payload(data, "5"), headers=auth(super_admin)
+        )
+    ).json()
+    for action in ("SUBMIT", "APPROVE"):
+        response = await client.post(
+            f"/api/v1/purchase-orders/{po['id']}/actions",
+            json={"action": action, "reason": action},
+            headers=auth(super_admin),
+        )
+        assert response.status_code == 200
+    assert response.json()["status"] == "APPROVED"

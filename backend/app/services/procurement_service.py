@@ -296,8 +296,9 @@ class ProcurementService:
             raise AppError(403, "authorization_denied", "SUPER-ADMIN access is required.")
         if action == "CANCEL" and po.status == "APPROVED" and not is_super_admin:
             raise AppError(403, "authorization_denied", "SUPER-ADMIN access is required.")
-        if action == "APPROVE" and po.created_by_user_id == actor_id:
-            raise AppError(403, "self_approval_denied", "The PO creator cannot approve it.")
+        # Owner decision: a SUPER-ADMIN may approve a PO they created, without a reason. The
+        # approval is still audited, and it is flagged as a self-approval below.
+        self_approved = action == "APPROVE" and po.created_by_user_id == actor_id
         if action == "APPROVE":
             await self._validate_po_commitments(po)
             po.approved_by_user_id = actor_id
@@ -313,7 +314,7 @@ class ProcurementService:
             "purchase_order",
             po.id,
             {"status": old},
-            {"status": new_status},
+            {"status": new_status, **({"self_approved": True} if self_approved else {})},
             reason,
         )
         return await self.repository.get_po(po.id)
