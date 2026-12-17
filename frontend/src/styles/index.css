@@ -117,3 +117,10 @@
 .contract-register .division-tab{display:inline-flex;align-items:center;gap:6px;padding:5px 14px;border-radius:8px;border:1px solid #d9c6ae;background:#fff;color:#3a1f0b;font-weight:600;cursor:pointer}
 .contract-register .division-tab.active{background:#9a5b1f;border-color:#9a5b1f;color:#fff}
 .contract-register .division-tab.active span{background:rgba(255,255,255,.25)}
+
+.contact-details{grid-column:1/-1;padding:8px 12px;border-radius:8px;background:#f6ead8;font-size:.85rem;color:#3a1f0b}
+.contact-details dl{display:flex;flex-wrap:wrap;gap:6px 24px;margin:4px 0 0}
+.contact-details dt{display:inline;color:#6b5238;margin-right:6px}
+.contact-details dd{display:inline;margin:0;font-weight:600}
+.contact-details div{display:inline}
+.contact-details span{margin-left:8px;color:#6b5238}

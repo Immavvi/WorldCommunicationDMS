@@ -30,9 +30,10 @@ export function PurchaseOrderForm({ lookups, onCreate, onAddressAdded }: { looku
   const [busy, setBusy] = useState(false);
   const [organizationId, setOrganizationId] = useState("");
   const [shipId, setShipId] = useState("");
+  const [billId, setBillId] = useState("");
   const [addingShip, setAddingShip] = useState(false);
   const [shipError, setShipError] = useState<string | null>(null);
-  const [newShip, setNewShip] = useState({ label: "", line1: "", line2: "", city: "", state: "", pin: "" });
+  const [newShip, setNewShip] = useState({ label: "", line1: "", line2: "", city: "", state: "", pin: "", contact: "", phone: "", email: "" });
   useEffect(() => { if (!organizationId && organizations[0]) setOrganizationId(organizations[0].id); }, [organizations, organizationId]);
   const vendor = vendors.find((v) => v.id === vendorId);
   const loa = loas.find((l) => l.id === loaId);
@@ -55,12 +56,12 @@ export function PurchaseOrderForm({ lookups, onCreate, onAddressAdded }: { looku
 
   async function saveShipTo() {
     if (!token || !organizationId) return;
-    const { label: name, line1, line2, city, state, pin } = newShip;
+    const { label: name, line1, line2, city, state, pin, contact, phone, email } = newShip;
     if (!name.trim() || !line1.trim() || !city.trim() || !state.trim() || !pin.trim()) { setShipError("Enter a name, address line 1, city, state and PIN."); return; }
     try {
-      const created = await createMasterData(token, "organization-addresses", { organization_id: organizationId, address_type: "SHIP_TO", label: name.trim(), address_line_1: line1.trim(), address_line_2: line2.trim() || undefined, city: city.trim(), state: state.trim(), postal_code: pin.trim(), country: "India" });
+      const created = await createMasterData(token, "organization-addresses", { organization_id: organizationId, address_type: "SHIP_TO", label: name.trim(), address_line_1: line1.trim(), address_line_2: line2.trim() || undefined, city: city.trim(), state: state.trim(), postal_code: pin.trim(), country: "India", contact_name: contact.trim() || undefined, phone: phone.trim() || undefined, email: email.trim() || undefined });
       await onAddressAdded?.();
-      setShipId(created.id); setAddingShip(false); setShipError(null); setNewShip({ label: "", line1: "", line2: "", city: "", state: "", pin: "" });
+      setShipId(created.id); setAddingShip(false); setShipError(null); setNewShip({ label: "", line1: "", line2: "", city: "", state: "", pin: "", contact: "", phone: "", email: "" });
     } catch (e) { setShipError(e instanceof ApiError ? e.message : "Unable to save the address."); }
   }
 
@@ -103,9 +104,11 @@ export function PurchaseOrderForm({ lookups, onCreate, onAddressAdded }: { looku
     </FormSection>
     <FormSection title="3 · Bill to & Ship to" hint="Saved addresses of the buying organization.">
       <FormField label="Buyer organization *"><select name="organization_id" required value={organizationId} onChange={(e) => setOrganizationId(e.target.value)}>{organizations.map((x) => <option value={x.id} key={x.id}>{label(x)}</option>)}</select></FormField>
-      <FormField label="Bill to address *"><select name="billing_id" required>{billTo.map((x) => <option value={x.id} key={x.id}>{addressText(x)}</option>)}</select></FormField>
+      <FormField label="Bill to address *"><select name="billing_id" required value={billId || billTo[0]?.id || ""} onChange={(e) => setBillId(e.target.value)}>{billTo.map((x) => <option value={x.id} key={x.id}>{addressText(x)}</option>)}</select></FormField>
+      <ContactDetails title="Bill-to contact" address={billTo.find((x) => x.id === (billId || billTo[0]?.id))} />
       {(billTo.length === 0 || shipTo.length === 0) && <p className="form-note wide">The buyer organization has no saved address. Add one under Administration → Organization settings.</p>}
       <FormField label="Ship to address *" hint="Changes with each LOA — pick a saved site or add a new one."><select name="shipping_id" required value={shipId || shipTo[0]?.id || ""} onChange={(e) => setShipId(e.target.value)}>{shipTo.map((x) => <option value={x.id} key={x.id}>{addressText(x)}</option>)}</select></FormField>
+      <ContactDetails title="Ship-to contact" address={shipTo.find((x) => x.id === (shipId || shipTo[0]?.id))} />
       <div className="ship-add wide-block"><button type="button" onClick={() => setAddingShip((v) => !v)}>{addingShip ? "Cancel new ship-to" : "+ Add a new ship-to address"}</button>
         {addingShip && <div className="ship-add-grid">
           <FormField label="Site name *"><input aria-label="Ship-to site name" value={newShip.label} onChange={(e) => setNewShip({ ...newShip, label: e.target.value })} placeholder="e.g. SSE/Sig Chakradharpur store" /></FormField>
@@ -114,6 +117,9 @@ export function PurchaseOrderForm({ lookups, onCreate, onAddressAdded }: { looku
           <FormField label="City *"><input aria-label="Ship-to city" value={newShip.city} onChange={(e) => setNewShip({ ...newShip, city: e.target.value })} /></FormField>
           <FormField label="State *"><input aria-label="Ship-to state" value={newShip.state} onChange={(e) => setNewShip({ ...newShip, state: e.target.value })} /></FormField>
           <FormField label="PIN *"><input aria-label="Ship-to PIN" inputMode="numeric" maxLength={10} value={newShip.pin} onChange={(e) => setNewShip({ ...newShip, pin: e.target.value })} /></FormField>
+          <FormField label="Contact person"><input aria-label="Ship-to contact person" value={newShip.contact} onChange={(e) => setNewShip({ ...newShip, contact: e.target.value })} /></FormField>
+          <FormField label="Phone"><input aria-label="Ship-to phone" inputMode="tel" maxLength={30} value={newShip.phone} onChange={(e) => setNewShip({ ...newShip, phone: e.target.value })} /></FormField>
+          <FormField label="Email"><input aria-label="Ship-to email" type="email" value={newShip.email} onChange={(e) => setNewShip({ ...newShip, email: e.target.value })} /></FormField>
           {shipError && <p className="form-note wide" role="alert">{shipError}</p>}
           <button type="button" className="button-primary" onClick={() => void saveShipTo()}>Save and use this address</button></div>}</div>
     </FormSection>
@@ -153,4 +159,10 @@ export function PurchaseOrderForm({ lookups, onCreate, onAddressAdded }: { looku
     </div>
     <footer className="po-form-actions"><button className="button-primary" disabled={busy}>{busy ? "Saving…" : "Create purchase order"}</button></footer>
   </form>;
+}
+
+function ContactDetails({ title, address }: { title: string; address?: MasterRecord }) {
+  if (!address) return null;
+  const rows = [["Contact person", address.data.contact_name], ["Phone", address.data.phone], ["Email", address.data.email]].filter(([, v]) => v);
+  return <div className="contact-details"><strong>{title}</strong>{rows.length ? <dl>{rows.map(([k, v]) => <div key={String(k)}><dt>{String(k)}</dt><dd>{String(v)}</dd></div>)}</dl> : <span>No contact details saved for this address.</span>}</div>;
 }
