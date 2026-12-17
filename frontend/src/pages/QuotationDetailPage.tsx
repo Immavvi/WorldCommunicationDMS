@@ -127,7 +127,8 @@ export function QuotationDetailPage() {
       <section className="po-card"><h2>Customer</h2><dl>
         <Field label="Name">{quote.customer_snapshot?.legal_name}</Field>
         {isRailway && <><Field label="Division">{quote.division_snapshot?.name}</Field><Field label="Addressed to">{quote.authority_snapshot?.name}</Field></>}
-      </dl>{token && <RefreshGstin token={token} path={`/quotations/${quotationId}`} gstin={quote.customer_gst_snapshot?.gstin} draft={draft} onDone={load} />}</section>
+        <Field label="GSTIN">{quote.customer_gst_snapshot?.gstin}</Field>
+      </dl>{token && <RefreshGstin token={token} path={`/quotations/${quotationId}`} gstin={quote.customer_gst_snapshot?.gstin} draft={draft} onDone={load} hideValue />}</section>
       <section className="po-card"><h2>Bill to & Ship to</h2><dl>
         <Field label="Bill to">{addressLine(quote.bill_to_snapshot)}</Field><Field label="Ship to">{addressLine(quote.ship_to_snapshot ?? quote.bill_to_snapshot)}</Field>
       </dl></section>
