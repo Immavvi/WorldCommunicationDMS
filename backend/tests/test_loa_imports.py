@@ -1757,3 +1757,31 @@ def test_discrepancies_are_explained_in_plain_language() -> None:
         None,
     )
     assert clean == []
+
+
+def test_unit_matching_is_exact_and_never_picks_kilometre_for_metre() -> None:
+    from types import SimpleNamespace
+
+    match = RailwayLoaImportService._match_unit
+
+    def unit(code, name, symbol=None):
+        return SimpleNamespace(code=code, name=name, symbol=symbol or code)
+
+    units = [
+        unit("KME", "Kilometre"),
+        unit("MTR", "Meters"),
+        unit("NOS", "Numbers"),
+        unit("PCS", "Pieces"),
+        unit("PRS", "Pairs"),
+    ]
+    assert match("Metre", units).code == "MTR"
+    assert match("Meter", units).code == "MTR"
+    assert match("Mtr", units).code == "MTR"
+    assert match("Kilometer", units).code == "KME"
+    assert match("km", units).code == "KME"
+    assert match("Numbers", units).code == "NOS"
+    assert match("Pair", units).code == "PRS"
+    # Without a Metre unit configured, Metre stays unmatched rather than becoming Kilometre.
+    assert match("Metre", [unit("KME", "Kilometre"), unit("NOS", "Numbers")]) is None
+    assert match("Furlong", units) is None
+    assert match(None, units) is None

@@ -304,7 +304,7 @@ class RailwayLoaImportService:
                 groups_by_key[group.source_key] = group
             record.schedules.append(schedule)
         for index, line in enumerate(result.lines, 1):
-            unit = self._match(line.unit_text, units, "code", "name", "symbol")
+            unit = self._match_unit(line.unit_text, units)
             hsn = self._match(line.hsn_text, hsn_codes, "code")
             record.lines.append(
                 RailwayLoaImportLine(
@@ -509,6 +509,37 @@ class RailwayLoaImportService:
             await self.repository.units(),
             await self.repository.hsn_codes(),
         )
+
+    UNIT_SYNONYMS = {
+        "metre": {"m", "mtr", "mtrs", "meter", "meters", "metre", "metres", "rm"},
+        "kilometre": {"km", "kms", "kme", "kilometer", "kilometers", "kilometre", "kilometres"},
+        "number": {"no", "nos", "nr", "number", "numbers"},
+        "piece": {"pc", "pcs", "piece", "pieces"},
+        "pair": {"pr", "prs", "pair", "pairs"},
+        "set": {"set", "sets"},
+    }
+
+    @classmethod
+    def _unit_key(cls, value: str | None) -> str:
+        word = re.sub(r"[^a-z]", "", (value or "").lower())
+        return next((key for key, forms in cls.UNIT_SYNONYMS.items() if word in forms), word)
+
+    @classmethod
+    def _match_unit(cls, value: str | None, units: list):
+        """Match a unit exactly (after spelling variants); never by partial text.
+
+        "Metre" must not pick "Kilometre" just because one word contains the other.
+        """
+        key = cls._unit_key(value)
+        if not key:
+            return None
+        fields = ("code", "name", "symbol")
+        found = [
+            unit
+            for unit in units
+            if key in {cls._unit_key(getattr(unit, field, None)) for field in fields}
+        ]
+        return found[0] if len(found) == 1 else None
 
     @staticmethod
     def _match(value: str | None, records: list, *fields: str):
