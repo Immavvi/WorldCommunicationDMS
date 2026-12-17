@@ -131,3 +131,29 @@ button.danger:disabled{opacity:.45;cursor:not-allowed}
 .delete-panel input{padding:8px;border:1px solid #d9b0b0;border-radius:6px}
 
 .terms-preview{white-space:pre-wrap;font:inherit;font-size:.85rem;background:#f6ead8;border-radius:8px;padding:10px 14px;color:#3a1f0b;grid-column:1/-1;max-height:220px;overflow:auto}
+
+.doc-exports{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 18px;padding:10px 14px;border:1px solid #e3d3bd;border-radius:12px;background:#fffaf3}
+.doc-exports span{font-size:.8rem;color:#6b5238}
+.doc-exports p{color:#9b1c1c;margin:0}
+.po-list-link{margin:16px 0}.po-list-link a{font-weight:700;color:#3a1f0b}
+.po-detail{max-width:1100px;display:grid;gap:18px}
+.po-back{font-size:.85rem;color:#6b5238;text-decoration:none}
+.po-detail-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;padding:20px 24px;border-radius:14px;background:#3a1f0b;color:#fff}
+.po-detail-head h1{margin:2px 0;font-size:2rem;color:#fff}.po-detail-head p{margin:0;opacity:.8;max-width:620px}
+.po-eyebrow{font-size:.72rem;letter-spacing:.18em;opacity:.7}
+.po-detail-status{display:grid;justify-items:end;gap:4px}.po-detail-status strong{font-size:1.5rem}.po-detail-status small{opacity:.7}
+.po-actions{display:flex;flex-wrap:wrap;gap:10px}
+.po-error{color:#9b1c1c}
+.po-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+.po-card{padding:16px 20px;border:1px solid #e3d3bd;border-radius:14px;background:#fffdf9}
+.po-card h2{margin:0 0 10px;font-size:.8rem;letter-spacing:.12em;text-transform:uppercase;color:#6b5238}
+.po-card dl{display:grid;gap:8px;margin:0}
+.po-field{display:grid;grid-template-columns:130px 1fr;gap:10px}
+.po-field dt{color:#6b5238;font-size:.85rem}.po-field dd{margin:0;font-weight:600;color:#2b1608}
+.po-totals{display:grid;gap:6px;margin:14px 0 0 auto;max-width:340px}
+.po-totals div{display:flex;justify-content:space-between}
+.po-totals .grand{padding:8px 12px;border-radius:8px;background:#3a1f0b;color:#fff;font-weight:700}
+.po-totals dt,.po-totals dd{margin:0}
+
+.po-totals .grand dt,.po-totals .grand dd{color:#fff}
+.contract-table td.po-project-cell{white-space:normal;max-width:380px;min-width:240px}

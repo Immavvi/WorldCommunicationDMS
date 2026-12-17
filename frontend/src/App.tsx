@@ -10,6 +10,7 @@ import { LoaDetailPage } from "./pages/LoaDetailPage";
 import { LoaImportReviewPage } from "./pages/LoaImportReviewPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
 import { ProcurementPage } from "./pages/ProcurementPage";
+import { PurchaseOrdersPage } from "./pages/PurchaseOrdersPage";
 import { PurchaseOrderDetailPage } from "./pages/PurchaseOrderDetailPage";
 import { RequirementDetailPage } from "./pages/RequirementDetailPage";
 import { ReceivingPage } from "./pages/ReceivingPage";
@@ -49,6 +50,7 @@ export default function App() {
               <Route path="/loas/:loaId" element={<LoaDetailPage />} />
               <Route path="/loa-imports/:importId" element={<LoaImportReviewPage />} />
               <Route path="/procurement" element={<ProcurementPage />} />
+              <Route path="/purchase-orders" element={<PurchaseOrdersPage />} />
               <Route path="/purchase-orders/:poId" element={<PurchaseOrderDetailPage />} />
               <Route path="/procurement-requirements/:requirementId" element={<RequirementDetailPage />} />
               <Route path="/receiving" element={<ReceivingPage />} />

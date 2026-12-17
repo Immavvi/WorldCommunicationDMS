@@ -707,7 +707,7 @@ test("shows the labelled purchase order form to an ADMIN", async () => {
   expect(screen.getByRole("combobox", { name: "Vendor" })).toBeInTheDocument();
   expect(screen.queryByRole("textbox", { name: "Search vendors" })).not.toBeInTheDocument();
   expect(screen.getByText("Special instructions")).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "Procurement & POs" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Procurement" })).toBeInTheDocument();
 });
 
 test("shows SUPER-ADMIN PO approval controls", async () => {
@@ -854,8 +854,9 @@ test("shows Invoice tax mode due date totals and SUPER-ADMIN approval", async ()
   expect(screen.getByText(/Place of supply: West Bengal/)).toBeInTheDocument();
   expect(screen.getByText("Due date: 2026-09-26")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Download / Preview PDF" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Download / Preview Excel" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "View PDF" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Download PDF" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Excel/ })).not.toBeInTheDocument();
 });
 
 test("shows readable independent Quotation creation", async () => {

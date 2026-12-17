@@ -10,9 +10,15 @@ export type PurchaseOrder = {
   loa_id?: string; tax_mode: string; status: string; subtotal: string; taxable_amount: string;
   cgst_amount: string; sgst_amount: string; igst_amount: string; grand_total: string;
   vendor_snapshot: Record<string, string>; shipping_address_snapshot: Record<string, string>;
+  billing_address_snapshot?: Record<string, string>; delivery_date?: string | null; delivery_terms?: string | null;
+  payment_terms_snapshot?: Record<string, string> | null; project_name_snapshot?: string | null;
+  loa_number_snapshot?: string | null; loa_date_snapshot?: string | null; railway_zone_snapshot?: string | null;
+  railway_division_snapshot?: string | null; courier_charges?: string; round_off?: string;
+  special_instructions?: string | null; discount_amount?: string; vendor_gstin_snapshot?: string | null;
   lines: Array<{ id: string; line_number: number; description: string; unit_id: string;
     ordered_quantity: string; unit_rate: string; discount_percent: string; cgst_percent: string;
-    sgst_percent: string; igst_percent: string; taxable_amount: string; line_total: string }>;
+    sgst_percent: string; igst_percent: string; taxable_amount: string; line_total: string;
+    unit_snapshot?: string; model_snapshot?: string | null; hsn_snapshot?: string | null }>;
 };
 export type Commitment = { contractual_item_id: string; origin: string;
   approved_quantity: string; committed_quantity: string; remaining_quantity: string };

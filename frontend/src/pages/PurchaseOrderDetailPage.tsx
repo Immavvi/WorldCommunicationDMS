@@ -1,7 +1,103 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import { deletePurchaseOrder, getPurchaseOrder, transitionPurchaseOrder, updatePurchaseOrderLine, type PurchaseOrder } from "../api/procurement";
-import { ApiError } from "../api/client";
-import { useAuth } from "../auth/AuthContext";
+import { Link, useNavigate, useParams } from "react-router-dom";
 
-export function PurchaseOrderDetailPage(){const {poId=""}=useParams();const {token,user}=useAuth();const navigate=useNavigate();const [deleting,setDeleting]=useState(false);const [reason,setReason]=useState("");const [confirmNumber,setConfirmNumber]=useState("");const [deleteError,setDeleteError]=useState<string|null>(null);const [po,setPo]=useState<PurchaseOrder|null>(null);const load=useCallback(async()=>{if(token)setPo(await getPurchaseOrder(token,poId));},[token,poId]);useEffect(()=>{void load();},[load]);async function act(action:string){if(token){await transitionPurchaseOrder(token,poId,action,`${action} from PO detail`);await load();}}async function remove(e:FormEvent){e.preventDefault();if(!token||!po)return;try{await deletePurchaseOrder(token,poId,reason,confirmNumber);navigate("/procurement");}catch(err){setDeleteError(err instanceof ApiError?err.message:"Unable to delete the purchase order.");}}async function editLine(e:FormEvent<HTMLFormElement>,line:PurchaseOrder["lines"][number]){e.preventDefault();if(!token)return;const d=new FormData(e.currentTarget);await updatePurchaseOrderLine(token,poId,line.id,{description:line.description,unit_id:d.get("unit_id"),ordered_quantity:d.get("quantity"),unit_rate:d.get("rate"),discount_percent:d.get("discount"),cgst_percent:d.get("cgst"),sgst_percent:d.get("sgst"),igst_percent:d.get("igst")});await load();}const superAdmin=user?.roles.some(r=>r.name==="SUPER-ADMIN");return <section className="space-y-6"><h1 className="text-3xl font-semibold">{po?.po_number??"Purchase Order"}</h1><p>Status: <strong>{po?.status}</strong></p><p>Vendor: {po?.vendor_snapshot.legal_name}</p><p>Ship to: {po?.shipping_address_snapshot.address_line_1}</p><div>{po?.lines.map(x=><div key={x.id}>{po.status==="DRAFT"?<form onSubmit={e=>void editLine(e,x)} className="grid grid-cols-5 gap-2"><span>{x.line_number}. {x.description}</span><input name="unit_id" aria-label="Unit UUID" defaultValue={(x as unknown as {unit_id:string}).unit_id}/><input name="quantity" aria-label="Ordered quantity" defaultValue={x.ordered_quantity}/><input name="rate" aria-label="Unit rate" defaultValue={x.unit_rate}/><input name="discount" type="hidden" defaultValue={(x as unknown as {discount_percent:string}).discount_percent}/><input name="cgst" type="hidden" defaultValue={(x as unknown as {cgst_percent:string}).cgst_percent}/><input name="sgst" type="hidden" defaultValue={(x as unknown as {sgst_percent:string}).sgst_percent}/><input name="igst" type="hidden" defaultValue={(x as unknown as {igst_percent:string}).igst_percent}/><button>Save line</button></form>:<p>{x.line_number}. {x.description} — {x.ordered_quantity} × ₹{x.unit_rate} = ₹{x.line_total}</p>}</div>)}</div><p className="text-xl">Grand total: ₹{po?.grand_total}</p><div className="space-x-3">{po?.status==="DRAFT"&&<button onClick={()=>void act("SUBMIT")}>Submit</button>}{po?.status==="SUBMITTED"&&superAdmin&&<><button onClick={()=>void act("APPROVE")}>Approve</button><button onClick={()=>void act("REJECT")}>Reject</button></>}{po?.status==="APPROVED"&&superAdmin&&<button onClick={()=>void act("ISSUE")}>Issue</button>}{po&&["DRAFT","SUBMITTED","APPROVED"].includes(po.status)&&<button onClick={()=>void act("CANCEL")}>Cancel</button>}{po&&["DRAFT","SUBMITTED","REJECTED","CANCELLED"].concat(superAdmin?["APPROVED"]:[]).includes(po.status)&&<button type="button" className="danger" onClick={()=>setDeleting((v)=>!v)}>Delete</button>}</div>{deleting&&po&&<form onSubmit={e=>void remove(e)} className="delete-panel" role="alertdialog" aria-label="Delete purchase order"><strong>Permanently delete {po.po_number}?</strong><p>Use this only for an order entered by mistake. It is removed from the system; the deletion, with the order's details and your reason, is kept in the audit log. The number {po.po_number} is not reused. To keep a record of an order that was real, cancel it instead.</p><input aria-label="Reason for deletion" placeholder="Reason (e.g. entered by mistake)" value={reason} onChange={e=>setReason(e.target.value)} required minLength={3}/><input aria-label="Type the PO number to confirm" placeholder={`Type ${po.po_number} to confirm`} value={confirmNumber} onChange={e=>setConfirmNumber(e.target.value)} required/>{deleteError&&<p role="alert">{deleteError}</p>}<button className="danger" disabled={confirmNumber.trim()!==po.po_number||reason.trim().length<3}>Delete permanently</button></form>}</section>}
+import { ApiError } from "../api/client";
+import { deletePurchaseOrder, getPurchaseOrder, transitionPurchaseOrder, type PurchaseOrder } from "../api/procurement";
+import { useAuth } from "../auth/AuthContext";
+import { StatusPill } from "../components/RegisterRow";
+
+const money = (value?: string | null) => `₹${Number(value ?? 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const num = (value?: string | null) => Number(value ?? 0).toLocaleString("en-IN", { maximumFractionDigits: 4 });
+const date = (value?: string | null) => (value ? new Date(value).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—");
+const addressLine = (a?: Record<string, string> | null) => a ? [a.label, a.address_line_1, a.address_line_2, a.city, a.state, a.postal_code].filter(Boolean).join(", ") : "—";
+
+const unitLabel = (value?: string) => { const [code, name] = (value ?? "").split(" - "); return !value ? "—" : name && code.trim().toLowerCase() === name.trim().toLowerCase() ? code : value; };
+
+function Field({ label, children }: { label: string; children?: React.ReactNode }) {
+  return <div className="po-field"><dt>{label}</dt><dd>{children || "—"}</dd></div>;
+}
+
+export function PurchaseOrderDetailPage() {
+  const { poId = "" } = useParams();
+  const { token, user } = useAuth();
+  const navigate = useNavigate();
+  const [po, setPo] = useState<PurchaseOrder | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [reason, setReason] = useState("");
+  const [confirmNumber, setConfirmNumber] = useState("");
+  const load = useCallback(async () => { if (token) setPo(await getPurchaseOrder(token, poId)); }, [token, poId]);
+  useEffect(() => { void load(); }, [load]);
+  const superAdmin = Boolean(user?.roles.some((r) => r.name === "SUPER-ADMIN"));
+
+  async function act(action: string) {
+    if (!token) return;
+    try { setError(null); await transitionPurchaseOrder(token, poId, action, `${action} from PO detail`); await load(); }
+    catch (e) { setError(e instanceof ApiError ? e.message : "The action could not be completed."); }
+  }
+  async function remove(e: FormEvent) {
+    e.preventDefault(); if (!token || !po) return;
+    try { await deletePurchaseOrder(token, poId, reason, confirmNumber); navigate("/purchase-orders"); }
+    catch (err) { setError(err instanceof ApiError ? err.message : "Unable to delete the purchase order."); }
+  }
+  if (!po) return <section className="po-detail"><p>{error ?? "Loading…"}</p></section>;
+
+  const status = po.status;
+  const canDelete = ["DRAFT", "SUBMITTED", "REJECTED", "CANCELLED"].includes(status) || (status === "APPROVED" && superAdmin);
+  const gst = Number(po.cgst_amount) + Number(po.sgst_amount) + Number(po.igst_amount);
+  return <section className="po-detail">
+    <Link className="po-back" to="/purchase-orders">← All purchase orders</Link>
+    <header className="po-detail-head">
+      <div><span className="po-eyebrow">PURCHASE ORDER</span><h1>{po.po_number}</h1><p>{po.project_name_snapshot ?? ""}</p></div>
+      <div className="po-detail-status"><StatusPill status={status} /><strong>{money(po.grand_total)}</strong><small>Grand total (incl. GST)</small></div>
+    </header>
+    {error && <p role="alert" className="po-error">{error}</p>}
+
+    <div className="po-actions">
+      {status === "DRAFT" && <button className="button-primary" onClick={() => void act("SUBMIT")}>Submit for approval</button>}
+      {status === "SUBMITTED" && superAdmin && <><button className="button-primary" onClick={() => void act("APPROVE")}>Approve</button><button className="button-secondary" onClick={() => void act("REJECT")}>Reject</button></>}
+      {["DRAFT", "SUBMITTED"].includes(status) && <button className="button-secondary" onClick={() => void act("CANCEL")}>Cancel order</button>}
+      {canDelete && <button type="button" className="danger" onClick={() => setDeleting((v) => !v)}>Delete</button>}
+    </div>
+    {deleting && <form onSubmit={(e) => void remove(e)} className="delete-panel" role="alertdialog" aria-label="Delete purchase order">
+      <strong>Permanently delete {po.po_number}?</strong>
+      <p>Use this only for an order entered by mistake. It is removed from the system; the deletion, with the order's details and your reason, is kept in the audit log. The number {po.po_number} is not reused.</p>
+      <input aria-label="Reason for deletion" placeholder="Reason (e.g. entered by mistake)" value={reason} onChange={(e) => setReason(e.target.value)} required minLength={3} />
+      <input aria-label="Type the PO number to confirm" placeholder={`Type ${po.po_number} to confirm`} value={confirmNumber} onChange={(e) => setConfirmNumber(e.target.value)} required />
+      <button className="danger" disabled={confirmNumber.trim() !== po.po_number || reason.trim().length < 3}>Delete permanently</button>
+    </form>}
+
+    <div className="po-grid">
+      <section className="po-card"><h2>Order details</h2><dl>
+        <Field label="PO date">{date(po.po_date)}</Field><Field label="Delivery due">{date(po.delivery_date)}</Field>
+        <Field label="Payment terms">{po.payment_terms_snapshot?.name}</Field><Field label="Delivery terms">{po.delivery_terms}</Field>
+        <Field label="Tax mode">{po.tax_mode === "INTER_STATE" ? "Inter-state (IGST)" : "Intra-state (CGST + SGST)"}</Field><Field label="Currency">INR</Field>
+      </dl></section>
+      <section className="po-card"><h2>Project & LOA</h2><dl>
+        <Field label="Project">{po.project_name_snapshot}</Field><Field label="LOA number">{po.loa_number_snapshot}</Field>
+        <Field label="LOA date">{date(po.loa_date_snapshot)}</Field>
+        <Field label="Zone / Division">{[po.railway_zone_snapshot, po.railway_division_snapshot].filter(Boolean).join(" · ")}</Field>
+      </dl></section>
+      <section className="po-card"><h2>Vendor / Supplier</h2><dl>
+        <Field label="Name">{po.vendor_snapshot?.legal_name}</Field><Field label="GSTIN">{po.vendor_gstin_snapshot}</Field>
+        <Field label="Email">{po.vendor_snapshot?.email}</Field><Field label="Phone">{po.vendor_snapshot?.phone}</Field>
+      </dl></section>
+      <section className="po-card"><h2>Bill to & Ship to</h2><dl>
+        <Field label="Bill to">{addressLine(po.billing_address_snapshot)}</Field><Field label="Ship to">{addressLine(po.shipping_address_snapshot)}</Field>
+      </dl></section>
+    </div>
+
+    <section className="po-card po-items"><h2>Items</h2>
+      <div className="table-container"><table className="contract-table"><thead><tr><th>#</th><th>Description</th><th>Model / Part No.</th><th className="num">Qty</th><th>UOM</th><th className="num">Rate</th><th className="num">Amount</th></tr></thead>
+        <tbody>{po.lines.map((x) => <tr key={x.id}><td>{x.line_number}</td><td>{x.description}</td><td>{x.model_snapshot ?? "—"}</td><td className="num">{num(x.ordered_quantity)}</td><td>{unitLabel(x.unit_snapshot)}</td><td className="num">{money(x.unit_rate)}</td><td className="num">{money(x.line_total)}</td></tr>)}</tbody></table></div>
+      <dl className="po-totals">
+        <div><dt>Subtotal</dt><dd>{money(po.subtotal)}</dd></div>
+        {Number(po.courier_charges) > 0 && <div><dt>Courier / other charges</dt><dd>{money(po.courier_charges)}</dd></div>}
+        <div><dt>GST</dt><dd>{money(String(gst))}</dd></div>
+        {Number(po.round_off) !== 0 && <div><dt>Round-off</dt><dd>{money(po.round_off)}</dd></div>}
+        <div className="grand"><dt>Grand total</dt><dd>{money(po.grand_total)}</dd></div>
+      </dl>
+    </section>
+    {po.special_instructions && <section className="po-card"><h2>Special instructions</h2><p>{po.special_instructions}</p></section>}
+  </section>;
+}

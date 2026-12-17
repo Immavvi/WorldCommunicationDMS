@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { listLoas, listProjects, type Loa, type Project } from "../api/contracts";
 import { ApiError } from "../api/client";
@@ -19,5 +20,5 @@ export function ProcurementPage(){
  <form onSubmit={addRequirement} className="po-form"><header className="po-form-head"><h2>New Procurement Requirement</h2><p>Record what needs to be bought before raising a purchase order.</p></header><FormSection title="Requirement details"><FormField label="Project *"><select name="project_id" aria-label="Requirement project" required>{projects.map(x=><option value={x.id} key={x.id}>{x.code} — {x.name}</option>)}</select></FormField><FormField label="LOA"><select name="loa_id" aria-label="Requirement LOA"><option value="">— No LOA —</option>{loas.map(x=><option value={x.id} key={x.id}>{x.loa_number}</option>)}</select></FormField><FormField label="Requirement date *"><input name="date" type="date" required defaultValue={new Date().toISOString().slice(0,10)}/></FormField><FormField label="Description *" wide><input name="description" required/></FormField><FormField label="UOM *"><select name="unit_id" aria-label="Requirement unit" required>{units.map(x=><option value={x.id} key={x.id}>{label(x)}</option>)}</select></FormField><FormField label="Quantity *"><input name="quantity" type="number" step="0.0001" min="0" required/></FormField></FormSection><footer className="po-form-actions"><button className="button-primary">Create requirement</button></footer></form>
  <section className="module-register"><h2>Requirements</h2>{requirements.map(x=><RegisterRow key={x.id} to={`/procurement-requirements/${x.id}`} title={x.requirement_number} status={x.status} />)}</section>
  <PurchaseOrderForm lookups={{vendors,organizations,addresses,units,paymentTerms,termsVersions,projects,loas}} onCreate={addPo} onAddressAdded={load}/>
- <section className="module-register"><h2>Purchase orders</h2>{orders.map(x=><RegisterRow key={x.id} to={`/purchase-orders/${x.id}`} title={x.po_number} amount={`₹${x.grand_total}`} status={x.status} />)}</section></section>;
+ <p className="po-list-link"><Link to="/purchase-orders">View all purchase orders ({orders.length}) →</Link></p></section>;
 }
