@@ -74,10 +74,24 @@ def _font():
         Path("/System/Library/Fonts/Supplemental/Arial Unicode.ttf"),
         Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
     )
-    for path in candidates:
+    bold_candidates = (
+        Path("backend/assets/fonts/NotoSans-Bold.ttf"),
+        Path("/System/Library/Fonts/Supplemental/Arial Bold.ttf"),
+        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
+    )
+    for path, bold_path in zip(candidates, bold_candidates, strict=True):
         if path.exists():
             if "WCDMS" not in pdfmetrics.getRegisteredFontNames():
                 pdfmetrics.registerFont(TTFont("WCDMS", str(path)))
+                # Without a bold face registered, <b> in a Paragraph has no visible effect.
+                bold = "WCDMS-Bold"
+                if bold_path.exists():
+                    pdfmetrics.registerFont(TTFont(bold, str(bold_path)))
+                else:
+                    pdfmetrics.registerFont(TTFont(bold, str(path)))
+                pdfmetrics.registerFontFamily(
+                    "WCDMS", normal="WCDMS", bold=bold, italic="WCDMS", boldItalic=bold
+                )
             return "WCDMS"
     return "Helvetica"
 
@@ -172,17 +186,18 @@ def render_pdf(document, logo_path=None):
 
     doc.addPageTemplates(PageTemplate(id="wcdms", frames=[frame], onPage=decorate))
     company = document.organization.get("legal_name") or "World Communication"
+    organization = document.organization
+    trade_name = organization.get("trade_name")
     company_details = [
-        document.organization.get("address"),
-        document.organization.get("trade_name"),
-        document.organization.get("email"),
-        document.organization.get("phone"),
-        f"GSTIN: {document.organization.get('gstin')}"
-        if document.organization.get("gstin")
-        else None,
-        document.organization.get("website"),
+        organization.get("address"),
+        # The trade name is shown only when it differs from the company name above.
+        trade_name if trade_name and str(trade_name).strip() != str(company).strip() else None,
+        f"E-MAIL: {organization.get('email')}" if organization.get("email") else None,
+        f"Phone: {organization.get('phone')}" if organization.get("phone") else None,
+        f"GSTIN: {organization.get('gstin')}" if organization.get("gstin") else None,
+        organization.get("website"),
     ]
-    detail_text = "<br/>".join(escape(str(value)) for value in company_details if value)
+    detail_text = "<br/>".join(f"<b>{escape(str(value))}</b>" for value in company_details if value)
     header_left = f"<b>{escape(str(company))}</b><br/>{detail_text}"
     resolved_logo = Path(logo_path) if logo_path else LOGO_PATH
     logo = (

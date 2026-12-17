@@ -509,8 +509,8 @@ def _organization_text(value):
     address = value.get("address") or value.get("registered_address") or value.get("address_line_1")
     pieces = [
         address,
-        value.get("email"),
-        value.get("phone"),
+        f"E-MAIL: {value.get('email')}" if value.get("email") else None,
+        f"Phone: {value.get('phone')}" if value.get("phone") else None,
         f"GSTIN: {value.get('gstin')}" if value.get("gstin") else None,
         value.get("website"),
     ]
