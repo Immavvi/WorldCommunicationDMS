@@ -116,7 +116,10 @@ class BillingService:
             )
         division, authority, bill_to, ship_to = await self._addresses(payload)
         customer_gst = await self.repository.effective_gst(
-            payload.pi_date, party_id=customer.id, state_code=bill_to.state_code
+            payload.pi_date,
+            party_id=customer.id,
+            state_code=bill_to.state_code,
+            strict=payload.business_scope == "RAILWAY",
         )
         zone = await self._optional(RailwayZone, project.railway_zone_id)
         contract_division = division or await self._optional(
@@ -199,14 +202,13 @@ class BillingService:
             )
         state_code = (record.bill_to_snapshot or {}).get("state_code")
         gst = await self.repository.effective_gst(
-            record.pi_date, party_id=record.customer_party_id, state_code=state_code
+            record.pi_date,
+            party_id=record.customer_party_id,
+            state_code=state_code,
+            strict=record.business_scope == "RAILWAY",
         )
-        if gst is None:
-            raise AppError(
-                422, "customer_gstin_missing", "No GSTIN is recorded for this customer."
-            )
         old = record.customer_gst_snapshot
-        record.customer_gst_snapshot = gst_snapshot_values(gst)
+        record.customer_gst_snapshot = gst_snapshot_values(gst) if gst else None
         await self.repository.save(record)
         self.repository.audit(
             actor_id,
@@ -214,7 +216,7 @@ class BillingService:
             "proforma_invoice",
             record.id,
             old={"gstin": (old or {}).get("gstin")},
-            new={"gstin": record.customer_gst_snapshot["gstin"]},
+            new={"gstin": (record.customer_gst_snapshot or {}).get("gstin")},
         )
         return await self._pi(pi_id)
 

@@ -253,7 +253,8 @@ async def test_railway_pre_contract_quotation_without_project_or_loa(client: Asy
     )
     # Refresh GSTIN: nothing recorded yet, then a GSTIN is added; issued quotations stay frozen.
     url = f"/api/v1/quotations/{body['id']}/refresh-gstin"
-    assert (await client.post(url, headers=auth(admin))).status_code == 422
+    empty = await client.post(url, headers=auth(admin))
+    assert empty.status_code == 200 and empty.json()["customer_gst_snapshot"] is None
     async with client._session_factory.begin() as session:  # type: ignore[attr-defined]
         session.add(
             GstRegistration(
@@ -302,5 +303,9 @@ async def test_customer_gstin_follows_the_state_of_the_bill_to_address(client: A
         today = date(2026, 8, 28)
         assert (await repository.customer_gst(party.id, today, "19")).gstin == "19AAAGM0289C1ZX"
         assert (await repository.customer_gst(party.id, today, "10")).gstin == "10AAAGM0289C1ZY"
-        # No registration for the state: fall back to the default one.
+        # No registration for the state: ordinary customers fall back to their default GSTIN,
+        # but a strict (Railway) lookup never shows another state's GSTIN.
         assert (await repository.customer_gst(party.id, today, "27")).gstin == "10AAAGM0289C1ZY"
+        assert await repository.customer_gst(party.id, today, "27", True) is None
+        strict_wb = await repository.customer_gst(party.id, today, "19", True)
+        assert strict_wb.gstin == "19AAAGM0289C1ZX"

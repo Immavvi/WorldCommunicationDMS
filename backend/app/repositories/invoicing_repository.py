@@ -75,8 +75,15 @@ class InvoicingRepository:
             select(ProformaInvoiceLine.id).where(ProformaInvoiceLine.id.in_(ids)).with_for_update()
         )
 
-    async def customer_gst(self, party_id: UUID, on_date: date, state_code: str | None = None):
-        return await self.session.scalar(
+    async def customer_gst(
+        self,
+        party_id: UUID,
+        on_date: date,
+        state_code: str | None = None,
+        strict: bool = False,
+    ):
+        """Customer GSTIN for the state; strict (Railways) never falls back to another state."""
+        record = await self.session.scalar(
             select(GstRegistration)
             .where(
                 GstRegistration.party_id == party_id,
@@ -92,6 +99,9 @@ class InvoicingRepository:
                 GstRegistration.effective_from.desc(),
             )
         )
+        if strict and state_code and record is not None and record.state_code != state_code:
+            return None
+        return record
 
     def audit(self, actor_id, action, entity_type, entity_id, old=None, new=None, reason=None):
         self.session.add(

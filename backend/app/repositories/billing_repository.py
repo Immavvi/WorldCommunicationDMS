@@ -40,9 +40,9 @@ class BillingRepository:
         )
 
     async def effective_gst(
-        self, on_date: date, *, party_id=None, organization_id=None, state_code=None
+        self, on_date: date, *, party_id=None, organization_id=None, state_code=None, strict=False
     ):
-        return await self.session.scalar(
+        record = await self.session.scalar(
             select(GstRegistration)
             .where(
                 GstRegistration.party_id == party_id
@@ -61,6 +61,9 @@ class BillingRepository:
                 GstRegistration.effective_from.desc(),
             )
         )
+        if strict and state_code and record is not None and record.state_code != state_code:
+            return None
+        return record
 
     async def list_pis(self):
         result = await self.session.scalars(

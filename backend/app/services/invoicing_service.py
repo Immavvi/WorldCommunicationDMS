@@ -134,7 +134,10 @@ class InvoicingService:
         payment = await self._optional(PaymentTerm, payload.payment_term_id)
         terms = await self._optional(TermsConditionVersion, payload.terms_version_id)
         customer_gst = await self.repository.customer_gst(
-            customer.id, payload.invoice_date, bill_to.state_code
+            customer.id,
+            payload.invoice_date,
+            bill_to.state_code,
+            payload.business_scope == "RAILWAY",
         )
         invoice = TaxInvoice(
             invoice_number=await self.numbering.next_number("TAX_INVOICE"),
@@ -444,14 +447,13 @@ class InvoicingService:
             )
         state_code = (record.bill_to_snapshot or {}).get("state_code")
         gst = await self.repository.customer_gst(
-            record.customer_party_id, record.invoice_date, state_code
+            record.customer_party_id,
+            record.invoice_date,
+            state_code,
+            record.business_scope == "RAILWAY",
         )
-        if gst is None:
-            raise AppError(
-                422, "customer_gstin_missing", "No GSTIN is recorded for this customer."
-            )
         old = record.customer_gst_snapshot
-        record.customer_gst_snapshot = gst_snapshot(gst)
+        record.customer_gst_snapshot = gst_snapshot(gst) if gst else None
         await self.repository.save(record)
         self.repository.audit(
             actor_id,
@@ -459,7 +461,7 @@ class InvoicingService:
             "tax_invoice",
             record.id,
             old={"gstin": (old or {}).get("gstin")},
-            new={"gstin": record.customer_gst_snapshot["gstin"]},
+            new={"gstin": (record.customer_gst_snapshot or {}).get("gstin")},
         )
         return await self._invoice(invoice_id)
 
