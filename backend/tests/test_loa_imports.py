@@ -1815,3 +1815,43 @@ def test_item_numbers_stay_unique_when_a_schedule_has_several_restarting_groups(
     # A serial repeated inside one group still gets a unique number.
     numbers = assign([line(1, "3", "g2"), line(2, "3", "g2")], schedule_of, sequence)
     assert len(set(numbers.values())) == 2
+
+
+def test_owner_correction_recomputes_amount_and_clears_resolved_flags() -> None:
+    from decimal import Decimal
+    from types import SimpleNamespace
+
+    from app.services.loa_import_service import RailwayLoaImportService as Service
+
+    existing = SimpleNamespace(
+        quantity=None,
+        rate=None,
+        unit_id=None,
+        unit_text="Per Block Section",
+        source_serial="6",
+        description="Supply and Installation of CYGNUS",
+        extraction_outcome="NEEDS_REVIEW",
+        extraction_issues=[
+            "Mandatory BOQ numeric tail could not be interpreted.",
+            "Description could not be verified against its source table cell.",
+        ],
+    )
+    values = {
+        "quantity": Decimal("9"),
+        "rate": Decimal("2059.10"),
+        "amount": None,
+        "unit_text": "Per Block Section",
+        "source_serial": "6",
+        "description": "Supply and Installation of CYGNUS",
+    }
+    # Numbers fixed but the description is unchanged: amount is computed, row stays flagged.
+    assert Service._apply_owner_review(existing, values) is False
+    assert values["amount"] == Decimal("18531.90")
+    assert values["extraction_issues"] == [
+        "Description could not be verified against its source table cell."
+    ]
+    # Description also corrected: every issue is resolved and the row is accepted.
+    values["description"] = "Supply and Installation of CYGNUS 845-4P converter"
+    assert Service._apply_owner_review(existing, values) is True
+    assert values["extraction_outcome"] == "EXTRACTED"
+    assert values["extraction_issues"] == []

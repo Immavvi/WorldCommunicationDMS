@@ -599,6 +599,12 @@ test("shows extracted Railway LOA fields and BOQ in mandatory review", async () 
   fireEvent.click(screen.getByRole("button", { name: "View BOQ Items" }));
   await waitFor(() => expect(screen.getAllByRole("row")).toHaveLength(13));
   expect(screen.getByRole("button", { name: "Approve & Create LOA" })).toBeDisabled();
+  // Amount follows quantity x rate as the owner types.
+  const row = screen.getAllByRole("row")[1];
+  const [quantity, rate] = Array.from(row.querySelectorAll<HTMLInputElement>("input[type=number]"));
+  fireEvent.change(quantity, { target: { value: "9" } });
+  fireEvent.change(rate, { target: { value: "2059.10" } });
+  expect(screen.getAllByRole("row")[1]).toHaveTextContent("18,531.90");
 });
 
 test("keeps complete unmapped BOQ ready and reports Project code separately", async () => {

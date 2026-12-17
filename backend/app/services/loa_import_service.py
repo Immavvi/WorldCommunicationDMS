@@ -648,18 +648,22 @@ class RailwayLoaImportService:
                 "extraction_issues",
             }
             reviewed_lines = []
+            owner_corrected: list[str] = []
             for index, line in enumerate(lines, 1):
                 existing = existing_by_id.get(str(line.get("id")))
                 values_for_line = {key: value for key, value in line.items() if key != "id"}
                 if existing:
                     for field in immutable_fields:
                         values_for_line[field] = getattr(existing, field)
+                if self._apply_owner_review(existing, values_for_line):
+                    owner_corrected.append(str(values_for_line.get("source_serial")))
                 values_for_line["item_code"] = None
                 values_for_line["item_number"] = None
                 values_for_line["description_normalized"] = values_for_line.get("description")
                 values_for_line["uom_normalized"] = values_for_line.get("unit_text")
                 reviewed_lines.append(RailwayLoaImportLine(line_number=index, **values_for_line))
             record.lines = reviewed_lines
+            self._recalculate_totals(record)
             self._refresh_reconciliation(record)
         duplicates = await self.repository.duplicate_loas(
             record.loa_number, record.railway_division_id, record.tender_reference
@@ -678,6 +682,7 @@ class RailwayLoaImportService:
             {
                 "status": record.status,
                 "line_count": len(record.lines),
+                "owner_corrected_source_rows": owner_corrected if lines is not None else [],
                 "explicitly_ignored_source_rows": [
                     line.source_serial
                     for line in record.lines
@@ -1000,6 +1005,173 @@ class RailwayLoaImportService:
             return f"{schedule_label} - Sn. {source_serial}"
         suffix = candidate_key[:8] if candidate_key else "unresolved"
         return f"{schedule_label} - unresolved Sn. No. ({suffix})"
+
+    @staticmethod
+    def _apply_owner_review(existing, values: dict) -> bool:
+        """Recompute a row's amount and clear the issues the owner has just corrected.
+
+        Amount is always quantity x rate on the server. A flagged row becomes EXTRACTED only when
+        every recorded issue has been addressed (a description problem needs a changed
+        description, a numbers or unit problem needs changed numbers or unit) and the row is
+        complete. Returns True when the owner's edit resolved the row.
+        """
+        quantity, rate = values.get("quantity"), values.get("rate")
+        numbers_changed = (
+            existing is None or quantity != existing.quantity or rate != existing.rate
+        )
+        if quantity is not None and rate is not None and (
+            numbers_changed or values.get("amount") is None
+        ):
+            values["amount"] = (quantity * rate).quantize(Decimal("0.01"), ROUND_HALF_UP)
+        if existing is None or existing.extraction_outcome != "NEEDS_REVIEW":
+            return False
+        description_changed = (values.get("description") or "").strip() != (
+            existing.description or ""
+        ).strip()
+        other_changed = (
+            numbers_changed
+            or values.get("unit_id") != existing.unit_id
+            or (values.get("unit_text") or "") != (existing.unit_text or "")
+            or values.get("source_serial") != existing.source_serial
+        )
+        remaining = [
+            issue
+            for issue in (existing.extraction_issues or [])
+            if not (
+                description_changed
+                if issue.startswith("Description")
+                else other_changed
+            )
+        ]
+        complete = bool(
+            (values.get("source_serial") or "").strip()
+            and (values.get("description") or "").strip()
+            and (values.get("unit_text") or values.get("unit_id"))
+            and quantity is not None
+            and quantity > 0
+            and rate is not None
+            and rate >= 0
+            and values.get("amount") is not None
+        )
+        values["extraction_issues"] = remaining
+        values["extraction_issue"] = " ".join(remaining) or None
+        if remaining or not complete:
+            return False
+        values["extraction_outcome"] = "EXTRACTED"
+        return True
+
+    @staticmethod
+    def _recalculate_totals(record: RailwayLoaImport) -> None:
+        """Re-total every group and schedule from the reviewed rows; re-check discrepancies."""
+        tolerance = Decimal("0.01")
+        by_group: dict = {}
+        for line in record.lines:
+            by_group.setdefault(line.group_id, []).append(line)
+        stored = dict(record.boq_reconciliation or {})
+        stored_schedules = {
+            item.get("source_key"): item for item in stored.get("schedules", []) or []
+        }
+        group_discrepancies = schedule_discrepancies = 0
+        for schedule in getattr(record, "schedules", []):
+            schedule_json = stored_schedules.get(schedule.source_key, {})
+            group_json = {
+                item.get("source_key"): item for item in schedule_json.get("groups", []) or []
+            }
+            delta = Decimal("0")
+            for group in schedule.groups:
+                rows = by_group.get(group.id, [])
+                new_total = sum(
+                    (row.amount or Decimal("0"))
+                    for row in rows
+                    if row.extraction_outcome == "EXTRACTED"
+                )
+                contributes = group_json.get(group.source_key, {}).get(
+                    "contributes_to_schedule", True
+                )
+                if contributes:
+                    delta += new_total - (group.extracted_total or Decimal("0"))
+                group.extracted_total = new_total
+                group.difference = (
+                    group.source_total - new_total if group.source_total is not None else None
+                )
+                open_rows = any(
+                    row.extraction_outcome not in {"EXTRACTED", "EXPLICITLY_IGNORED_BY_OWNER"}
+                    for row in rows
+                )
+                group.reconciliation_status = (
+                    "COMPLETE"
+                    if not open_rows
+                    and (group.difference is None or abs(group.difference) <= tolerance)
+                    else "NEEDS_REVIEW"
+                )
+                group_discrepancies += (
+                    group.reconciliation_status != "COMPLETE" and group.source_total is not None
+                )
+                if group.source_key in group_json:
+                    group_json[group.source_key].update(
+                        extracted_total=str(group.extracted_total),
+                        difference=None if group.difference is None else str(group.difference),
+                        reconciliation_status=group.reconciliation_status,
+                    )
+            schedule.extracted_total = (schedule.extracted_total or Decimal("0")) + delta
+            schedule.difference = (
+                schedule.source_total - schedule.extracted_total
+                if schedule.source_total is not None
+                else None
+            )
+            schedule.reconciliation_status = (
+                "COMPLETE"
+                if all(group.reconciliation_status == "COMPLETE" for group in schedule.groups)
+                and (schedule.difference is None or abs(schedule.difference) <= tolerance)
+                else "NEEDS_REVIEW"
+            )
+            schedule_discrepancies += bool(
+                schedule.source_total is not None
+                and schedule.difference is not None
+                and abs(schedule.difference) > tolerance
+            )
+            if schedule.source_key in stored_schedules:
+                stored_schedules[schedule.source_key].update(
+                    extracted_total=str(schedule.extracted_total),
+                    difference=None if schedule.difference is None else str(schedule.difference),
+                    reconciliation_status=schedule.reconciliation_status,
+                )
+        contract = dict(stored.get("contract_value_reconciliation") or {})
+        contract_discrepancies = int(contract.get("discrepancies") or 0)
+        stored["schedules"] = list(stored.get("schedules", []) or [])
+        stored["total_discrepancies"] = (
+            group_discrepancies + schedule_discrepancies + contract_discrepancies
+        )
+        stored["discrepancy_details"] = [
+            item
+            for item in (stored.get("discrepancy_details") or [])
+            if item.get("kind") == "CONTRACT_VALUE"
+        ]
+        for schedule in stored["schedules"]:
+            if schedule.get("reconciliation_status") != "COMPLETE":
+                stored["discrepancy_details"].insert(
+                    0, RailwayLoaImportService._schedule_detail(schedule)
+                )
+        record.boq_reconciliation = stored
+
+    @staticmethod
+    def _schedule_detail(schedule: dict) -> dict:
+        def rupees(value) -> str:
+            return "not found" if value is None else f"₹{Decimal(str(value)):,.2f}"
+
+        name = f"Schedule {schedule.get('title_normalized') or schedule.get('title_raw')}"
+        source, extracted = schedule.get("source_total"), schedule.get("extracted_total")
+        return {
+            "kind": "SCHEDULE_TOTAL",
+            "title": f"{name}: total does not match its items",
+            "message": f"The LOA prints {rupees(source)} for {name}, but the verified items add "
+            f"up to {rupees(extracted)}. Rows still marked 'Needs review' are not counted.",
+            "expected": source,
+            "found": extracted,
+            "difference": schedule.get("difference"),
+            "how_to_fix": "Correct or confirm the rows marked 'Needs review' in this schedule; "
+            "the totals are re-checked each time you save the draft.",
+        }
 
     @staticmethod
     def _refresh_reconciliation(record: RailwayLoaImport) -> None:
