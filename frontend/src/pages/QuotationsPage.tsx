@@ -91,7 +91,17 @@ export function QuotationsPage() {
   const autoMode = destCode && orgCode ? (destCode === orgCode ? "INTRA_STATE" : "INTER_STATE") : "";
   const mode = autoMode || manualMode;
   const rate = Number(gstRate) || 0;
-  const selectedLoa = contracts.loas.find((l) => l.id === ref);
+  // Only LOAs of the chosen zone / division (Railway), or non-Railway projects.
+  const refLoas = contracts.loas.filter((l) => {
+    if (!l.is_active) return false;
+    const project = contracts.projects.find((p) => p.id === l.project_id);
+    if (!project || project.business_scope !== scope) return false;
+    if (!railway) return true;
+    if (divisionId) return project.railway_division_id === divisionId;
+    if (zoneId) return project.railway_zone_id === zoneId;
+    return false;
+  });
+  const selectedLoa = refLoas.find((l) => l.id === ref);
 
   const setRow = (i: number, patch: Partial<Row>) => setRows((c) => c.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const lineNet = (r: Row) => (Number(r.quantity) || 0) * (Number(r.rate) || 0) * (1 - (Number(r.discount) || 0) / 100);
@@ -150,9 +160,9 @@ export function QuotationsPage() {
         <FormField label="Quotation date *" hint="The date printed on the quotation."><input name="date" type="date" required defaultValue={new Date().toISOString().slice(0, 10)} /></FormField>
         <FormField label="Valid until" hint="Last date on which these rates can be accepted."><input name="validity" type="date" /></FormField>
         <FormField label="Subject *" hint="The heading of the quotation, e.g. “Supply and installation of CCTV at Adra yard”." wide><input name="subject" required maxLength={500} /></FormField>
-        <FormField label="Reference" hint="Pick the LOA / project this quotation refers to, or write your own reference." wide>
-          <select aria-label="Reference" value={ref} onChange={(e) => setRef(e.target.value)}><option value="">— No reference —</option>
-            {contracts.loas.filter((l) => l.is_active).map((l) => <option key={l.id} value={l.id}>{`LOA ${l.loa_number} — ${contracts.projects.find((p) => p.id === l.project_id)?.name ?? "Project"}`}</option>)}
+        <FormField label="Reference" hint={railway && !zoneId && !divisionId ? "Select the railway zone and division above to see their LOAs, or write your own reference." : "Pick the LOA / project this quotation refers to, or write your own reference."} wide>
+          <select aria-label="Reference" value={ref === "CUSTOM" || selectedLoa ? ref : ""} onChange={(e) => setRef(e.target.value)}><option value="">— No reference —</option>
+            {refLoas.map((l) => <option key={l.id} value={l.id}>{`LOA ${l.loa_number} — ${contracts.projects.find((p) => p.id === l.project_id)?.name ?? "Project"}`}</option>)}
             <option value="CUSTOM">Custom reference (type my own)</option></select>
           {ref === "CUSTOM" && <input aria-label="Custom reference" name="custom_reference" required maxLength={255} placeholder="e.g. Your letter no. SnT/CCTV/25 dated 12.12.2026" />}</FormField>
         <FormField label="Customer's enquiry / tender reference" hint="The letter, enquiry or tender number you are replying to."><input name="enquiry" maxLength={255} /></FormField>
