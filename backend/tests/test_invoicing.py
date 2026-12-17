@@ -15,6 +15,8 @@ from app.models.billing import ProformaInvoice
 from app.models.master_data import (
     BankAccount,
     Organization,
+    Party,
+    Project,
     RailwayAuthority,
     RailwayDivision,
 )
@@ -433,3 +435,52 @@ async def test_loa_bill_to_and_consignee_must_belong_to_the_loa_division(client:
     )
     assert bad.status_code == 422
     assert bad.json()["error"]["code"] == "authority_division_mismatch"
+
+
+@pytest.mark.asyncio
+async def test_railway_invoice_bills_the_railway_customer_when_project_has_none(
+    client: AsyncClient,
+):
+    await setup_railway_pi(client)
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
+    async with client._session_factory() as session:  # type: ignore[attr-defined]
+        pi = await session.scalar(select(ProformaInvoice))
+        organization = await session.scalar(
+            select(Organization).where(Organization.code == "WC-RLY-D")
+        )
+        project = await session.get(Project, pi.project_id)
+        (await session.get(Party, pi.customer_party_id)).business_scope = "RAILWAY"
+        project.customer_party_id = None  # as for a project created from an uploaded LOA
+        await session.commit()
+    await master(
+        client,
+        super_admin,
+        "gst-registrations",
+        {
+            "organization_id": str(organization.id),
+            "gstin": "19ABCDE1234F1Z5",
+            "registered_name": "World Communication",
+            "state": "West Bengal",
+            "state_code": "19",
+            "effective_from": "2026-04-01",
+        },
+    )
+    await master(client, super_admin, "hsn-codes", {"code": "995421", "description": "Works"})
+    created = await client.post(
+        "/api/v1/tax-invoices/railway",
+        json={
+            "invoice_date": "2026-08-28",
+            "loa_id": str(pi.loa_id),
+            "bill_to_railway_address_id": str(pi.bill_to_railway_address_id),
+            "ship_to_railway_address_id": str(pi.ship_to_railway_address_id),
+            "place_of_supply_state": "West Bengal",
+            "place_of_supply_state_code": "19",
+            "lines": [
+                {"description": "Work", "hsn_code": "995421", "quantity": "1", "rate": "100"}
+            ],
+        },
+        headers=auth(admin),
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["customer_party_id"] == str(pi.customer_party_id)

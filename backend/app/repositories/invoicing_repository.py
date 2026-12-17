@@ -14,6 +14,7 @@ from app.models.master_data import (
     HsnCode,
     Organization,
     Party,
+    PartyRole,
     RailwayAuthority,
     TermsConditionSet,
     TermsConditionVersion,
@@ -102,6 +103,21 @@ class InvoicingRepository:
             division_id=division_id,
         )
 
+
+    async def railway_customer_id(self):
+        """The single active Railway-scope customer party, or None when not unambiguous."""
+        ids = list(
+            await self.session.scalars(
+                select(Party.id)
+                .join(PartyRole)
+                .where(
+                    Party.is_active,
+                    Party.business_scope == "RAILWAY",
+                    PartyRole.role == "CUSTOMER",
+                )
+            )
+        )
+        return ids[0] if len(ids) == 1 else None
 
     async def default_organization(self):
         return await self.session.scalar(

@@ -84,9 +84,18 @@ class InvoicingService:
         """Railway invoice: LOA-driven, billed to the division's Sr.DSTE, shipped to a consignee."""
         loa = await self._get(Loa, payload.loa_id, "loa")
         project = await self._get(Project, loa.project_id, "project")
-        if project.business_scope != "RAILWAY" or not project.customer_party_id:
+        if project.business_scope != "RAILWAY":
             raise AppError(
                 422, "invalid_project_context", "The LOA's project must be a Railway project."
+            )
+        # Projects created from an uploaded LOA carry no customer; bill the Railway customer.
+        customer_id = project.customer_party_id or await self.repository.railway_customer_id()
+        if customer_id is None:
+            raise AppError(
+                422,
+                "railway_customer_required",
+                "Set a Customer on the project, or add exactly one active Railway customer "
+                "in Master Data.",
             )
         bill = await self._get(
             RailwayAuthorityAddress, payload.bill_to_railway_address_id, "bill_to"
@@ -106,7 +115,7 @@ class InvoicingService:
             invoice_date=payload.invoice_date,
             project_id=project.id,
             loa_id=loa.id,
-            customer_party_id=project.customer_party_id,
+            customer_party_id=customer_id,
             business_scope="RAILWAY",
             railway_division_id=authority.division_id,
             railway_authority_id=authority.id,
@@ -128,7 +137,7 @@ class InvoicingService:
     async def _create(self, payload: InvoiceHeader, lines, actor_id: UUID):
         project = await self._get(Project, payload.project_id, "project")
         if (
-            project.customer_party_id != payload.customer_party_id
+            project.customer_party_id not in (None, payload.customer_party_id)
             or project.business_scope != payload.business_scope
         ):
             raise AppError(
