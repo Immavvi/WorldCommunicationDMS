@@ -6,7 +6,7 @@ import { ApiError } from "../src/api/client";
 import { changePassword, getCurrentUser } from "../src/api/auth";
 import { createUser, listUsers, resetUserPassword, setUserActive } from "../src/api/users";
 import { createMasterData, deleteMasterData, listMasterData, setPrimaryOrganization } from "../src/api/masterData";
-import { getLoaImport, resolveLoaImportMasters } from "../src/api/loaImports";
+import { approveLoaImport, getLoaImport, resolveLoaImportMasters, saveLoaImportReview } from "../src/api/loaImports";
 
 vi.mock("../src/api/auth", () => ({
   getCurrentUser: vi.fn(),
@@ -900,4 +900,28 @@ test("explains discrepancies even for an import stored without explanations", as
   expect(panel).toHaveTextContent("Schedule A: total does not match its items");
   expect(panel).toHaveTextContent("₹1,07,97,902.11");
   expect(panel).toHaveTextContent("How to fix:");
+});
+
+test("LOA review save sends row ids, and Approve saves the on-screen edits first", async () => {
+  sessionStorage.setItem("wcdms.access-token", "valid-token");
+  window.history.replaceState({}, "", "/loa-imports/import-1");
+  mockedGetCurrentUser.mockResolvedValue({
+    id: "admin-id", email: "admin@example.com", is_active: true, roles: [{ name: "ADMIN" }],
+  });
+  const current = await vi.mocked(getLoaImport)("valid-token", "import-1");
+  vi.mocked(saveLoaImportReview).mockResolvedValue(current);
+  vi.mocked(approveLoaImport).mockResolvedValue({ ...current, status: "APPROVED", loa_id: "loa-1" });
+  const order: string[] = [];
+  vi.mocked(saveLoaImportReview).mockImplementation(async () => { order.push("save"); return current; });
+  vi.mocked(approveLoaImport).mockImplementation(async () => { order.push("approve"); return { ...current, status: "APPROVED", loa_id: "loa-1" }; });
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Save Review Draft" }));
+  await waitFor(() => expect(saveLoaImportReview).toHaveBeenCalled());
+  const sent = vi.mocked(saveLoaImportReview).mock.calls.at(-1)?.[2] as { lines: Array<{ id?: string }> };
+  expect(sent.lines[0].id).toBe("line-1");
+  expect(sent.lines).toHaveLength(12);
+  order.length = 0;
+  fireEvent.change(document.querySelector<HTMLInputElement>("input[name=new_project_code]")!, { target: { value: "PRJ-9" } });
+  fireEvent.submit(document.querySelector("form.import-approval")!);
+  await waitFor(() => expect(order).toEqual(["save", "approve"]));
 });
