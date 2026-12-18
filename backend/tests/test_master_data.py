@@ -1,3 +1,5 @@
+from uuid import UUID
+
 import pytest
 from httpx import AsyncClient
 
@@ -594,3 +596,50 @@ async def test_identifier_formats_blank_names_and_gst_state_edits(client: AsyncC
         headers=headers,
     )
     assert renamed.status_code == 200, renamed.text
+
+
+@pytest.mark.asyncio
+async def test_masked_bank_number_is_never_written_back_and_contract_records_use_their_own_api(
+    client: AsyncClient,
+):
+    """BUG-026 / BUG-027."""
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
+    organization = await client.post(
+        "/api/v1/master-data/organizations",
+        json={"code": "ORG-MASK", "legal_name": "Mask Org"},
+        headers=authorization(admin),
+    )
+    bank = await client.post(
+        "/api/v1/master-data/bank-accounts",
+        json={
+            "organization_id": organization.json()["id"],
+            "account_name": "Mask Org",
+            "bank_name": "Test Bank",
+            "account_number": "123456783024",
+            "ifsc": "HDFC0001234",
+        },
+        headers=authorization(super_admin),
+    )
+    assert bank.status_code == 201, bank.text
+    assert bank.json()["data"]["account_number"] == "****3024"
+    saved = await client.patch(
+        f"/api/v1/master-data/bank-accounts/{bank.json()['id']}",
+        json={"account_number": "****3024", "bank_name": "Renamed Bank"},
+        headers=authorization(super_admin),
+    )
+    assert saved.status_code == 200, saved.text
+    from app.models.master_data import BankAccount
+
+    async with client._session_factory() as session:  # type: ignore[attr-defined]
+        stored = await session.get(BankAccount, UUID(bank.json()["id"]))
+        assert stored.account_number == "123456783024"
+        assert stored.bank_name == "Renamed Bank"
+
+    generic = await client.post(
+        "/api/v1/master-data/projects",
+        json={"code": "P-GEN", "name": "Generic", "business_scope": "NON_RAILWAY"},
+        headers=authorization(admin),
+    )
+    assert generic.status_code == 405
+    assert generic.json()["error"]["code"] == "use_contract_api"

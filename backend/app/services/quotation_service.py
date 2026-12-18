@@ -332,7 +332,12 @@ class QuotationService:
                 422, "quotation_line_required", "A quotation must retain at least one line."
             )
         quotation.lines.remove(line)
-        for index, item in enumerate(sorted(quotation.lines, key=lambda x: x.line_number), 1):
+        await self.repository.session.flush()  # the row must be gone before renumbering
+        remaining = sorted(quotation.lines, key=lambda x: x.line_number)
+        for index, item in enumerate(remaining, 1):
+            item.line_number = 100000 + index  # park numbers so the unique rule is never hit
+        await self.repository.session.flush()
+        for index, item in enumerate(remaining, 1):
             item.line_number = index
         self._totals(quotation, quotation.round_off)
         await self.repository.save(quotation)

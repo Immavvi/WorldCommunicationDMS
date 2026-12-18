@@ -278,6 +278,7 @@ def normalized_master(value: str | None) -> str:
     return re.sub(r"\b(?:railway|rly|division|zone)\b|[^a-z0-9]", "", (value or "").lower())
 
 
+CONTRACT_OWNED_RESOURCES = frozenset({"projects", "loas"})
 FORMAT_RULES = (
     ("gstin", r"\d{2}[A-Z]{5}\d{4}[A-Z][A-Z0-9]Z[A-Z0-9]", "must be a valid 15-character GSTIN"),
     ("pan", r"[A-Z]{5}\d{4}[A-Z]", "must be a valid 10-character PAN"),
@@ -333,9 +334,20 @@ class MasterDataService:
             raise AppError(404, "master_record_not_found", "Master record does not exist.")
         return record
 
+    @staticmethod
+    def _refuse_contract_resource(resource: str) -> None:
+        if resource in CONTRACT_OWNED_RESOURCES:
+            raise AppError(
+                405,
+                "use_contract_api",
+                "Projects and LOAs are changed through their own screens, which enforce the "
+                "contract rules.",
+            )
+
     async def create(
         self, resource: str, payload: MasterDataWrite, actor_id: UUID
     ) -> MasterDataResponse:
+        self._refuse_contract_resource(resource)
         model = self.model_for(resource)
         values = self._values(resource, payload, creating=True)
         await self._validate_railway_hierarchy(resource, values)
@@ -380,9 +392,13 @@ class MasterDataService:
     async def update(
         self, resource: str, record_id: UUID, payload: MasterDataWrite, actor_id: UUID
     ) -> MasterDataResponse:
+        self._refuse_contract_resource(resource)
         record = await self.get(resource, record_id)
         old = self.serialize(resource, record).data
         values = self._values(resource, payload, creating=False)
+        if resource == "bank-accounts" and str(values.get("account_number", "")).startswith("****"):
+            # the API only ever shows a masked number; saving it back must not replace the real one
+            values.pop("account_number")
         prospective = {
             "zone_id": values.get("zone_id", getattr(record, "zone_id", None)),
             "division_id": values.get("division_id", getattr(record, "division_id", None)),
@@ -415,6 +431,7 @@ class MasterDataService:
     async def set_active(
         self, resource: str, record_id: UUID, active: bool, actor_id: UUID
     ) -> MasterDataResponse:
+        self._refuse_contract_resource(resource)
         record = await self.get(resource, record_id)
         old = record.is_active
         record.is_active = active

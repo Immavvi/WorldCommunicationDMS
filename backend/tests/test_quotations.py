@@ -337,3 +337,24 @@ async def test_customer_gstin_follows_the_state_of_the_bill_to_address(client: A
         assert default_gst.state_code == "19"
         # Another division of the same zone never borrows it.
         assert await repository.customer_gst(party.id, today, "20", True, ckp.id) is None
+
+
+@pytest.mark.asyncio
+async def test_removing_the_first_quotation_line_renumbers_the_rest(client: AsyncClient):
+    """BUG-032: removing any line but the last used to crash with a 500."""
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
+    data = await quotation_foundation(client, admin, super_admin)
+    created = await client.post(
+        "/api/v1/quotations", json=quotation_payload(data), headers=auth(admin)
+    )
+    assert created.status_code == 201, created.text
+    quotation = created.json()
+    first_line = quotation["lines"][0]["id"]
+    removed = await client.delete(
+        f"/api/v1/quotations/{quotation['id']}/lines/{first_line}", headers=auth(admin)
+    )
+    assert removed.status_code == 204, removed.text
+    after = (await client.get(f"/api/v1/quotations/{quotation['id']}", headers=auth(admin))).json()
+    assert [line["line_number"] for line in after["lines"]] == [1]
+    assert first_line not in {line["id"] for line in after["lines"]}
