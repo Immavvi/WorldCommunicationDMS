@@ -11,8 +11,21 @@ export type MasterRecord = {
 
 type MasterList = { items: MasterRecord[]; total: number; offset: number; limit: number };
 
-export function listMasterData(token: string, resource: string): Promise<MasterList> {
-  return apiRequest<MasterList>(`/master-data/${resource}`, { token });
+const PAGE_SIZE = 100; // the largest page the API allows
+
+/** Every record of a resource. The API pages at 50 by default, which silently hid the rest. */
+export async function listMasterData(token: string, resource: string): Promise<MasterList> {
+  const first = await apiRequest<MasterList>(`/master-data/${resource}?limit=${PAGE_SIZE}`, { token });
+  const items = [...first.items];
+  while (items.length < first.total) {
+    const next = await apiRequest<MasterList>(
+      `/master-data/${resource}?limit=${PAGE_SIZE}&offset=${items.length}`,
+      { token },
+    );
+    if (next.items.length === 0) break;
+    items.push(...next.items);
+  }
+  return { ...first, items, offset: 0, limit: items.length };
 }
 
 export function createMasterData(

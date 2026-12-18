@@ -2,8 +2,16 @@ import { apiRequest, type User } from "./client";
 
 type UserListResponse = { items: User[]; offset: number; limit: number };
 
-export function listUsers(token: string): Promise<UserListResponse> {
-  return apiRequest<UserListResponse>("/users", { token });
+/** Every user: pages of 100 are read until a short page comes back (the API default is 50). */
+export async function listUsers(token: string): Promise<UserListResponse> {
+  const size = 100;
+  const items: User[] = [];
+  for (;;) {
+    const page = await apiRequest<UserListResponse>(`/users?limit=${size}&offset=${items.length}`, { token });
+    items.push(...page.items);
+    if (page.items.length < size) break;
+  }
+  return { items, offset: 0, limit: items.length };
 }
 
 export function createUser(
