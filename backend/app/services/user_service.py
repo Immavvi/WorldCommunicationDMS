@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from app.core.errors import AppError
-from app.core.security import hash_password, verify_password
+from app.core.security import check_new_password, hash_password, verify_password
 from app.models.auth import User
 from app.repositories.user_repository import UserRepository
 from app.services.bootstrap_service import ADMIN_ROLE, SUPER_ADMIN_ROLE
@@ -35,6 +35,7 @@ class UserService:
         normalized_email = email.lower()
         if await self.repository.get_by_email(normalized_email):
             raise AppError(409, "user_exists", "A user with this email already exists.")
+        check_new_password(password)
         role = await self._get_assignable_role(role_name)
         user = await self.repository.create(
             User(
@@ -110,6 +111,7 @@ class UserService:
         self, user_id: UUID, password: str, actor_id: UUID, reason: str | None
     ) -> User:
         user = await self.get_user(user_id)
+        check_new_password(password)
         user.password_hash = hash_password(password)
         user.token_version += 1
         user.must_change_password = True
@@ -125,6 +127,7 @@ class UserService:
     async def change_password(self, user: User, current_password: str, new_password: str) -> User:
         if not verify_password(current_password, user.password_hash):
             raise AppError(400, "invalid_current_password", "The current password is incorrect.")
+        check_new_password(new_password, user.password_hash)
         user.password_hash = hash_password(new_password)
         user.token_version += 1
         user.must_change_password = False

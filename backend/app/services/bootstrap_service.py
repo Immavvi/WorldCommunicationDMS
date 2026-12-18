@@ -1,7 +1,8 @@
+from pydantic import EmailStr, TypeAdapter
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
-from app.core.security import hash_password
+from app.core.security import check_new_password, hash_password
 from app.models.auth import User
 from app.repositories.user_repository import UserRepository
 
@@ -18,6 +19,13 @@ class BootstrapService:
     async def create_initial_super_admin(
         self, email: str, password: str, display_name: str | None = None
     ) -> User:
+        try:
+            TypeAdapter(EmailStr).validate_python(email)
+        except ValueError as error:
+            raise AppError(
+                422, "invalid_email", "Enter an e-mail address that can be used to sign in."
+            ) from error
+        check_new_password(password)
         # The role row serializes concurrent bootstrap attempts on PostgreSQL.
         role = await self.repository.lock_role_by_name(SUPER_ADMIN_ROLE)
         if role is None:

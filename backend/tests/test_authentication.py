@@ -322,3 +322,74 @@ async def test_user_administration_actions_are_audited_without_credentials(
     assert all("reset-password" not in str(log.new_value) for log in logs)
     reset_log = next(log for log in logs if log.action == "reset_password")
     assert reset_log.reason == "Access recovery"
+
+
+@pytest.mark.asyncio
+async def test_new_passwords_must_differ_and_not_be_trivial(client: AsyncClient):
+    """BUG-022: a changed password must really change, and trivial ones are refused."""
+    login = await client.post(
+        "/api/v1/auth/login",
+        json={"email": "superadmin@example.com", "password": "super-admin-password"},
+    )
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+    def change(new):
+        return client.post(
+            "/api/v1/auth/change-password",
+            json={"current_password": "super-admin-password", "new_password": new},
+            headers=headers,
+        )
+
+    assert (await change("super-admin-password")).json()["error"]["code"] == "password_unchanged"
+    assert (await change("123456789012")).json()["error"]["code"] == "weak_password"
+    assert (await change(" " * 12)).json()["error"]["code"] == "weak_password"
+    assert (await change("aaaaaaaaaaaa")).json()["error"]["code"] == "weak_password"
+    assert (await change("a-genuinely-new-password")).status_code == 204
+
+
+@pytest.mark.asyncio
+async def test_bootstrap_rejects_an_email_that_cannot_sign_in(client: AsyncClient):
+    """BUG-020: validate the e-mail before creating the first SUPER-ADMIN."""
+    from app.core.errors import AppError
+    from app.services.bootstrap_service import BootstrapService
+
+    async with client._session_factory() as session:  # type: ignore[attr-defined]
+        with pytest.raises(AppError) as raised:
+            await BootstrapService(session).create_initial_super_admin(
+                "owner@company.local", "a-genuinely-new-password"
+            )
+    assert raised.value.code == "invalid_email"
+
+
+@pytest.mark.asyncio
+async def test_repeated_failed_sign_ins_are_limited_and_audited(client: AsyncClient):
+    """BUG-021 / BUG-078: failed sign-ins pause the account and are recorded."""
+    for _ in range(10):
+        refused = await client.post(
+            "/api/v1/auth/login", json={"email": "superadmin@example.com", "password": "wrong"}
+        )
+        assert refused.status_code == 401
+    limited = await client.post(
+        "/api/v1/auth/login",
+        json={"email": "superadmin@example.com", "password": "super-admin-password"},
+    )
+    assert limited.status_code == 429
+    assert limited.json()["error"]["code"] == "too_many_attempts"
+    async with client._session_factory() as session:  # type: ignore[attr-defined]
+        failures = (
+            await session.scalars(select(AuditLog).where(AuditLog.action == "login_failed"))
+        ).all()
+    assert len(failures) == 10
+    assert all("password" not in str(entry.new_value).lower() for entry in failures)
+
+
+@pytest.mark.asyncio
+async def test_successful_sign_in_is_audited(client: AsyncClient):
+    ok = await client.post(
+        "/api/v1/auth/login",
+        json={"email": "superadmin@example.com", "password": "super-admin-password"},
+    )
+    assert ok.status_code == 200
+    async with client._session_factory() as session:  # type: ignore[attr-defined]
+        logins = (await session.scalars(select(AuditLog).where(AuditLog.action == "login"))).all()
+    assert len(logins) == 1

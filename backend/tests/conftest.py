@@ -1,6 +1,7 @@
 import os
 from collections.abc import AsyncGenerator
 
+import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -19,6 +20,15 @@ from app.main import app
 from app.models.attention import AlertRule
 from app.models.auth import Role, User
 from app.models.procurement import NumberingSeries
+
+
+@pytest.fixture(autouse=True)
+def _reset_sign_in_limiter():
+    from app.core import rate_limit
+
+    rate_limit.reset_all()
+    yield
+    rate_limit.reset_all()
 
 
 @pytest_asyncio.fixture

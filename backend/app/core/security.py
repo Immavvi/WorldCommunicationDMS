@@ -35,3 +35,21 @@ def create_access_token(subject: str, extra_claims: dict[str, Any] | None = None
 def decode_access_token(token: str) -> dict[str, Any]:
     settings = get_settings()
     return jwt.decode(token, settings.jwt_secret_key.get_secret_value(), [settings.jwt_algorithm])
+
+
+def check_new_password(password: str, current_hash: str | None = None) -> None:
+    """Rejects passwords that are blank, trivially patterned, or unchanged from the current one."""
+    from app.core.errors import AppError
+
+    if not password.strip():
+        raise AppError(422, "weak_password", "The password cannot be blank.")
+    if password.isdigit() or len(set(password)) < 4:
+        raise AppError(
+            422,
+            "weak_password",
+            "Choose a stronger password: not only digits and not a repeated character.",
+        )
+    if current_hash and verify_password(password, current_hash):
+        raise AppError(
+            422, "password_unchanged", "The new password must be different from the current one."
+        )
