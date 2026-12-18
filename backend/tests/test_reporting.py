@@ -111,3 +111,20 @@ async def test_excel_export_applies_the_same_filters_as_the_screen(client: Async
     )
     assert load_workbook(BytesIO(everything.content)).active.max_row >= 2
     assert load_workbook(BytesIO(none.content)).active.max_row <= 1
+
+
+@pytest.mark.asyncio
+async def test_report_and_document_exports_are_audited(client: AsyncClient):
+    """BUG-067 / BUG-078: every export leaves an audit row."""
+    from sqlalchemy import select
+
+    from app.models.auth import AuditLog
+
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    await foundation(client, admin)
+    assert (
+        await client.get("/api/v1/reports/projects/export.xlsx", headers=auth(admin))
+    ).status_code == 200
+    async with client._session_factory() as session:  # type: ignore[attr-defined]
+        rows = list(await session.scalars(select(AuditLog).where(AuditLog.action == "export")))
+    assert [(r.entity_type, r.entity_id) for r in rows] == [("report", "projects")]

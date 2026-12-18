@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.dependencies import require_roles
 from app.core.errors import AppError
 from app.db.session import DB_SESSION
-from app.models.auth import User
+from app.models.auth import AuditLog, User
 from app.repositories.reporting_repository import MODELS, ReportingRepository
 from app.services.bootstrap_service import ADMIN_ROLE, SUPER_ADMIN_ROLE
 from app.services.reporting_service import FINANCE, ReportingService
@@ -148,6 +148,15 @@ async def export(
     guard(name, user)
     rows = await reports.report(name, filters, is_super(user), 0, 10000)
     stream = reports.excel(name, rows)
+    reports.session.add(
+        AuditLog(
+            actor_user_id=user.id,
+            action="export",
+            entity_type="report",
+            entity_id=name,
+            new_value={"rows": len(rows), "filters": {k: str(v) for k, v in filters.items()}},
+        )
+    )
     return StreamingResponse(
         stream,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

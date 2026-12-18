@@ -408,6 +408,15 @@ async def test_export_endpoint_authentication_filename_and_content_type(
     assert response.status_code == 200
     assert response.headers["content-type"] == "application/pdf"
     assert response.headers["content-disposition"] == 'attachment; filename="QTN-000001-R0.pdf"'
+    from sqlalchemy import select
+
+    from app.models.auth import AuditLog
+
+    async with client._session_factory() as session:  # type: ignore[attr-defined]
+        exported = list(await session.scalars(select(AuditLog).where(AuditLog.action == "export")))
+    assert [(row.entity_type, row.entity_id) for row in exported] == [
+        ("quotation", str(document_id))
+    ]
 
 
 def test_railway_gstin_is_a_separate_box_beside_the_division():
