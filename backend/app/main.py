@@ -3,9 +3,11 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DataError, IntegrityError
 
 from app.api.v1.router import api_router
 from app.core.config import get_settings
+from app.core.db_errors import database_error_handler
 from app.core.errors import AppError, app_error_handler
 
 
@@ -20,6 +22,8 @@ def create_application() -> FastAPI:
         allow_headers=["Authorization", "Content-Type"],
     )
     application.add_exception_handler(AppError, app_error_handler)
+    application.add_exception_handler(IntegrityError, database_error_handler)
+    application.add_exception_handler(DataError, database_error_handler)
 
     @application.exception_handler(RequestValidationError)
     async def validation_error_handler(_, exc: RequestValidationError) -> JSONResponse:

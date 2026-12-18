@@ -5,6 +5,7 @@ from uuid import UUID
 from sqlalchemy import inspect
 from sqlalchemy.exc import IntegrityError
 
+from app.core.db_errors import classify
 from app.core.errors import AppError
 from app.models.master_data import (
     BankAccount,
@@ -277,6 +278,14 @@ def normalized_master(value: str | None) -> str:
     return re.sub(r"\b(?:railway|rly|division|zone)\b|[^a-z0-9]", "", (value or "").lower())
 
 
+FORMAT_RULES = (
+    ("gstin", r"\d{2}[A-Z]{5}\d{4}[A-Z][A-Z0-9]Z[A-Z0-9]", "must be a valid 15-character GSTIN"),
+    ("pan", r"[A-Z]{5}\d{4}[A-Z]", "must be a valid 10-character PAN"),
+    ("ifsc", r"[A-Z]{4}0[A-Z0-9]{6}", "must be a valid 11-character IFSC"),
+    ("email", r"[^@\s]+@[^@\s]+\.[^@\s]+", "must be a valid e-mail address"),
+)
+
+
 class MasterDataService:
     def __init__(self, repository: MasterDataRepository) -> None:
         self.repository = repository
@@ -353,8 +362,9 @@ class MasterDataService:
         try:
             await self.repository.save(record)
         except IntegrityError as error:
+            status, code, message = classify(error)
             raise AppError(
-                409, "master_record_duplicate", "This record already exists or conflicts."
+                status, "master_record_duplicate" if status == 409 else code, message
             ) from error
         response = self.serialize(resource, record)
         self.repository.audit(
@@ -474,6 +484,26 @@ class MasterDataService:
         )
         return response
 
+    @staticmethod
+    def _validate_formats(supplied: dict[str, Any]) -> None:
+        """Server-side format checks for identifiers, e-mail and blank mandatory text."""
+        problems: dict[str, str] = {}
+        for field in ("code", "name", "legal_name", "label"):
+            if field in supplied and not str(supplied[field] or "").strip():
+                problems[field] = "must not be blank"
+        for field, pattern, hint in FORMAT_RULES:
+            value = supplied.get(field)
+            if value in (None, ""):
+                continue
+            text = str(value).strip().upper() if field != "email" else str(value).strip()
+            if not re.fullmatch(pattern, text):
+                problems[field] = hint
+            else:
+                supplied[field] = text
+        if problems:
+            detail = "; ".join(f"{field} {hint}" for field, hint in problems.items())
+            raise AppError(422, "invalid_master_values", f"Check the entries: {detail}.", problems)
+
     def _values(self, resource: str, payload: MasterDataWrite, *, creating: bool) -> dict[str, Any]:
         supplied = payload.model_dump(exclude_unset=True)
         allowed = RESOURCE_FIELDS[resource]
@@ -485,6 +515,7 @@ class MasterDataService:
                 "Fields are not valid for this resource.",
                 sorted(unexpected),
             )
+        self._validate_formats(supplied)
         if creating:
             missing = REQUIRED_FIELDS.get(resource, set()) - set(supplied)
             if missing:
@@ -585,7 +616,7 @@ class MasterDataService:
                     record.code,
                     record.name,
                     getattr(record, "designation", None),
-                    *(record.aliases or []),
+                    *(getattr(record, "aliases", None) or []),
                 ]
                 if value
             }

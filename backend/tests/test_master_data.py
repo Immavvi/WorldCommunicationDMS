@@ -547,3 +547,50 @@ async def test_super_admin_registers_a_gstin_against_a_division(client: AsyncCli
         headers=authorization(admin),
     )
     assert denied.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_identifier_formats_blank_names_and_gst_state_edits(client: AsyncClient):
+    """BUG-029 / BUG-030: formats are checked on the server; states can be added beside others."""
+    token = await login(client, "superadmin@example.com", "super-admin-password")
+    headers = {"Authorization": f"Bearer {token}"}
+    bad_pan = await client.post(
+        "/api/v1/master-data/parties",
+        json={"code": "PAN-BAD", "legal_name": "Bad Pan Ltd", "roles": ["CUSTOMER"], "pan": "123"},
+        headers=headers,
+    )
+    assert bad_pan.status_code == 422
+    assert bad_pan.json()["error"]["code"] == "invalid_master_values"
+    blank = await client.post(
+        "/api/v1/master-data/parties",
+        json={"code": "BLANK", "legal_name": "   ", "roles": ["CUSTOMER"]},
+        headers=headers,
+    )
+    assert blank.status_code == 422
+    good = await client.post(
+        "/api/v1/master-data/parties",
+        json={
+            "code": "PAN-OK",
+            "legal_name": "Good Ltd",
+            "roles": ["CUSTOMER"],
+            "pan": "abcde1234f",
+        },
+        headers=headers,
+    )
+    assert good.status_code == 201, good.text
+    assert good.json()["data"]["pan"] == "ABCDE1234F"
+    first = await client.post(
+        "/api/v1/master-data/gst-states",
+        json={"code": "19", "name": "West Bengal"},
+        headers=headers,
+    )
+    second = await client.post(
+        "/api/v1/master-data/gst-states", json={"code": "20", "name": "Jharkhand"}, headers=headers
+    )
+    assert first.status_code == 201 and second.status_code == 201, second.text
+    renamed = await client.patch(
+        f"/api/v1/master-data/gst-states/{second.json()['id']}",
+        json={"name": "Jharkhand State"},
+        headers=headers,
+    )
+    assert renamed.status_code == 200, renamed.text

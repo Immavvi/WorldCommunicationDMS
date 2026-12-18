@@ -451,3 +451,18 @@ async def test_project_and_loa_date_edits_are_saved_and_audited(client: AsyncCli
         f"/api/v1/loas/{loa_id}", json={"completion_date": "2027-01-01"}, headers=auth(token)
     )
     assert loa.status_code == 200, loa.text
+
+
+@pytest.mark.asyncio
+async def test_duplicate_project_code_is_a_clear_conflict_not_a_server_error(client: AsyncClient):
+    """BUG-033: database uniqueness errors must answer 409 with a message."""
+    token = await login(client, "superadmin@example.com", "super-admin-password")
+    await create_foundation(client, token)
+    again = await client.post(
+        "/api/v1/projects",
+        json={"code": "PRJ-001", "name": "Same code again", "business_scope": "RAILWAY"},
+        headers=auth(token),
+    )
+    assert again.status_code in (409, 422), again.text
+    assert again.status_code != 500
+    assert again.json()["error"]["message"]
