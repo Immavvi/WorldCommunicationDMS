@@ -13,7 +13,7 @@ const metricConfig=[
   ["active_projects","Active Projects","projects","/projects","View all projects"],
   ["active_purchase_orders","Open POs","cart","/purchase-orders","View all POs"],
   ["dispatched_quantity","Dispatched Quantity","document","/dispatch","View all challans"],
-  ["critical_alerts","Critical Alerts","alert","/alerts","View all alerts"],
+  ["urgent_alerts","Urgent Alerts","alert","/alerts","View all alerts"],
 ] as const;
 
 export function DashboardPage(){const {token,user}=useAuth();const [data,setData]=useState<Dashboard|null>(null);const [alerts,setAlerts]=useState<Alert[]>([]);const [projects,setProjects]=useState<Project[]>([]);const [loas,setLoas]=useState<Loa[]>([]);const [issuedQuotations,setIssuedQuotations]=useState(0);

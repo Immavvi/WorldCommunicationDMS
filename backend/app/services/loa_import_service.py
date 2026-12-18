@@ -1241,6 +1241,13 @@ class RailwayLoaImportService:
         contract_service = ContractService(ContractRepository(self.repository.session))
         await self._ensure_railway_masters(record, actor_id)
         project_id = record.project_id
+        if project_id is not None and payload.new_project:
+            raise AppError(
+                422,
+                "project_already_chosen",
+                "An existing project was already saved for this import. Clear it to create "
+                "a new project instead.",
+            )
         if project_id is None and payload.new_project:
             payload.new_project.railway_zone_id = (
                 payload.new_project.railway_zone_id or record.railway_zone_id

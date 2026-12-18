@@ -66,6 +66,11 @@ class ReportingService:
                 "critical_alerts": await r.count(
                     Alert, Alert.status.in_(("OPEN", "ACKNOWLEDGED")), Alert.severity == "CRITICAL"
                 ),
+                "urgent_alerts": await r.count(
+                    Alert,
+                    Alert.status.in_(("OPEN", "ACKNOWLEDGED")),
+                    Alert.severity.in_(("CRITICAL", "HIGH")),
+                ),
                 "high_alerts": await r.count(
                     Alert, Alert.status.in_(("OPEN", "ACKNOWLEDGED")), Alert.severity == "HIGH"
                 ),
