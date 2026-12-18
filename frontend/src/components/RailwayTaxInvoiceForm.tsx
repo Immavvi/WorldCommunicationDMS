@@ -2,7 +2,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 
 import { ApiError } from "../api/client";
 import { listLoas, listProjects, type Loa, type Project } from "../api/contracts";
-import { createRailwayInvoice } from "../api/invoicing";
+import { createRailwayInvoice, type TaxInvoice } from "../api/invoicing";
 import { listMasterData, type MasterRecord } from "../api/masterData";
 import { QuickAddAddress } from "./QuickAddAddress";
 import { useGstStates } from "./useGstStates";
@@ -17,7 +17,7 @@ const money = (value: number) => value.toLocaleString("en-IN", { minimumFraction
  * consignee. The description is the LOA's work description; HSN comes from the master, quantity
  * and rate are typed, and the amount is calculated. The server recalculates everything.
  */
-export function RailwayTaxInvoiceForm({ token, onCreated }: { token: string; onCreated: () => Promise<void> | void }) {
+export function RailwayTaxInvoiceForm({ token, onCreated }: { token: string; onCreated: (invoice: TaxInvoice) => Promise<void> | void }) {
   const states = useGstStates(token);
   const [loas, setLoas] = useState<Loa[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -72,13 +72,13 @@ export function RailwayTaxInvoiceForm({ token, onCreated }: { token: string; onC
     if (!billAddress || !shipAddress || !state) { setError("Choose the bill-to and consignee addresses and the place of supply."); return; }
     setBusy(true); setError(null);
     try {
-      await createRailwayInvoice(token, {
+      const created = await createRailwayInvoice(token, {
         invoice_date: date, loa_id: loa.id, bill_to_railway_address_id: billAddress, ship_to_railway_address_id: shipAddress,
         place_of_supply_state: state.name, place_of_supply_state_code: state.code,
         lines: lines.map((l) => ({ hsn_code: l.hsn, unit: l.unit, quantity: l.quantity, rate: l.rate || "0", gst_percent: l.gst })),
       });
       setLoaId(""); setBillAuthority(""); setBillAddress(""); setShipAuthority(""); setShipAddress(""); setStateCode(""); setLines([blankLine()]);
-      await onCreated();
+      await onCreated(created);
     } catch (exception) { setError(exception instanceof ApiError ? exception.message : "Unable to create the Railway Tax Invoice."); }
     finally { setBusy(false); }
   }
