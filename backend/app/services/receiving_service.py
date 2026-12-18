@@ -144,6 +144,7 @@ class ReceivingService:
         self, receipt_id: UUID, action: str, reason: str, actor_id: UUID, is_super_admin: bool
     ):
         receipt = await self._receipt(receipt_id)
+        await self.repository.session.refresh(receipt, with_for_update=True)
         transitions = {
             ("DRAFT", "RECEIVE"): "RECEIVED",
             ("RECEIVED", "VERIFY"): "VERIFIED",

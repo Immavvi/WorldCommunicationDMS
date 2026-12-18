@@ -247,6 +247,7 @@ class DispatchService:
 
     async def transition(self, challan_id, action, reason, actor_id, is_super_admin):
         challan = await self._challan(challan_id)
+        await self.repository.session.refresh(challan, with_for_update=True)
         transitions = {
             ("DRAFT", "READY"): "READY",
             ("READY", "DISPATCH"): "DISPATCHED",

@@ -347,6 +347,7 @@ class QuotationService:
 
     async def transition(self, quotation_id, action, reason, actor_id, is_super):
         quotation = await self._quotation(quotation_id)
+        await self.repository.session.refresh(quotation, with_for_update=True)
         transitions = {
             ("DRAFT", "SUBMIT"): "SUBMITTED",
             ("SUBMITTED", "APPROVE"): "APPROVED",

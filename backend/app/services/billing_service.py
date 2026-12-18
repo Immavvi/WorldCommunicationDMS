@@ -262,6 +262,7 @@ class BillingService:
 
     async def transition(self, pi_id, action, reason, actor_id, is_super_admin):
         pi = await self._pi(pi_id)
+        await self.repository.session.refresh(pi, with_for_update=True)
         transitions = {
             ("DRAFT", "SUBMIT"): "SUBMITTED",
             ("SUBMITTED", "APPROVE"): "APPROVED",

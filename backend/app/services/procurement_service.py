@@ -216,6 +216,7 @@ class ProcurementService:
         record = await self.repository.get_requirement(requirement_id)
         if record is None:
             raise AppError(404, "requirement_not_found", "Procurement requirement does not exist.")
+        await self.repository.session.refresh(record, with_for_update=True)
         transitions = {
             ("DRAFT", "SUBMIT"): "SUBMITTED",
             ("SUBMITTED", "APPROVE"): "APPROVED",
@@ -313,6 +314,7 @@ class ProcurementService:
         po = await self.repository.get_po(po_id)
         if po is None:
             raise AppError(404, "purchase_order_not_found", "Purchase order does not exist.")
+        await self.repository.session.refresh(po, with_for_update=True)
         transitions = {
             ("DRAFT", "SUBMIT"): "SUBMITTED",
             ("SUBMITTED", "APPROVE"): "APPROVED",

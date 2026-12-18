@@ -341,6 +341,7 @@ class InvoicingService:
 
     async def transition(self, invoice_id, action, reason, actor_id, is_super_admin):
         invoice = await self._invoice(invoice_id)
+        await self.repository.session.refresh(invoice, with_for_update=True)
         transitions = {
             ("DRAFT", "SUBMIT"): "SUBMITTED",
             ("SUBMITTED", "APPROVE"): "APPROVED",

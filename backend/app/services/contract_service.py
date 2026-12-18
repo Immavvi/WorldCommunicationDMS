@@ -209,6 +209,7 @@ class ContractService:
         is_super_admin: bool = False,
     ) -> LoaVariation:
         variation = await self._variation(variation_id)
+        await self.repository.session.refresh(variation, with_for_update=True)
         if variation.status in TERMINAL_VARIATION_STATUSES:
             raise AppError(409, "variation_immutable", "The variation can no longer be changed.")
         transitions = {
