@@ -166,6 +166,14 @@ class ContractService:
                     raise AppError(
                         422, "invalid_loa_item", "Variation item does not belong to the LOA."
                     )
+                if line_payload.direction == "NEGATIVE" and (
+                    money(line_payload.rate) != money(item.contractual_rate)
+                ):
+                    raise AppError(
+                        422,
+                        "negative_variation_rate",
+                        "A negative variation must use the item's contract rate.",
+                    )
             await self._validate_unit(line_payload.unit_id)
             values = line_payload.model_dump()
             lines.append(
@@ -221,6 +229,8 @@ class ContractService:
             raise AppError(403, "self_approval_denied", "The variation creator cannot approve it.")
         if action == "APPROVE":
             await self._validate_nonnegative_position(variation)
+        if action == "CANCEL" and variation.status == "APPROVED":
+            await self._validate_cancel_keeps_commitments(variation)
         old_status = variation.status
         variation.status = new_status
         variation.decided_by_user_id = actor_id
@@ -360,6 +370,25 @@ class ContractService:
                     422,
                     "variation_below_committed_quantity",
                     "Variation would reduce approved quantity below existing PO commitments.",
+                )
+
+    async def _validate_cancel_keeps_commitments(self, variation: LoaVariation) -> None:
+        """Cancelling an approved variation must not leave POs above the approved quantity."""
+        item_ids = {line.loa_item_id for line in variation.lines if line.loa_item_id}
+        for loa_item_id in item_ids:
+            await self.repository.lock_item(loa_item_id)
+        current = await self.approved_position(variation.loa_id)
+        quantities = {line.loa_item_id: line.current_approved_quantity for line in current.lines}
+        for line in variation.lines:
+            if line.loa_item_id:
+                delta = line.quantity if line.direction == "POSITIVE" else -line.quantity
+                quantities[line.loa_item_id] -= delta
+        for loa_item_id in item_ids:
+            if quantities[loa_item_id] < await self.repository.committed_quantity(loa_item_id):
+                raise AppError(
+                    409,
+                    "variation_has_commitments",
+                    "Purchase orders depend on this variation; it cannot be cancelled.",
                 )
 
     async def _validate_customer(self, party_id: UUID) -> None:

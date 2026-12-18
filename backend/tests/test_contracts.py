@@ -326,6 +326,71 @@ async def test_negative_variation_cannot_reduce_approval_below_po_commitment(
 
 
 @pytest.mark.asyncio
+async def test_variation_rate_and_cancellation_respect_contract_and_commitments(
+    client: AsyncClient,
+) -> None:
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
+    data = await procurement_foundation(client, admin)
+
+    def body(reference: str, direction: str, quantity: str, rate: str) -> dict:
+        return {
+            "reference_number": reference,
+            "variation_date": "2026-08-26",
+            "lines": [
+                {
+                    "loa_item_id": data["item"]["id"],
+                    "description": "Contract item",
+                    "unit_id": data["unit"]["id"],
+                    "direction": direction,
+                    "quantity": quantity,
+                    "rate": rate,
+                }
+            ],
+        }
+
+    url = f"/api/v1/loas/{data['loa']['id']}/variations"
+    wrong_rate = await client.post(
+        url, json=body("VAR/NEG-RATE", "NEGATIVE", "1", "1"), headers=auth(admin)
+    )
+    assert wrong_rate.status_code == 422
+    assert wrong_rate.json()["error"]["code"] == "negative_variation_rate"
+
+    positive = (
+        await client.post(
+            url, json=body("VAR/PLUS", "POSITIVE", "50", "20"), headers=auth(admin)
+        )
+    ).json()
+    approve = await client.post(
+        f"/api/v1/variations/{positive['id']}/actions",
+        json={"action": "APPROVE", "reason": "ok"},
+        headers=auth(super_admin),
+    )
+    assert approve.status_code == 200, approve.text
+    po = (
+        await client.post(
+            "/api/v1/purchase-orders",
+            json=po_payload(data, quantity="120"),
+            headers=auth(admin),
+        )
+    ).json()
+    for action, token in (("SUBMIT", admin), ("APPROVE", super_admin)):
+        r = await client.post(
+            f"/api/v1/purchase-orders/{po['id']}/actions",
+            json={"action": action, "reason": "t"},
+            headers=auth(token),
+        )
+        assert r.status_code == 200, r.text
+    cancel = await client.post(
+        f"/api/v1/variations/{positive['id']}/actions",
+        json={"action": "CANCEL", "reason": "withdraw"},
+        headers=auth(super_admin),
+    )
+    assert cancel.status_code == 409
+    assert cancel.json()["error"]["code"] == "variation_has_commitments"
+
+
+@pytest.mark.asyncio
 async def test_rejected_cancelled_new_items_are_excluded_and_standalone_negative_is_rejected(
     client: AsyncClient,
 ) -> None:

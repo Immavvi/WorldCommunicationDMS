@@ -1222,6 +1222,10 @@ class RailwayLoaImportService:
             raise AppError(404, "loa_import_not_found", "Railway LOA import does not exist.")
         if record.status == "APPROVED":
             return record
+        if record.status == "CANCELLED":
+            raise AppError(
+                409, "loa_import_cancelled", "A cancelled LOA import cannot be approved."
+            )
         if record.duplicate_candidates and not payload.confirm_duplicate:
             raise AppError(
                 409,
