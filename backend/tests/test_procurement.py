@@ -705,3 +705,15 @@ async def test_courier_tax_split_keeps_cgst_and_sgst_equal(client: AsyncClient):
     body["courier_charges"] = "1100.07"  # 18% = 198.0126 -> halves of 99.01
     po = (await client.post("/api/v1/purchase-orders", json=body, headers=auth(admin))).json()
     assert po["cgst_amount"] == po["sgst_amount"]
+
+
+@pytest.mark.asyncio
+async def test_fractional_quantity_refused_for_a_whole_number_unit(client: AsyncClient):
+    """BUG-098."""
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    data = await foundation(client, admin)
+    refused = await client.post(
+        "/api/v1/purchase-orders", json=po_payload(data, quantity="1.5"), headers=auth(admin)
+    )
+    assert refused.status_code == 422
+    assert refused.json()["error"]["code"] == "quantity_decimals"

@@ -508,6 +508,14 @@ class ProcurementService:
         unit = await self._get(MASTER_MODELS["unit"], item.unit_id, "unit")
         if not unit.is_active:
             raise AppError(422, "inactive_unit", "The selected unit is inactive.")
+        if item.ordered_quantity != item.ordered_quantity.quantize(
+            Decimal(1).scaleb(-(unit.decimal_places or 0))
+        ):
+            raise AppError(
+                422,
+                "quantity_decimals",
+                f"{unit.code} allows {unit.decimal_places or 0} decimal places.",
+            )
         source = (
             await self.repository.get_item(item.loa_item_id)
             if item.loa_item_id
@@ -596,6 +604,14 @@ class ProcurementService:
         )
 
     async def _validate_po_commitments(self, po):
+        # lock the contract items in one fixed order, so two POs sharing items cannot deadlock
+        sources = {(line.loa_item_id, line.variation_line_id) for line in po.lines}
+        for loa_item_id, variation_line_id in sorted(
+            (pair for pair in sources if any(pair)), key=lambda pair: str(pair)
+        ):
+            await self.repository.lock_contract_source(
+                loa_item_id=loa_item_id, variation_line_id=variation_line_id
+            )
         for line in po.lines:
             if not line.loa_item_id and not line.variation_line_id:
                 continue
