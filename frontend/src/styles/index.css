@@ -239,3 +239,5 @@ button.danger:disabled{opacity:.45;cursor:not-allowed}
 .toast button{border:0;background:none;color:#5f554b;font-size:18px;line-height:1;cursor:pointer}
 @keyframes toast-in{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
 .toast-error{border-color:#e3b0aa;border-left-color:#d92d20;background:#fdf1ef;color:#7a1d15}.toast-error .toast-tick{background:#d92d20}
+
+.month-chart{display:flex;align-items:flex-end;gap:10px;height:170px;padding:6px 15px 12px;position:relative}.month-col{flex:1;display:flex;flex-direction:column;align-items:center;height:100%}.month-bars{flex:1;width:100%;display:flex;align-items:flex-end;justify-content:center;gap:3px}.month-bars i{display:block;width:40%;min-height:2px;border-radius:2px 2px 0 0}.month-bars .billed,.month-legend .billed{background:var(--espresso)}.month-bars .collected,.month-legend .collected{background:var(--tan)}.month-col small{font-size:10px;margin-top:4px}.month-legend{position:absolute;top:-24px;right:15px;display:flex;align-items:center;gap:5px;font-size:10px;margin:0}.month-legend i{width:8px;height:8px;border-radius:2px;display:inline-block}

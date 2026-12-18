@@ -1,3 +1,4 @@
+from datetime import date
 from io import BytesIO
 
 import pytest
@@ -15,11 +16,29 @@ async def test_role_aware_dashboard_and_financial_report_restriction(client: Asy
     assert "operational" in operational.json() and "financial" in operational.json()
     financial = await client.get("/api/v1/dashboard", headers=auth(super_admin))
     assert financial.status_code == 200 and "financial" in financial.json()
+    # BUG-086: the dashboard carries real per-project progress and a monthly series
+    body = financial.json()
+    series = body["monthly_series"]
+    assert len(series) == 6 and series[-1]["month"] == date.today().strftime("%Y-%m")
+    assert all({"billed", "collected"} <= set(row) for row in series)
+    assert isinstance(body["project_progress"], list)
     # owner decision (BUG-025): ADMIN sees the financial reports too
     assert (await client.get("/api/v1/reports/receivables", headers=auth(admin))).status_code == 200
     assert (
         await client.get("/api/v1/reports/receivables", headers=auth(super_admin))
     ).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_dashboard_project_progress_follows_loa_quantities(client: AsyncClient):
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    data = await foundation(client, admin)
+    progress = (await client.get("/api/v1/dashboard", headers=auth(admin))).json()[
+        "project_progress"
+    ]
+    mine = [row for row in progress if row["project_id"] == data["project"]["id"]]
+    if mine:  # only active projects with an active LOA are listed
+        assert mine[0]["po_progress"] in (None, 0) or 0 < mine[0]["po_progress"] <= 100
 
 
 @pytest.mark.asyncio

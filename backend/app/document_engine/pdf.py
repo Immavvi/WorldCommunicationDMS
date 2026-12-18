@@ -364,8 +364,8 @@ def render_pdf(document, logo_path=None):
                 Table(
                     [
                         [
-                            _section("Bank Details", bank_text, heading, body, half),
-                            _section("Payment Terms", terms_text, heading, body, half),
+                            _section_parts("Bank Details", bank_text, heading, body, half),
+                            _section_parts("Payment Terms", terms_text, heading, body, half),
                         ]
                     ],
                     colWidths=[half + 1.5 * mm, half + 1.5 * mm],
@@ -654,23 +654,25 @@ def _line_table(document, body, small):
     return table
 
 
-def _section(title, text, heading, body, width):
+def _section_parts(title, text, heading, body, width):
     content = escape(str(text)).replace("\n", "<br/>")
-    return KeepTogether(
-        [
-            Table(
-                [[Paragraph(title, heading)]],
-                colWidths=[width],
-                style=TableStyle(
-                    [
-                        ("BACKGROUND", (0, 0), (-1, -1), BROWN),
-                        ("PADDING", (0, 0), (-1, -1), 6),
-                    ]
-                ),
+    return [
+        Table(
+            [[Paragraph(title, heading)]],
+            colWidths=[width],
+            style=TableStyle(
+                [
+                    ("BACKGROUND", (0, 0), (-1, -1), BROWN),
+                    ("PADDING", (0, 0), (-1, -1), 6),
+                ]
             ),
-            Paragraph(content, body),
-        ]
-    )
+        ),
+        Paragraph(content, body),
+    ]
+
+
+def _section(title, text, heading, body, width):
+    return KeepTogether(_section_parts(title, text, heading, body, width))
 
 
 def _terms_flowables(text, heading, body, width):

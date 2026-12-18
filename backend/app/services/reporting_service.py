@@ -82,7 +82,9 @@ class ReportingService:
                 "unread_notifications": await r.unread(user_id),
             }
         }
+        result["project_progress"] = await self.project_progress()
         if is_super:
+            result["monthly_series"] = await self.monthly_series()
             positions = await self.receivables({})
             payments = await self.report("payments", {}, True, 0, 100000)
             result["financial"] = {
@@ -101,6 +103,88 @@ class ReportingService:
                 ),
             }
         return result
+
+    async def project_progress(self, limit=4):
+        """Per active project: share of the approved LOA quantity that is ordered, received,
+        dispatched and invoiced. Built from the same LOA reconciliation as the LOA report."""
+        projects = (
+            await self.session.scalars(
+                select(Project)
+                .where(Project.is_active.is_(True), Project.status == "ACTIVE")
+                .order_by(Project.created_at.desc())
+                .limit(limit)
+            )
+        ).all()
+        rows = []
+        for project in projects:
+            loas = (
+                await self.session.scalars(
+                    select(Loa).where(Loa.project_id == project.id, Loa.status == "ACTIVE")
+                )
+            ).all()
+            totals = dict.fromkeys(
+                ("approved", "po_committed", "received", "dispatched", "invoiced_quantity"),
+                Decimal(0),
+            )
+            for loa in loas:
+                for line in await self.loa_reconciliation(loa.id, False):
+                    totals["approved"] += line["current_approved_quantity"]
+                    for key in ("po_committed", "received", "dispatched", "invoiced_quantity"):
+                        totals[key] += line[key]
+
+            def percent(value, total=totals["approved"]):
+                return None if total <= 0 else min(round(value * 100 / total), 100)
+
+            rows.append(
+                {
+                    "project_id": project.id,
+                    "loa_number": loas[0].loa_number if loas else None,
+                    "po_progress": percent(totals["po_committed"]),
+                    "received": percent(totals["received"]),
+                    "dispatch": percent(totals["dispatched"]),
+                    "billing": percent(totals["invoiced_quantity"]),
+                }
+            )
+        return rows
+
+    async def monthly_series(self, months=6):
+        """Issued tax-invoice value against confirmed receipts, per calendar month."""
+        today = date.today()
+        year, month = today.year, today.month
+        keys = []
+        for _ in range(months):
+            keys.append((year, month))
+            month -= 1
+            if month == 0:
+                year, month = year - 1, 12
+        keys.reverse()
+        start = date(keys[0][0], keys[0][1], 1)
+        billed = dict.fromkeys(keys, Decimal(0))
+        collected = dict.fromkeys(keys, Decimal(0))
+        for invoice_date, total in (
+            await self.session.execute(
+                select(TaxInvoice.invoice_date, TaxInvoice.grand_total).where(
+                    TaxInvoice.status == "ISSUED", TaxInvoice.invoice_date >= start
+                )
+            )
+        ).all():
+            key = (invoice_date.year, invoice_date.month)
+            if key in billed:
+                billed[key] += total
+        for receipt_date, amount in (
+            await self.session.execute(
+                select(CustomerPayment.receipt_date, CustomerPayment.amount_received).where(
+                    CustomerPayment.status == "CONFIRMED", CustomerPayment.receipt_date >= start
+                )
+            )
+        ).all():
+            key = (receipt_date.year, receipt_date.month)
+            if key in collected:
+                collected[key] += amount
+        return [
+            {"month": f"{y}-{m:02d}", "billed": billed[(y, m)], "collected": collected[(y, m)]}
+            for y, m in keys
+        ]
 
     async def report(self, name, filters, is_super, offset=0, limit=100):
         if name == "receivables":
