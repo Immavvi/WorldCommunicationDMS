@@ -44,7 +44,14 @@ class ContractService:
             )
         if payload.business_scope == "RAILWAY" and payload.railway_division_id is None:
             raise AppError(422, "railway_division_required", "Railway projects require a division.")
-        project = Project(**payload.model_dump())
+        values = payload.model_dump()
+        if values.get("railway_division_id") and not values.get("railway_zone_id"):
+            # the zone follows from the division, so the project is grouped under it
+            division = await self.repository.get_division(values["railway_division_id"])
+            if division is None:
+                raise AppError(422, "invalid_division", "The Railway division does not exist.")
+            values["railway_zone_id"] = division.zone_id
+        project = Project(**values)
         project.code = project.code.upper()
         await self.repository.save(project)
         self.repository.audit(

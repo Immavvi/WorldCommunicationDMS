@@ -7,7 +7,14 @@ from sqlalchemy.orm import selectinload
 
 from app.models.auth import AuditLog
 from app.models.contracts import LoaItem, LoaVariation
-from app.models.master_data import Loa, Party, Project, RailwayAuthority, UnitOfMeasure
+from app.models.master_data import (
+    Loa,
+    Party,
+    Project,
+    RailwayAuthority,
+    RailwayDivision,
+    UnitOfMeasure,
+)
 from app.models.procurement import PurchaseOrder, PurchaseOrderLine
 
 
@@ -38,6 +45,9 @@ class ContractRepository:
         if project_id:
             statement = statement.where(Loa.project_id == project_id)
         return list(await self.session.scalars(statement))
+
+    async def get_division(self, division_id: UUID):
+        return await self.session.get(RailwayDivision, division_id)
 
     async def get_party(self, party_id: UUID) -> Party | None:
         return await self.session.scalar(

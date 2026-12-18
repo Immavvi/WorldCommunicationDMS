@@ -587,3 +587,31 @@ async def test_variation_line_inherits_the_unit_of_a_text_only_item(client: Asyn
     )
     assert none.status_code == 422
     assert none.json()["error"]["code"] == "unit_required"
+
+
+@pytest.mark.asyncio
+async def test_project_zone_follows_its_division(client: AsyncClient) -> None:
+    """BUG-096: a Railway project made by hand is grouped under its division's zone."""
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    zone = await client.post(
+        "/api/v1/master-data/railway-zones",
+        json={"code": "ZN-096", "name": "Zone 096"},
+        headers=auth(admin),
+    )
+    division = await client.post(
+        "/api/v1/master-data/railway-divisions",
+        json={"code": "DV-096", "name": "Division 096", "zone_id": zone.json()["id"]},
+        headers=auth(admin),
+    )
+    project = await client.post(
+        "/api/v1/projects",
+        json={
+            "code": "P-096",
+            "name": "Zone test",
+            "business_scope": "RAILWAY",
+            "railway_division_id": division.json()["id"],
+        },
+        headers=auth(admin),
+    )
+    assert project.status_code == 201, project.text
+    assert project.json()["railway_zone_id"] == zone.json()["id"]
