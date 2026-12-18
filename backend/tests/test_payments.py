@@ -240,3 +240,49 @@ async def test_one_payment_allocates_multiple_invoices(client: AsyncClient):
     )
     assert confirmed.status_code == 200 and len(confirmed.json()["allocations"]) == 2
     assert confirmed.json()["unallocated_amount"] == "0.00"
+
+
+@pytest.mark.asyncio
+async def test_invoice_with_live_payment_cannot_be_cancelled_until_payment_is_reversed(
+    client: AsyncClient,
+):
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
+    data, invoice = await issued_invoice(client, admin, super_admin)
+    payment = (
+        await client.post(
+            "/api/v1/payments", json=payment_payload(data, "424.80"), headers=auth(admin)
+        )
+    ).json()
+    await client.post(
+        f"/api/v1/payments/{payment['id']}/allocations",
+        json={
+            "tax_invoice_id": invoice["id"],
+            "allocated_amount": "424.80",
+            "allocation_date": "2026-08-28",
+        },
+        headers=auth(admin),
+    )
+    await client.post(
+        f"/api/v1/payments/{payment['id']}/actions",
+        json={"action": "CONFIRM", "reason": "bank verified"},
+        headers=auth(super_admin),
+    )
+    blocked = await client.post(
+        f"/api/v1/tax-invoices/{invoice['id']}/actions",
+        json={"action": "CANCEL", "reason": "mistake"},
+        headers=auth(super_admin),
+    )
+    assert blocked.status_code == 409
+    assert blocked.json()["error"]["code"] == "invoice_has_payments"
+    await client.post(
+        f"/api/v1/payments/{payment['id']}/actions",
+        json={"action": "REVERSE", "reason": "bank return"},
+        headers=auth(super_admin),
+    )
+    cancelled = await client.post(
+        f"/api/v1/tax-invoices/{invoice['id']}/actions",
+        json={"action": "CANCEL", "reason": "mistake"},
+        headers=auth(super_admin),
+    )
+    assert cancelled.status_code == 200, cancelled.text

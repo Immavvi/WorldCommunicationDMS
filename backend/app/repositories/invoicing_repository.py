@@ -19,6 +19,7 @@ from app.models.master_data import (
     TermsConditionSet,
     TermsConditionVersion,
 )
+from app.models.payments import CustomerPayment, PaymentAllocation
 from app.repositories.gst_lookup import find_customer_gst
 
 COMMITTED_INVOICE_STATUSES = ("APPROVED", "ISSUED")
@@ -80,6 +81,17 @@ class InvoicingRepository:
         if exclude_invoice_id:
             statement = statement.where(TaxInvoice.id != exclude_invoice_id)
         return await self.session.scalar(statement)
+
+    async def live_payment_count(self, invoice_id: UUID) -> int:
+        """Payments (draft or confirmed) still allocated to the invoice."""
+        return await self.session.scalar(
+            select(func.count(PaymentAllocation.id))
+            .join(CustomerPayment, CustomerPayment.id == PaymentAllocation.payment_id)
+            .where(
+                PaymentAllocation.tax_invoice_id == invoice_id,
+                CustomerPayment.status.in_(("DRAFT", "CONFIRMED")),
+            )
+        )
 
     async def lock_pi_lines(self, ids: list[UUID]):
         await self.session.scalars(

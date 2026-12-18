@@ -336,6 +336,13 @@ class InvoicingService:
             raise AppError(409, "invalid_invoice_transition", "Invoice action is not allowed.")
         if action in {"APPROVE", "ISSUE", "CANCEL"} and not is_super_admin:
             raise AppError(403, "authorization_denied", "SUPER-ADMIN access is required.")
+        if action == "CANCEL" and await self.repository.live_payment_count(invoice.id):
+            raise AppError(
+                409,
+                "invoice_has_payments",
+                "This invoice has payments allocated to it. Reverse or remove those "
+                "payments before cancelling the invoice.",
+            )
         self_approved = False
         if action == "APPROVE":
             self_approved = invoice.created_by_user_id == actor_id  # permitted for a SUPER-ADMIN
