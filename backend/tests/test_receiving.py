@@ -273,3 +273,24 @@ async def test_overreceipt_excess_and_verified_cancellation(client: AsyncClient)
     assert position["accepted_to_date"] == "0.0000"
     restored = (await client.get(f"/api/v1/purchase-orders/{po['id']}", headers=auth(admin))).json()
     assert restored["status"] == "ISSUED"
+
+
+@pytest.mark.asyncio
+async def test_purchase_order_with_live_receipt_cannot_be_cancelled(client: AsyncClient):
+    """BUG-013: cancel is offered on approved POs, but never over received goods."""
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
+    po = await issued_po(client, admin, super_admin, "10")
+    grn = (await receipt(client, admin, po, "4")).json()
+
+    def cancel_po():
+        return client.post(
+            f"/api/v1/purchase-orders/{po['id']}/actions",
+            json={"action": "CANCEL", "reason": "supplier withdrew"},
+            headers=auth(super_admin),
+        )
+
+    blocked = await cancel_po()
+    assert blocked.status_code == 409, blocked.text
+    assert blocked.json()["error"]["code"] == "po_has_receipts"
+    assert (await transition(client, super_admin, grn["id"], "CANCEL")).status_code == 200

@@ -305,6 +305,7 @@ class ProcurementService:
             ("DRAFT", "CANCEL"): "CANCELLED",
             ("SUBMITTED", "CANCEL"): "CANCELLED",
             ("APPROVED", "CANCEL"): "CANCELLED",
+            ("ISSUED", "CANCEL"): "CANCELLED",
         }
         new_status = transitions.get((po.status, action))
         if not new_status:
@@ -313,8 +314,15 @@ class ProcurementService:
             raise AppError(403, "authorization_denied", "SUPER-ADMIN access is required.")
         if action == "REJECT" and not is_super_admin:
             raise AppError(403, "authorization_denied", "SUPER-ADMIN access is required.")
-        if action == "CANCEL" and po.status == "APPROVED" and not is_super_admin:
+        if action == "CANCEL" and po.status in {"APPROVED", "ISSUED"} and not is_super_admin:
             raise AppError(403, "authorization_denied", "SUPER-ADMIN access is required.")
+        if action == "CANCEL" and await self.repository.po_has_live_receipts(po.id):
+            raise AppError(
+                409,
+                "po_has_receipts",
+                "Goods have already been received against this purchase order. "
+                "Cancel those receipts first.",
+            )
         # Owner decision: a SUPER-ADMIN may approve a PO they created, without a reason. The
         # approval is still audited, and it is flagged as a self-approval below.
         self_approved = action == "APPROVE" and po.created_by_user_id == actor_id

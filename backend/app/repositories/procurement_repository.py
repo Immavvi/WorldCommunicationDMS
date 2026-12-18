@@ -83,6 +83,19 @@ class ProcurementRepository:
                 return True
         return False
 
+    async def po_has_live_receipts(self, po_id: UUID) -> bool:
+        from app.models.receiving import MaterialReceipt
+
+        found = await self.session.scalar(
+            select(MaterialReceipt.id)
+            .where(
+                MaterialReceipt.purchase_order_id == po_id,
+                MaterialReceipt.status != "CANCELLED",
+            )
+            .limit(1)
+        )
+        return found is not None
+
     async def delete(self, record) -> None:
         await self.session.delete(record)
         await self.session.flush()
