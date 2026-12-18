@@ -95,10 +95,20 @@ class PaymentService:
         )
         return await self.response(payment.id)
 
-    async def allocate(self, payment_id, payload, actor_id):
+    async def allocate(self, payment_id, payload, actor_id, is_super_admin=False):
         payment = await self._payment(payment_id, lock=True)
-        if payment.status != "DRAFT":
-            raise AppError(409, "payment_immutable", "Allocations can be prepared only in draft.")
+        advance = payment.status == "CONFIRMED"
+        if payment.status != "DRAFT" and not advance:
+            raise AppError(
+                409, "payment_immutable", "Allocations can be prepared only for draft or "
+                "confirmed payments."
+            )
+        if advance and not is_super_admin:
+            raise AppError(
+                403,
+                "authorization_denied",
+                "Only a SUPER-ADMIN can apply the balance of a confirmed receipt to an invoice.",
+            )
         invoice = await self.repository.invoice(payload.tax_invoice_id, lock=True)
         if not invoice or invoice.status != "ISSUED":
             raise AppError(
@@ -115,6 +125,13 @@ class PaymentService:
         existing = next(
             (item for item in payment.allocations if item.tax_invoice_id == invoice.id), None
         )
+        if advance and existing:
+            raise AppError(
+                409,
+                "payment_immutable",
+                "This invoice already has a confirmed allocation from the payment; it cannot be "
+                "changed. Reverse the payment instead.",
+            )
         other_payment_allocated = self._draft_allocated(payment) - (
             existing.allocated_amount if existing else Decimal("0")
         )

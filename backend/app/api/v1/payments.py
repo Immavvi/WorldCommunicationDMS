@@ -77,7 +77,12 @@ async def allocate_payment(
     user: User = Manager,
     service: PaymentService = Depends(get_service),
 ):
-    return await service.allocate(payment_id, payload, user.id)
+    return await service.allocate(
+        payment_id,
+        payload,
+        user.id,
+        any(role.name == "SUPER-ADMIN" for role in user.roles),
+    )
 
 
 @router.delete("/payments/{payment_id}/allocations/{allocation_id}", response_model=PaymentResponse)

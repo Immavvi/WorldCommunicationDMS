@@ -286,3 +286,44 @@ async def test_invoice_with_live_payment_cannot_be_cancelled_until_payment_is_re
         headers=auth(super_admin),
     )
     assert cancelled.status_code == 200, cancelled.text
+
+
+@pytest.mark.asyncio
+async def test_confirmed_advance_can_be_applied_to_a_later_invoice_by_super_admin(
+    client: AsyncClient,
+):
+    """BUG-015: an advance receipt confirmed before any invoice can be allocated later."""
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
+    data, invoice = await issued_invoice(client, admin, super_admin)
+    advance = (
+        await client.post(
+            "/api/v1/payments", json=payment_payload(data, "500.00"), headers=auth(admin)
+        )
+    ).json()
+    confirmed = await client.post(
+        f"/api/v1/payments/{advance['id']}/actions",
+        json={"action": "CONFIRM", "reason": "advance received"},
+        headers=auth(super_admin),
+    )
+    assert confirmed.status_code == 200, confirmed.text
+
+    def allocate(token, amount):
+        return client.post(
+            f"/api/v1/payments/{advance['id']}/allocations",
+            json={
+                "tax_invoice_id": invoice["id"],
+                "allocated_amount": amount,
+                "allocation_date": "2026-08-30",
+            },
+            headers=auth(token),
+        )
+
+    assert (await allocate(admin, "424.80")).status_code == 403
+    assert (await allocate(super_admin, "999.00")).status_code == 409  # more than the balance
+    applied = await allocate(super_admin, "424.80")
+    assert applied.status_code == 200, applied.text
+    position = (await client.get("/api/v1/receivables", headers=auth(super_admin))).json()
+    assert position == [] or position[0]["outstanding_amount"] == "0.00"
+    # The allocation is final: it cannot be altered, only undone by reversing the payment.
+    assert (await allocate(super_admin, "100.00")).status_code == 409
