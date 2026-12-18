@@ -1,4 +1,6 @@
-from fastapi import FastAPI
+import logging
+
+from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -36,6 +38,31 @@ def create_application() -> FastAPI:
                     "details": jsonable_encoder(exc.errors()),
                 }
             },
+        )
+
+    @application.exception_handler(Exception)
+    async def unexpected_error_handler(request: Request, exc: Exception) -> JSONResponse:
+        # Last resort: a readable JSON reply (the browser would otherwise report only
+        # "Failed to fetch" because error pages from this layer carry no CORS headers).
+        logging.getLogger("wcdms").exception(
+            "Unhandled error on %s %s", request.method, request.url.path
+        )
+        headers = {}
+        origin = request.headers.get("origin")
+        if origin and origin in settings.cors_allow_origins:
+            headers["Access-Control-Allow-Origin"] = origin
+            headers["Vary"] = "Origin"
+        return JSONResponse(
+            status_code=500,
+            content={
+                "error": {
+                    "code": "internal_error",
+                    "message": "Something went wrong on the server. Nothing was saved; please try "
+                    "again, and tell the administrator if it keeps happening.",
+                    "details": None,
+                }
+            },
+            headers=headers,
         )
 
     application.include_router(api_router, prefix=settings.api_v1_prefix)
