@@ -516,6 +516,35 @@ def _signature_table(body, width):
 
 
 def _line_table(document, body, small):
+    # Every text cell wraps inside its own column (a long model number or unit must never run
+    # into its neighbour); numbers shrink to fit instead.
+    wrapped = ParagraphStyle("cell-wrap", parent=small, wordWrap="CJK")
+
+
+    def quantity_with_unit(value, unit, width_mm):
+        """Number shrinks to fit on its own line; the unit wraps beneath it."""
+        value = str(value)
+        size = small.fontSize
+        while size > 4 and pdfmetrics.stringWidth(value, small.fontName, size) > width_mm * mm - 14:
+            size -= 0.5
+        style = ParagraphStyle(
+            "cell-qty", parent=small, fontSize=size, leading=size + 1.5, alignment=TA_RIGHT
+        )
+        return Paragraph(f"{escape(value)}<br/>{escape(str(unit or ''))}", style)
+
+    def text(value):
+        return Paragraph(escape(str(value or "-")), wrapped)
+
+    def number(value, width_mm):
+        value = str(value)
+        size = small.fontSize
+        while size > 4 and pdfmetrics.stringWidth(value, small.fontName, size) > width_mm * mm - 14:
+            size -= 0.5
+        style = ParagraphStyle(
+            "cell-number", parent=small, fontSize=size, leading=size + 1.5, alignment=TA_RIGHT
+        )
+        return Paragraph(escape(value), style)
+
     if document.kind == "purchase_order":
         headers = [
             "Sl.",
@@ -534,14 +563,14 @@ def _line_table(document, body, small):
             [
                 line.number,
                 Paragraph(escape(line.description), small),
-                line.oem or "-",
-                line.model or "-",
-                line.hsn or "-",
-                indian_number(line.quantity, 4),
-                line.unit or "-",
-                currency(line.rate),
+                text(line.oem),
+                text(line.model),
+                text(line.hsn),
+                number(indian_number(line.quantity, 4), 22),
+                Paragraph(escape(str(line.unit or "-")), small),
+                number(currency(line.rate), 27),
                 Paragraph(escape(line.gst or "-"), small),
-                currency(line.amount),
+                number(currency(line.amount), 28),
             ]
             for line in document.lines
         ]
@@ -560,11 +589,11 @@ def _line_table(document, body, small):
             [
                 line.number,
                 Paragraph(escape(line.description).replace("\n", "<br/>"), small),
-                line.model or "-",
-                line.hsn or "-",
-                f"{indian_number(line.quantity, 4)} {line.unit}",
-                currency(line.rate),
-                currency(line.amount),
+                text(line.model),
+                text(line.hsn),
+                quantity_with_unit(indian_number(line.quantity, 4), line.unit, 25),
+                number(currency(line.rate), 30),
+                number(currency(line.amount), 35),
             ]
             for line in document.lines
         ]
@@ -575,10 +604,10 @@ def _line_table(document, body, small):
             [
                 line.number,
                 Paragraph(escape(line.description), small),
-                line.model or "-",
-                line.hsn or "-",
-                indian_number(line.quantity, 4),
-                line.unit,
+                text(line.model),
+                text(line.hsn),
+                number(indian_number(line.quantity, 4), 25),
+                Paragraph(escape(str(line.unit or "-")), small),
                 Paragraph(escape(line.remarks or ""), small),
             ]
             for line in document.lines
