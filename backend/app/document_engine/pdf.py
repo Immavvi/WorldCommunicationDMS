@@ -345,37 +345,48 @@ def render_pdf(document, logo_path=None):
                 style=TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP")]),
             )
         )
-    if document.bank:
+    bank_text = (
+        " | ".join(f"{k.replace('_', ' ').title()}: {v}" for k, v in document.bank.items() if v)
+        if document.bank
+        else ""
+    )
+    terms_text = (
+        str(document.payment_terms.get("description") or document.payment_terms.get("name"))
+        if document.payment_terms
+        else ""
+    )
+    if bank_text and terms_text:
+        # side by side, so a one-item invoice does not spill its closing blocks to page 2
+        half = doc.width / 2 - 1.5 * mm
         story.extend(
             [
                 Spacer(1, 3 * mm),
-                _section(
-                    "Bank Details",
-                    " | ".join(
-                        f"{k.replace('_', ' ').title()}: {v}" for k, v in document.bank.items() if v
+                Table(
+                    [
+                        [
+                            _section("Bank Details", bank_text, heading, body, half),
+                            _section("Payment Terms", terms_text, heading, body, half),
+                        ]
+                    ],
+                    colWidths=[half + 1.5 * mm, half + 1.5 * mm],
+                    style=TableStyle(
+                        [
+                            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                            ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                            ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                            ("TOPPADDING", (0, 0), (-1, -1), 0),
+                            ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+                        ]
                     ),
-                    heading,
-                    body,
-                    doc.width,
                 ),
             ]
         )
-    if document.payment_terms:
-        story.extend(
-            [
-                Spacer(1, 3 * mm),
-                _section(
-                    "Payment Terms",
-                    str(
-                        document.payment_terms.get("description")
-                        or document.payment_terms.get("name")
-                    ),
-                    heading,
-                    body,
-                    doc.width,
-                ),
-            ]
-        )
+    else:
+        for heading_text, text in (("Bank Details", bank_text), ("Payment Terms", terms_text)):
+            if text:
+                story.extend(
+                    [Spacer(1, 3 * mm), _section(heading_text, text, heading, body, doc.width)]
+                )
     if document.notes:
         story.extend(
             [Spacer(1, 3 * mm), _section("Notes", document.notes, heading, body, doc.width)]
@@ -501,15 +512,13 @@ def _signature_table(body, width):
         "____________________________<br/>Authorised Signatory"
     )
     table = Table(
-        [[Paragraph(value, signature_style), Paragraph(value, signature_style)]],
-        colWidths=[width / 2] * 2,
-        rowHeights=[25 * mm],
+        [[Paragraph(value, signature_style)]], colWidths=[width / 2], rowHeights=[25 * mm]
     )
+    table.hAlign = "RIGHT"
     table.setStyle(
         TableStyle(
             [
                 ("BOX", (0, 0), (-1, -1), 1.0, BROWN),
-                ("LINEBEFORE", (1, 0), (1, 0), 0.35, TAN),
                 ("BACKGROUND", (0, 0), (-1, -1), IVORY),
                 ("VALIGN", (0, 0), (-1, -1), "TOP"),
                 ("PADDING", (0, 0), (-1, -1), 6),
