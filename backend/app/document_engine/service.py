@@ -39,6 +39,16 @@ class DocumentExportService:
         if record is None:
             raise AppError(404, "document_not_found", "Document does not exist.")
         document = adapter(record)
+        # Drafts are not history yet: older drafts made before the address was captured get the
+        # current company address. Issued documents keep exactly what their snapshot holds.
+        if document.status == "DRAFT" and not document.organization.get("address"):
+            from app.services.organization_snapshot import organization_address_text
+
+            address = await organization_address_text(
+                self.session, getattr(record, "organization_id", None)
+            )
+            if address:
+                document.organization = {**document.organization, "address": address}
         if output_format == "pdf":
             return (
                 render_pdf(document),

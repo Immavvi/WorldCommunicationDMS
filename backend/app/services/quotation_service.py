@@ -27,6 +27,7 @@ from app.repositories.procurement_repository import ProcurementRepository
 from app.repositories.quotation_repository import QuotationRepository
 from app.services.billing_service import ADDRESS_FIELDS, money, snapshot
 from app.services.invoicing_service import gst_snapshot
+from app.services.organization_snapshot import with_address
 from app.services.snapshot_service import contract_snapshot_values
 
 
@@ -99,8 +100,12 @@ class QuotationService:
             tax_mode=automatic_mode,
             place_of_supply_state=state,
             place_of_supply_state_code=state_code,
-            organization_snapshot=snapshot(
-                organization, ("code", "legal_name", "trade_name", "pan", "email", "phone")
+            organization_snapshot=await with_address(
+                self.repository.session,
+                snapshot(
+                    organization, ("code", "legal_name", "trade_name", "pan", "email", "phone")
+                ),
+                organization.id,
             ),
             organization_gst_snapshot=gst_snapshot(gst),
             customer_snapshot=snapshot(

@@ -29,6 +29,7 @@ from app.schemas.procurement import (
     RequirementUpdate,
 )
 from app.services.contract_service import ContractService
+from app.services.organization_snapshot import with_address
 from app.services.snapshot_service import contract_snapshot_values, gst_snapshot_values
 
 MONEY = Decimal("0.01")
@@ -155,8 +156,12 @@ class ProcurementService:
             vendor_snapshot=snapshot(
                 vendor, ("code", "legal_name", "trade_name", "pan", "email", "phone")
             ),
-            organization_snapshot=snapshot(
-                organization, ("code", "legal_name", "trade_name", "pan", "email", "phone")
+            organization_snapshot=await with_address(
+                self.repository.session,
+                snapshot(
+                    organization, ("code", "legal_name", "trade_name", "pan", "email", "phone")
+                ),
+                organization.id,
             ),
             organization_gst_snapshot=gst_snapshot_values(organization_gst),
             billing_address_snapshot=self._address_snapshot(billing),

@@ -26,6 +26,7 @@ from app.models.master_data import (
 from app.repositories.billing_repository import BillingRepository
 from app.repositories.procurement_repository import ProcurementRepository
 from app.schemas.billing import BillablePosition, PiCreate
+from app.services.organization_snapshot import with_address
 from app.services.snapshot_service import contract_snapshot_values, gst_snapshot_values
 
 MONEY = Decimal("0.01")
@@ -139,8 +140,12 @@ class BillingService:
         pi = ProformaInvoice(
             pi_number=await self.numbering.next_number("PROFORMA_INVOICE"),
             created_by_user_id=actor_id,
-            organization_snapshot=snapshot(
-                organization, ("code", "legal_name", "trade_name", "pan", "email", "phone")
+            organization_snapshot=await with_address(
+                self.repository.session,
+                snapshot(
+                    organization, ("code", "legal_name", "trade_name", "pan", "email", "phone")
+                ),
+                organization.id,
             ),
             organization_gst_snapshot=gst_snapshot_values(organization_gst),
             customer_snapshot=snapshot(

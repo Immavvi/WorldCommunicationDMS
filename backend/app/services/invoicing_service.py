@@ -33,6 +33,7 @@ from app.schemas.invoicing import (
     RailwayInvoiceLine,
 )
 from app.services.billing_service import ADDRESS_FIELDS, money, snapshot
+from app.services.organization_snapshot import with_address
 from app.services.snapshot_service import contract_snapshot_values
 
 
@@ -225,8 +226,12 @@ class InvoicingService:
             due_date=payload.invoice_date + timedelta(days=payment.due_days)
             if payment and payment.due_days is not None
             else None,
-            organization_snapshot=snapshot(
-                organization, ("code", "legal_name", "trade_name", "pan", "email", "phone")
+            organization_snapshot=await with_address(
+                self.repository.session,
+                snapshot(
+                    organization, ("code", "legal_name", "trade_name", "pan", "email", "phone")
+                ),
+                organization.id,
             ),
             organization_gst_snapshot=gst_snapshot(gst),
             customer_snapshot=snapshot(

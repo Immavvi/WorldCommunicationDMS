@@ -588,3 +588,21 @@ async def test_railway_invoice_cannot_exceed_loa_value_or_bill_a_closed_loa(clie
     )
     assert refused.status_code == 422
     assert refused.json()["error"]["code"] == "loa_not_open"
+
+
+@pytest.mark.asyncio
+async def test_invoice_header_keeps_the_company_address_in_its_snapshot(client: AsyncClient):
+    """BUG-009: the company address must be captured, so documents print it and keep it."""
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
+    data = await invoice_foundation(client, admin, super_admin)
+    invoice = (
+        await client.post(
+            "/api/v1/tax-invoices", json=invoice_payload(data, "4"), headers=auth(admin)
+        )
+    ).json()
+    assert invoice["organization_snapshot"]["address"]
+    pdf = await client.get(
+        f"/api/v1/documents/tax-invoice/{invoice['id']}/pdf", headers=auth(admin)
+    )
+    assert pdf.status_code == 200

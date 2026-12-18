@@ -21,6 +21,7 @@ from app.repositories.gst_lookup import find_customer_gst
 from app.repositories.procurement_repository import ProcurementRepository
 from app.schemas.dispatch import AcknowledgementCreate, ChallanCreate, DispatchAvailability
 from app.services.contract_service import ContractService
+from app.services.organization_snapshot import with_address
 from app.services.snapshot_service import contract_snapshot_values, gst_snapshot_values
 
 COUNTED_CHALLAN_STATUSES = frozenset({"DISPATCHED", "DELIVERED", "ACKNOWLEDGED"})
@@ -175,9 +176,13 @@ class DispatchService:
             else None,
             delivery_address_snapshot=snapshot(delivery, ADDRESS_FIELDS),
             dispatch_from_snapshot=snapshot(dispatch_from, ADDRESS_FIELDS),
-            organization_snapshot=snapshot(
-                dispatch_from.organization,
-                ("code", "legal_name", "trade_name", "pan", "email", "phone"),
+            organization_snapshot=await with_address(
+                self.repository.session,
+                snapshot(
+                    dispatch_from.organization,
+                    ("code", "legal_name", "trade_name", "pan", "email", "phone"),
+                ),
+                dispatch_from.organization_id,
             ),
             **contract_snapshot_values(project, loa, zone, contract_division),
             lines=lines,
