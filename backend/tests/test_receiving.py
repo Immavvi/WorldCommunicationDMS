@@ -22,7 +22,9 @@ async def master(client, token, resource, data):
     return response.json()
 
 
-async def issued_po(client: AsyncClient, admin: str, super_admin: str, quantity="100"):
+async def issued_po(
+    client: AsyncClient, admin: str, super_admin: str, quantity="100", issue=True
+):
     customer = await master(
         client,
         admin,
@@ -137,6 +139,10 @@ async def issued_po(client: AsyncClient, admin: str, super_admin: str, quantity=
         json={"action": "APPROVE", "reason": "Approved"},
         headers=auth(super_admin),
     )
+    if not issue:
+        return (
+            await client.get(f"/api/v1/purchase-orders/{po['id']}", headers=auth(admin))
+        ).json()
     issued = await client.post(
         f"/api/v1/purchase-orders/{po['id']}/actions",
         json={"action": "ISSUE", "reason": "Issued"},
@@ -323,3 +329,28 @@ async def test_closing_a_part_received_po_frees_the_unreceived_quantity(client: 
         await client.get(f"/api/v1/purchase-orders/{po['id']}", headers=auth(admin))
     ).json()
     assert stored["status"] == "CLOSED"
+
+
+@pytest.mark.asyncio
+async def test_po_received_before_issue_can_still_be_issued(client: AsyncClient):
+    """BUG-053: goods received on an approved PO must not block issuing it."""
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
+    po = await issued_po(client, admin, super_admin, "10", issue=False)
+    grn = (await receipt(client, admin, po, "4")).json()
+    assert (await transition(client, admin, grn["id"], "RECEIVE")).status_code == 200
+    assert (await transition(client, super_admin, grn["id"], "VERIFY")).status_code == 200
+    issue = await client.post(
+        f"/api/v1/purchase-orders/{po['id']}/actions",
+        json={"action": "ISSUE", "reason": "Issued late"},
+        headers=auth(super_admin),
+    )
+    assert issue.status_code == 200, issue.text
+    assert issue.json()["status"] == "PARTIALLY_FULFILLED"
+    assert issue.json()["issued_at"] is not None
+    again = await client.post(
+        f"/api/v1/purchase-orders/{po['id']}/actions",
+        json={"action": "ISSUE", "reason": "twice"},
+        headers=auth(super_admin),
+    )
+    assert again.status_code == 409

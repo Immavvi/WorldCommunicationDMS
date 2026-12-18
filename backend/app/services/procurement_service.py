@@ -322,12 +322,15 @@ class ProcurementService:
             ("SUBMITTED", "CANCEL"): "CANCELLED",
             ("APPROVED", "CANCEL"): "CANCELLED",
             ("ISSUED", "CANCEL"): "CANCELLED",
+            # goods received before issue: issuing only records the date, status is kept
+            ("PARTIALLY_FULFILLED", "ISSUE"): "PARTIALLY_FULFILLED",
+            ("FULFILLED", "ISSUE"): "FULFILLED",
             ("ISSUED", "CLOSE"): "CLOSED",
             ("PARTIALLY_FULFILLED", "CLOSE"): "CLOSED",
             ("FULFILLED", "CLOSE"): "CLOSED",
         }
         new_status = transitions.get((po.status, action))
-        if not new_status:
+        if not new_status or (action == "ISSUE" and po.issued_at and po.status != "APPROVED"):
             raise AppError(409, "invalid_po_transition", "Purchase order action is not allowed.")
         if action in {"APPROVE", "ISSUE", "CLOSE"} and not is_super_admin:
             raise AppError(403, "authorization_denied", "SUPER-ADMIN access is required.")
