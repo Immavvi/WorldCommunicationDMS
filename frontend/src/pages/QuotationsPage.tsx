@@ -10,6 +10,7 @@ import { FormField, FormSection } from "../components/FormField";
 import { useGstStates } from "../components/useGstStates";
 import { QuickAddAddress } from "../components/QuickAddAddress";
 import { PageHero } from "../components/PageHero";
+import { todayLocal } from "../utils/today";
 
 const resources = ["parties", "party-addresses", "organizations", "gst-registrations", "payment-terms", "terms-condition-sets", "products", "units", "railway-zones", "railway-divisions", "railway-authorities", "railway-authority-addresses"];
 const label = (x?: MasterRecord) => String(x?.data.legal_name ?? x?.data.name ?? x?.data.label ?? x?.data.registered_name ?? x?.data.code ?? x?.id ?? "");
@@ -171,7 +172,7 @@ export function QuotationsPage() {
       </FormSection>
 
       <FormSection title="2 · Quotation details">
-        <FormField label="Quotation date *" hint="The date printed on the quotation."><input name="date" type="date" required defaultValue={new Date().toISOString().slice(0, 10)} /></FormField>
+        <FormField label="Quotation date *" hint="The date printed on the quotation."><input name="date" type="date" required defaultValue={todayLocal()} /></FormField>
         <FormField label="Valid until" hint="Last date on which these rates can be accepted."><input name="validity" type="date" /></FormField>
         <FormField label="Subject *" hint="The heading of the quotation, e.g. “Supply and installation of CCTV at Adra yard”." wide><input name="subject" required maxLength={500} /></FormField>
         <FormField label="Reference" hint={railway && !zoneId && !divisionId ? "Select the railway zone and division above to see their LOAs, or write your own reference." : "Pick the LOA / project this quotation refers to, or write your own reference."} wide>

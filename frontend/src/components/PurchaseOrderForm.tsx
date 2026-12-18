@@ -5,6 +5,7 @@ import { ApiError } from "../api/client";
 import { getCommitments, type Commitment } from "../api/procurement";
 import { useAuth } from "../auth/AuthContext";
 import { FormField, FormSection } from "./FormField";
+import { todayLocal } from "../utils/today";
 
 export type PoFormLookups = {
   vendors: MasterRecord[]; organizations: MasterRecord[]; addresses: MasterRecord[]; units: MasterRecord[];
@@ -107,7 +108,7 @@ export function PurchaseOrderForm({ lookups, onCreate, onAddressAdded }: { looku
   return <form onSubmit={submit} className="po-form" aria-label="New purchase order">
     <header className="po-form-head"><h2>New Purchase Order</h2><p>PO number is generated automatically when you save. Fields marked * are required.</p></header>
     <FormSection title="1 · Order details">
-      <FormField label="PO date *"><input name="po_date" type="date" required defaultValue={new Date().toISOString().slice(0, 10)} /></FormField>
+      <FormField label="PO date *"><input name="po_date" type="date" required defaultValue={todayLocal()} /></FormField>
       <FormField label="Delivery due date"><input name="delivery_date" type="date" /></FormField>
       <FormField label="Payment terms"><select name="payment_term_id" defaultValue=""><option value="">— Select —</option>{paymentTerms.map((x) => <option value={x.id} key={x.id}>{label(x)}</option>)}</select></FormField>
       <FormField label="Procurement requirement" hint="Optional; approved requirements of the project"><select aria-label="Procurement requirement" value={requirementId} onChange={(e) => setRequirementId(e.target.value)}><option value="">— None —</option>{requirements.map((x) => <option value={x.id} key={x.id}>{x.requirement_number}</option>)}</select></FormField>

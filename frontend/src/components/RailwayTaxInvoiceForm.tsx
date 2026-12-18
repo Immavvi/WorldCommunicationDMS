@@ -6,6 +6,7 @@ import { createRailwayInvoice, type TaxInvoice } from "../api/invoicing";
 import { listMasterData, type MasterRecord } from "../api/masterData";
 import { QuickAddAddress } from "./QuickAddAddress";
 import { useGstStates } from "./useGstStates";
+import { todayLocal } from "../utils/today";
 
 type Line = { hsn: string; unit: string; quantity: string; rate: string; gst: string };
 const blankLine = (): Line => ({ hsn: "", unit: "LOT", quantity: "1", rate: "", gst: "18" });
@@ -33,7 +34,7 @@ export function RailwayTaxInvoiceForm({ token, onCreated }: { token: string; onC
   const [shipAuthority, setShipAuthority] = useState("");
   const [shipAddress, setShipAddress] = useState("");
   const [stateCode, setStateCode] = useState("");
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(todayLocal());
   const [lines, setLines] = useState<Line[]>([blankLine()]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

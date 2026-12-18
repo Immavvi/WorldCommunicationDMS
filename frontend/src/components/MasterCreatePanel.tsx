@@ -3,6 +3,7 @@ import { FormEvent, useState } from "react";
 import { ApiError } from "../api/client";
 import { CATEGORY_SUGGESTIONS, PRODUCT_TYPE_SUGGESTIONS, TERMS_CONTEXTS } from "./masterOptions";
 import { createMasterData, createTermsVersion, type MasterRecord } from "../api/masterData";
+import { todayLocal } from "../utils/today";
 
 // Standard GST Unit Quantity Codes (UQC) with a sensible number of decimals.
 const UNITS: ReadonlyArray<readonly [string, string, number]> = [
@@ -30,7 +31,7 @@ const HSN = /^(\d{4}|\d{6}|\d{8})$/;
 
 const text = (data: FormData, name: string) => String(data.get(name) ?? "").trim();
 const optional = (data: FormData, name: string) => text(data, name) || null;
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => todayLocal();
 
 type Props = {
   resource: string;

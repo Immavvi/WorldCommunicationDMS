@@ -3,6 +3,7 @@ import { FormEvent, useState } from "react";
 import { createMasterData } from "../api/masterData";
 import { ApiError } from "../api/client";
 import { useGstStates } from "./useGstStates";
+import { todayLocal } from "../utils/today";
 
 const ROLES = [["CUSTOMER", "Customer"], ["VENDOR", "Vendor"], ["OEM", "OEM"]] as const;
 const GSTIN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
@@ -62,7 +63,7 @@ export function PartyCreateForm({ token, canRecordGstin, onCreated }: { token: s
       if (gstin) {
         await createMasterData(token, "gst-registrations", {
           party_id: partyId, gstin, registered_name: legalName, state: state[1], state_code: state[0],
-          effective_from: new Date().toISOString().slice(0, 10), is_default: true,
+          effective_from: todayLocal(), is_default: true,
         });
       }
       form.reset();
