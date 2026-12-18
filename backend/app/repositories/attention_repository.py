@@ -38,6 +38,15 @@ class AttentionRepository:
             )
         )
 
+    async def silenced_keys(self) -> set[str]:
+        """Conditions dismissed or resolved by hand must not come straight back."""
+        rows = await self.session.scalars(
+            select(Alert.dedup_key).where(
+                Alert.status.in_(("DISMISSED", "RESOLVED")), Alert.resolved_by_user_id.is_not(None)
+            )
+        )
+        return set(rows)
+
     async def users_for(self, alert):
         q = select(User).where(User.is_active.is_(True))
         if alert.assigned_user_id:

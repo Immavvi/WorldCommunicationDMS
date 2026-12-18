@@ -77,3 +77,54 @@ async def test_rule_permissions_and_private_notifications(client: AsyncClient):
     )
     assert changed.status_code == 200 and changed.json()["warning_days"] == 14
     assert (await client.post("/api/v1/alerts/evaluate", headers=auth(admin))).status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_dismissed_alert_stays_dismissed_(
+    client: AsyncClient,
+):
+    """BUG-072."""
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
+    _, invoice = await issued_invoice(client, admin, super_admin)
+    async with client._session_factory.begin() as session:  # type: ignore[attr-defined]
+        stored = await session.get(TaxInvoice, UUID(invoice["id"]))
+        stored.due_date = date.today() - timedelta(days=3)
+    await client.post("/api/v1/alerts/evaluate", headers=auth(super_admin))
+    alerts = (await client.get("/api/v1/alerts", headers=auth(super_admin))).json()
+    receivable = next(a for a in alerts if a["alert_type"] == "RECEIVABLE_DUE")
+    dismissed = await client.post(
+        f"/api/v1/alerts/{receivable['id']}/actions",
+        json={"action": "DISMISS", "reason": "customer promised payment"},
+        headers=auth(super_admin),
+    )
+    assert dismissed.status_code == 200, dismissed.text
+    again = await client.post("/api/v1/alerts/evaluate", headers=auth(super_admin))
+    assert again.json()["created"] == 0
+    open_alerts = (
+        await client.get("/api/v1/alerts", params={"status": "OPEN"}, headers=auth(super_admin))
+    ).json()
+    assert not any(a["alert_type"] == "RECEIVABLE_DUE" for a in open_alerts)
+
+
+@pytest.mark.asyncio
+async def test_disabling_an_alert_rule_closes_its_open_alerts(client: AsyncClient):
+    """BUG-073."""
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
+    _, invoice = await issued_invoice(client, admin, super_admin)
+    async with client._session_factory.begin() as session:  # type: ignore[attr-defined]
+        stored = await session.get(TaxInvoice, UUID(invoice["id"]))
+        stored.due_date = date.today() - timedelta(days=3)
+    await client.post("/api/v1/alerts/evaluate", headers=auth(super_admin))
+    rules = (await client.get("/api/v1/alert-rules", headers=auth(admin))).json()
+    rule = next(r for r in rules if r["rule_type"] == "RECEIVABLE_DUE")
+    off = await client.patch(
+        f"/api/v1/alert-rules/{rule['id']}", json={"is_enabled": False}, headers=auth(super_admin)
+    )
+    assert off.status_code == 200, off.text
+    await client.post("/api/v1/alerts/evaluate", headers=auth(super_admin))
+    open_alerts = (
+        await client.get("/api/v1/alerts", params={"status": "OPEN"}, headers=auth(super_admin))
+    ).json()
+    assert not any(a["alert_type"] == "RECEIVABLE_DUE" for a in open_alerts)

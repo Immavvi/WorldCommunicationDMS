@@ -267,9 +267,12 @@ class AttentionService:
 
     async def _sync(self, specs, now, actor):
         active = {a.dedup_key: a for a in await self.repository.active()}
+        silenced = await self.repository.silenced_keys()
         seen = set()
         created = updated = resolved = 0
         for spec in specs:
+            if spec["dedup_key"] in silenced and spec["dedup_key"] not in active:
+                continue
             seen.add(spec["dedup_key"])
             alert = active.get(spec["dedup_key"])
             if alert:
@@ -295,10 +298,16 @@ class AttentionService:
                             action_url=ROUTES.get(alert.source_entity_type),
                         )
                     )
-        evaluated = {s["alert_type"] for s in specs} | {
-            r.rule_type for r in await self.repository.rules() if r.is_enabled
-        }
+        enabled = {r.rule_type for r in await self.repository.rules() if r.is_enabled}
+        evaluated = {s["alert_type"] for s in specs} | enabled
         for key, alert in active.items():
+            if alert.alert_type not in enabled:
+                alert.status = "RESOLVED"
+                alert.resolved_at = now
+                alert.resolution_reason = "The alert rule was switched off."
+                alert.last_evaluated_at = now
+                resolved += 1
+                continue
             if alert.alert_type in evaluated and key not in seen:
                 alert.status = "RESOLVED"
                 alert.resolved_at = now
