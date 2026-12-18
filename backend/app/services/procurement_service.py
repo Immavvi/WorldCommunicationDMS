@@ -435,6 +435,10 @@ class ProcurementService:
                 CommitmentResponse(
                     contractual_item_id=item.contractual_item_id,
                     origin=item.origin,
+                    item_number=item.item_number,
+                    description=item.description,
+                    unit_id=item.unit_id,
+                    hsn_code_id=item.hsn_code_id,
                     approved_quantity=item.current_approved_quantity,
                     committed_quantity=committed,
                     remaining_quantity=item.current_approved_quantity - committed,

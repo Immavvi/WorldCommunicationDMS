@@ -20,7 +20,7 @@ export type PurchaseOrder = {
     sgst_percent: string; igst_percent: string; taxable_amount: string; line_total: string;
     unit_snapshot?: string; model_snapshot?: string | null; hsn_snapshot?: string | null }>;
 };
-export type Commitment = { contractual_item_id: string; origin: string;
+export type Commitment = { contractual_item_id: string; origin: string; item_number?: string | null; description?: string | null; unit_id?: string | null; hsn_code_id?: string | null;
   approved_quantity: string; committed_quantity: string; remaining_quantity: string };
 
 export const listRequirements = (token: string) =>

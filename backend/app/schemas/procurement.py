@@ -229,6 +229,10 @@ class PoDeleteRequest(BaseModel):
 class CommitmentResponse(BaseModel):
     contractual_item_id: UUID
     origin: str
+    item_number: str | None = None
+    description: str | None = None
+    unit_id: UUID | None = None
+    hsn_code_id: UUID | None = None
     approved_quantity: Decimal
     committed_quantity: Decimal
     remaining_quantity: Decimal

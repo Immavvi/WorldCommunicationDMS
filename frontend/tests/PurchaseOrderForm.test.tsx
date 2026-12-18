@@ -72,3 +72,19 @@ test("keeps everything typed when saving the PO fails", async () => {
   expect(screen.getByLabelText("Description 1")).toHaveValue("Kept description");
   expect(screen.getByRole("combobox", { name: "Vendor" })).toHaveValue("v1");
 });
+
+test("LOA items show their names and picking one fills the description and unit", async () => {
+  const { getCommitments } = await import("../src/api/procurement");
+  vi.mocked(getCommitments).mockResolvedValueOnce([
+    { contractual_item_id: "i1", origin: "ORIGINAL_LOA", item_number: "1", description: "Signal cable 6 core", unit_id: "u2", approved_quantity: "100", committed_quantity: "0", remaining_quantity: "100" },
+  ] as never);
+  const withUnits = { ...lookups, units: [rec("u1", { name: "Pairs" }), rec("u2", { name: "Metres" })], loas: [{ id: "l1", project_id: "p1", loa_number: "LOA/1" }] as never };
+  render(<PurchaseOrderForm lookups={withUnits} onCreate={vi.fn()} />);
+  fireEvent.change(screen.getByRole("combobox", { name: "PO project" }), { target: { value: "p1" } });
+  fireEvent.change(screen.getByRole("combobox", { name: "PO LOA" }), { target: { value: "l1" } });
+  const select = await screen.findByLabelText("LOA item 1");
+  expect(await screen.findByRole("option", { name: /Signal cable 6 core \(remaining 100 of 100\)/ })).toBeInTheDocument();
+  fireEvent.change(select, { target: { value: "ORIGINAL_LOA:i1" } });
+  expect(screen.getByLabelText("Description 1")).toHaveValue("Signal cable 6 core");
+  expect(screen.getByLabelText("UOM 1")).toHaveValue("u2");
+});

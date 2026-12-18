@@ -9,9 +9,10 @@ import { FormField, FormSection } from "./FormField";
 export type PoFormLookups = {
   vendors: MasterRecord[]; organizations: MasterRecord[]; addresses: MasterRecord[]; units: MasterRecord[];
   paymentTerms: MasterRecord[]; termsVersions: TermsVersion[]; projects: Project[]; loas: Loa[];
+  hsnCodes?: MasterRecord[]; requirements?: { id: string; requirement_number: string; project_id: string; status: string }[];
 };
-type Row = { description: string; model: string; unit_id: string; quantity: string; rate: string; source: string };
-const blankRow = (unit: string): Row => ({ description: "", model: "", unit_id: unit, quantity: "", rate: "", source: "" });
+type Row = { description: string; model: string; unit_id: string; quantity: string; rate: string; source: string; hsn: string; discount: string };
+const blankRow = (unit: string): Row => ({ description: "", model: "", unit_id: unit, quantity: "", rate: "", source: "", hsn: "", discount: "" });
 const label = (r: MasterRecord) => String(r.data.legal_name ?? r.data.name ?? r.data.label ?? r.id);
 const inr = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const addressText = (r: MasterRecord) => [r.data.address_line_1, r.data.address_line_2, r.data.city, r.data.state, r.data.postal_code].filter(Boolean).join(", ") || label(r);
@@ -19,9 +20,12 @@ const addressText = (r: MasterRecord) => [r.data.address_line_1, r.data.address_
 export function PurchaseOrderForm({ lookups, onCreate, onAddressAdded }: { lookups: PoFormLookups; onCreate: (payload: Record<string, unknown>) => Promise<boolean | void>; onAddressAdded?: () => Promise<void> }) {
   const { token } = useAuth();
   const { vendors, organizations, addresses, units, paymentTerms, termsVersions, projects, loas } = lookups;
+  const hsnCodes = lookups.hsnCodes ?? [];
+  const [requirementId, setRequirementId] = useState("");
   const [vendorId, setVendorId] = useState("");
   const [loaId, setLoaId] = useState("");
   const [projectId, setProjectId] = useState("");
+  const requirements = (lookups.requirements ?? []).filter((r) => r.status === "APPROVED" && (!projectId || r.project_id === projectId));
   const [rows, setRows] = useState<Row[]>([blankRow("")]);
   const [taxMode, setTaxMode] = useState("INTER_STATE");
   const [courier, setCourier] = useState("");
@@ -45,6 +49,15 @@ export function PurchaseOrderForm({ lookups, onCreate, onAddressAdded }: { looku
   useEffect(() => { if (units[0]) setRows((current) => current.map((r) => (r.unit_id ? r : { ...r, unit_id: units[0].id }))); }, [units]);
 
   const setRow = (index: number, patch: Partial<Row>) => setRows((current) => current.map((r, i) => (i === index ? { ...r, ...patch } : r)));
+  function pickSource(index: number, value: string) {
+    const found = commitments.find((x) => `${x.origin}:${x.contractual_item_id}` === value);
+    setRows((current) => current.map((r, i) => (i !== index ? r : {
+      ...r, source: value,
+      description: r.description || found?.description || "",
+      unit_id: found?.unit_id ?? r.unit_id,
+      hsn: found?.hsn_code_id ?? r.hsn,
+    })));
+  }
   const amount = (r: Row) => (Number(r.quantity) || 0) * (Number(r.rate) || 0);
   const subtotal = useMemo(() => rows.reduce((sum, r) => sum + amount(r), 0), [rows]);
   const rate = Number(gstRate) || 0;
@@ -74,20 +87,20 @@ export function PurchaseOrderForm({ lookups, onCreate, onAddressAdded }: { looku
     try {
       const saved = await onCreate({
         po_date: d.get("po_date"), delivery_date: d.get("delivery_date") || undefined, delivery_terms: d.get("delivery_terms") || undefined,
-        vendor_party_id: vendorId, project_id: projectId, loa_id: loaId || undefined,
+        vendor_party_id: vendorId, project_id: projectId, loa_id: loaId || undefined, procurement_requirement_id: requirementId || undefined,
         organization_id: d.get("organization_id"), billing_organization_address_id: d.get("billing_id"), ship_to_organization_address_id: shipId || d.get("shipping_id"),
         payment_term_id: d.get("payment_term_id") || undefined, terms_version_id: d.get("terms_version_id") || undefined,
         special_instructions: d.get("special_instructions") || undefined, tax_mode: taxMode,
         round_off: d.get("round_off") || "0", courier_charges: courier || "0",
         lines: rows.map((r) => {
           const [origin, id] = r.source.split(":");
-          return { description: r.description, model_number: r.model || undefined, unit_id: r.unit_id, ordered_quantity: r.quantity, unit_rate: r.rate,
+          return { description: r.description, model_number: r.model || undefined, unit_id: r.unit_id, ordered_quantity: r.quantity, unit_rate: r.rate, hsn_code_id: r.hsn || undefined, discount_percent: r.discount || "0",
             cgst_percent: intra ? String(rate / 2) : "0", sgst_percent: intra ? String(rate / 2) : "0", igst_percent: intra ? "0" : String(rate),
             ...(origin === "ORIGINAL_LOA" ? { loa_item_id: id } : origin === "VARIATION" ? { variation_line_id: id } : {}) };
         }),
       });
       if (saved === false) return; // keep everything the user typed when saving fails
-      form.reset(); setVendorId(""); setLoaId(""); setProjectId(""); setRows([blankRow(units[0]?.id ?? "")]); setCourier("");
+      form.reset(); setVendorId(""); setLoaId(""); setProjectId(""); setRequirementId(""); setRows([blankRow(units[0]?.id ?? "")]); setCourier("");
     } finally { setBusy(false); }
   }
 
@@ -97,6 +110,7 @@ export function PurchaseOrderForm({ lookups, onCreate, onAddressAdded }: { looku
       <FormField label="PO date *"><input name="po_date" type="date" required defaultValue={new Date().toISOString().slice(0, 10)} /></FormField>
       <FormField label="Delivery due date"><input name="delivery_date" type="date" /></FormField>
       <FormField label="Payment terms"><select name="payment_term_id" defaultValue=""><option value="">— Select —</option>{paymentTerms.map((x) => <option value={x.id} key={x.id}>{label(x)}</option>)}</select></FormField>
+      <FormField label="Procurement requirement" hint="Optional; approved requirements of the project"><select aria-label="Procurement requirement" value={requirementId} onChange={(e) => setRequirementId(e.target.value)}><option value="">— None —</option>{requirements.map((x) => <option value={x.id} key={x.id}>{x.requirement_number}</option>)}</select></FormField>
       <FormField label="Delivery terms" hint="e.g. Ex-Works, FOR Destination"><input name="delivery_terms" maxLength={200} placeholder="Ex-Works" /></FormField>
       <FormField label="Currency"><input value="INR" disabled readOnly /></FormField>
     </FormSection>
@@ -132,15 +146,17 @@ export function PurchaseOrderForm({ lookups, onCreate, onAddressAdded }: { looku
       {loa && <dl className="party-summary"><div><dt>LOA no.</dt><dd>{loa.loa_number}</dd></div>{loa.loa_date ? <div><dt>LOA date</dt><dd>{new Date(loa.loa_date).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</dd></div> : null}</dl>}
     </FormSection>
     <section className="form-section">{units.length === 0 && <p className="form-note">No units of measure yet. Add one (e.g. Pairs, Nos) under Master Data → Units.</p>}<div className="po-items-head"><h3>5 · Items</h3><button type="button" onClick={() => setRows((c) => [...c, blankRow(units[0]?.id ?? "")])}>+ Add item</button></div>
-      <div className="po-items-scroll"><table className="po-items"><thead><tr><th>S.No.</th><th>Description of goods / services *</th><th>Model / Part No.</th><th>UOM *</th><th>Qty *</th><th>Rate (₹) *</th><th className="num">Amount (₹)</th>{loaId && <th>LOA item</th>}<th aria-label="Remove" /></tr></thead>
+      <div className="po-items-scroll"><table className="po-items"><thead><tr><th>S.No.</th><th>Description of goods / services *</th><th>Model / Part No.</th><th>UOM *</th><th>Qty *</th><th>HSN</th><th>Rate (₹) *</th><th>Disc. %</th><th className="num">Amount (₹)</th>{loaId && <th>LOA item</th>}<th aria-label="Remove" /></tr></thead>
         <tbody>{rows.map((r, i) => <tr key={i}><td>{i + 1}</td>
           <td><textarea aria-label={`Description ${i + 1}`} rows={2} required maxLength={2000} value={r.description} onChange={(e) => setRow(i, { description: e.target.value })} /></td>
           <td><input aria-label={`Model ${i + 1}`} maxLength={255} value={r.model} onChange={(e) => setRow(i, { model: e.target.value })} /></td>
           <td><select aria-label={`UOM ${i + 1}`} required value={r.unit_id} onChange={(e) => setRow(i, { unit_id: e.target.value })}>{units.map((x) => <option value={x.id} key={x.id}>{label(x)}</option>)}</select></td>
           <td><input aria-label={`Quantity ${i + 1}`} type="number" min="0" step="0.0001" required value={r.quantity} onChange={(e) => setRow(i, { quantity: e.target.value })} /></td>
+          <td><select aria-label={`HSN ${i + 1}`} value={r.hsn} onChange={(e) => setRow(i, { hsn: e.target.value })}><option value="">—</option>{hsnCodes.map((x) => <option value={x.id} key={x.id}>{String(x.data.code ?? "")}</option>)}</select></td>
           <td><input aria-label={`Rate ${i + 1}`} type="number" min="0" step="0.01" required value={r.rate} onChange={(e) => setRow(i, { rate: e.target.value })} /></td>
+          <td><input aria-label={`Discount ${i + 1}`} type="number" min="0" max="100" step="0.01" value={r.discount} onChange={(e) => setRow(i, { discount: e.target.value })} /></td>
           <td className="num">{inr(amount(r))}</td>
-          {loaId && <td><select aria-label={`LOA item ${i + 1}`} value={r.source} onChange={(e) => setRow(i, { source: e.target.value })}><option value="">Not linked</option>{commitments.map((x) => <option key={x.contractual_item_id} value={`${x.origin}:${x.contractual_item_id}`}>remaining {x.remaining_quantity} of {x.approved_quantity}</option>)}</select></td>}
+          {loaId && <td><select aria-label={`LOA item ${i + 1}`} value={r.source} onChange={(e) => pickSource(i, e.target.value)}><option value="">Not linked</option>{commitments.map((x) => <option key={x.contractual_item_id} value={`${x.origin}:${x.contractual_item_id}`}>{x.item_number ? `${x.item_number} — ` : ""}{(x.description ?? "").slice(0, 60)} (remaining {x.remaining_quantity} of {x.approved_quantity})</option>)}</select></td>}
           <td>{rows.length > 1 && <button type="button" className="row-remove" aria-label={`Remove item ${i + 1}`} onClick={() => setRows((c) => c.filter((_, j) => j !== i))}>✕</button>}</td></tr>)}</tbody></table></div>
     </section>
     <div className="po-lower">
