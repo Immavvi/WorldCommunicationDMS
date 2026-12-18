@@ -1,3 +1,4 @@
+import re
 from decimal import Decimal
 
 
@@ -65,3 +66,26 @@ _STATUS_MARKS = {
 def status_mark(status):
     """Text to stamp on a document in this status, or None when none is needed."""
     return _STATUS_MARKS.get(str(status or "").upper())
+
+
+_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+def sanitized(value):
+    """Strip control characters (which break Excel and PDF text) from every string in a document."""
+    import dataclasses
+
+    if isinstance(value, str):
+        return _CONTROL.sub("", value)
+    if isinstance(value, list):
+        return [sanitized(item) for item in value]
+    if isinstance(value, tuple):
+        return tuple(sanitized(item) for item in value)
+    if isinstance(value, dict):
+        return {key: sanitized(item) for key, item in value.items()}
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        return dataclasses.replace(
+            value,
+            **{f.name: sanitized(getattr(value, f.name)) for f in dataclasses.fields(value)},
+        )
+    return value

@@ -8,7 +8,7 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.page import PageMargins
 
-from app.document_engine.formatting import status_mark
+from app.document_engine.formatting import sanitized, status_mark
 
 BROWN = "5A2D0C"
 IVORY = "FAF7F0"
@@ -29,6 +29,7 @@ TERM_LIMITS = {
 
 def render_excel(document):
     """Render authoritative data using the supplied World Communication visual language."""
+    document = sanitized(document)
     workbook = Workbook()
     sheet = workbook.active
     sheet.title = _sheet_name(document.kind)

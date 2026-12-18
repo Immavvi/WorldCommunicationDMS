@@ -451,3 +451,12 @@ def test_pdf_uses_the_bundled_font_that_has_the_rupee_sign():
     assert (FONT_DIR / "NotoSans-Regular.ttf").exists()
     assert _font() == "WCDMS"
     assert 0x20B9 in pdfmetrics.getFont("WCDMS").face.charToGlyph
+
+
+def test_control_characters_in_text_do_not_break_exports():
+    """BUG-107: odd characters used to make Excel export fail every time."""
+    import dataclasses
+
+    document = dataclasses.replace(sample_document("tax_invoice"), notes="bad\x00\x0b\x1ftext")
+    assert render_pdf(document).startswith(b"%PDF-")
+    assert render_excel(document).startswith(b"PK")

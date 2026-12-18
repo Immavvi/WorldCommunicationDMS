@@ -137,7 +137,7 @@ def quotation(record):
         [
             ("CUSTOMER DETAILS", _party(record.customer_snapshot)),
             ("BILL TO", _address(record.bill_to_snapshot)),
-            ("SHIP TO", _address(record.ship_to_snapshot)),
+            ("SHIP TO", _address(record.ship_to_snapshot or record.bill_to_snapshot)),
             ("RAILWAY AUTHORITY", _party(record.authority_snapshot)),
         ]
         if record.business_scope == "RAILWAY"
@@ -147,7 +147,8 @@ def quotation(record):
                 _party(record.customer_snapshot, getattr(record, "customer_gst_snapshot", None)),
             ),
             ("BILL TO", _address(record.bill_to_snapshot)),
-            ("SHIP TO", _address(record.ship_to_snapshot)),
+            # "same as bill-to" is stored as no ship-to; print the bill-to address
+            ("SHIP TO", _address(record.ship_to_snapshot or record.bill_to_snapshot)),
         ],
         _commercial_lines(record, "quantity", "quoted_rate", before_tax=True),
         True,

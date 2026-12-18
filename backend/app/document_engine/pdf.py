@@ -26,7 +26,7 @@ from reportlab.platypus import (
     TableStyle,
 )
 
-from app.document_engine.formatting import currency, indian_number, status_mark
+from app.document_engine.formatting import currency, indian_number, sanitized, status_mark
 
 BROWN = colors.HexColor("#5A2D0C")
 IVORY = colors.HexColor("#FAF7F0")
@@ -100,6 +100,7 @@ def _font():
 
 
 def render_pdf(document, logo_path=None):
+    document = sanitized(document)
     output = BytesIO()
     width, height = landscape(A4)
     font = _font()
