@@ -35,6 +35,12 @@ def guard(name, user):
         )
 
 
+def _scope_alerts(name, filters, user) -> None:
+    """ADMIN sees only the alerts meant for ADMIN or for them personally."""
+    if name == "alerts" and not any(r.name == SUPER_ADMIN_ROLE for r in user.roles):
+        filters["alert_viewer_user_id"] = user.id
+
+
 @router.get("/dashboard")
 async def dashboard(user: User = Manager, reports: ReportingService = Depends(service)):
     return await reports.dashboard(user.id, sees_finance(user))
@@ -90,6 +96,7 @@ async def report(
     if name not in MODELS and name != "receivables":
         raise AppError(404, "report_not_found", "Report does not exist.")
     guard(name, user)
+    _scope_alerts(name, filters, user)
     return await reports.report(name, filters, sees_finance(user), offset, limit)
 
 
@@ -147,6 +154,7 @@ async def export(
     if name not in MODELS and name != "receivables":
         raise AppError(404, "report_not_found", "Report does not exist.")
     guard(name, user)
+    _scope_alerts(name, filters, user)
     rows = await reports.report(name, filters, sees_finance(user), 0, 10000)
     stream = reports.excel(name, rows)
     reports.session.add(

@@ -44,7 +44,9 @@ async def alerts(
     user: User = Manager,
     service: AttentionService = Depends(get_service),
 ):
+    is_super = any(role.name == SUPER_ADMIN_ROLE for role in user.roles)
     rows = await service.repository.alerts(
+        visible_to_admin_user_id=None if is_super else user.id,
         status=status,
         severity=severity,
         alert_type=alert_type,
@@ -56,13 +58,7 @@ async def alerts(
         offset=offset,
         limit=limit,
     )
-    if any(role.name == SUPER_ADMIN_ROLE for role in user.roles):
-        return rows
-    return [
-        alert
-        for alert in rows
-        if alert.assigned_role == ADMIN_ROLE or alert.assigned_user_id == user.id
-    ]
+    return rows
 
 
 @router.get("/alerts/my-attention", response_model=list[AlertResponse])

@@ -1,6 +1,9 @@
-from sqlalchemy import func, select
+from datetime import UTC, datetime, time, timedelta
+
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import selectinload
 
+from app.core.errors import AppError
 from app.models.attention import Alert, Notification
 from app.models.billing import ProformaInvoice
 from app.models.contracts import LoaVariation
@@ -61,11 +64,27 @@ class ReportingRepository:
             value = filters.get(field)
             if value is not None and hasattr(model, field):
                 q = q.where(getattr(model, field) == value)
+        for field in ("product_id", "oem_party_id"):
+            if filters.get(field) is not None:
+                raise AppError(
+                    422, "unsupported_filter", f"The {name} report cannot be filtered by {field}."
+                )
+        if name == "alerts" and filters.get("alert_viewer_user_id"):
+            q = q.where(
+                or_(
+                    Alert.assigned_role == "ADMIN",
+                    Alert.assigned_user_id == filters["alert_viewer_user_id"],
+                )
+            )
         date_field = DATE_FIELDS[name]
         if filters.get("date_from"):
             q = q.where(date_field >= filters["date_from"])
         if filters.get("date_to"):
-            q = q.where(date_field <= filters["date_to"])
+            end = filters["date_to"]
+            if name == "alerts":  # a date-time column: the end day runs to midnight after it
+                q = q.where(date_field < datetime.combine(end + timedelta(days=1), time.min, UTC))
+            else:
+                q = q.where(date_field <= end)
         return list(
             (
                 await self.session.scalars(

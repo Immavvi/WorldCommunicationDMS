@@ -128,3 +128,31 @@ async def test_report_and_document_exports_are_audited(client: AsyncClient):
     async with client._session_factory() as session:  # type: ignore[attr-defined]
         rows = list(await session.scalars(select(AuditLog).where(AuditLog.action == "export")))
     assert [(r.entity_type, r.entity_id) for r in rows] == [("report", "projects")]
+
+
+@pytest.mark.asyncio
+async def test_unsupported_report_filters_are_refused_and_one_day_alert_range_works(
+    client: AsyncClient,
+):
+    """BUG-115 / BUG-114 / BUG-090."""
+    from datetime import date
+
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
+    refused = await client.get(
+        "/api/v1/reports/purchase-orders",
+        params={"product_id": "00000000-0000-0000-0000-000000000000"},
+        headers=auth(admin),
+    )
+    assert refused.status_code == 422
+    assert refused.json()["error"]["code"] == "unsupported_filter"
+    today = str(date.today())
+    await client.post("/api/v1/alerts/evaluate", headers=auth(super_admin))
+    same_day = await client.get(
+        "/api/v1/reports/alerts",
+        params={"date_from": today, "date_to": today},
+        headers=auth(admin),
+    )
+    assert same_day.status_code == 200
+    everything = await client.get("/api/v1/reports/alerts", headers=auth(admin))
+    assert len(same_day.json()) == len(everything.json())

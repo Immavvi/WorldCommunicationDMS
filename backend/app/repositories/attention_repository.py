@@ -1,4 +1,4 @@
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 
 from app.models.attention import Alert, AlertRule, Notification
 from app.models.auth import AuditLog, Role, User
@@ -16,6 +16,14 @@ class AttentionRepository:
         for key in ("status", "severity", "alert_type", "project_id", "loa_id", "assigned_user_id"):
             if filters.get(key):
                 q = q.where(getattr(Alert, key) == filters[key])
+        if filters.get("visible_to_admin_user_id"):
+            # the role rule belongs in the query: filtering after the page is cut loses rows
+            q = q.where(
+                or_(
+                    Alert.assigned_role == "ADMIN",
+                    Alert.assigned_user_id == filters["visible_to_admin_user_id"],
+                )
+            )
         if filters.get("date_from"):
             q = q.where(Alert.triggered_at >= filters["date_from"])
         if filters.get("date_to"):
