@@ -370,3 +370,16 @@ async def test_pi_gst_split_must_be_equal(client: AsyncClient):
     refused = await client.post("/api/v1/proforma-invoices", json=unequal, headers=auth(admin))
     assert refused.status_code == 422
     assert refused.json()["error"]["code"] == "unequal_gst_split"
+
+
+@pytest.mark.asyncio
+async def test_pi_customer_defaults_to_the_project_customer(client: AsyncClient):
+    """BUG-060: the customer need not be sent when the project (or Railway) already has one."""
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
+    data = await pi_foundation(client, admin, super_admin)
+    body = pi_payload(data)
+    del body["customer_party_id"]
+    created = await client.post("/api/v1/proforma-invoices", json=body, headers=auth(admin))
+    assert created.status_code == 201, created.text
+    assert created.json()["customer_party_id"] == data["customer_id"]

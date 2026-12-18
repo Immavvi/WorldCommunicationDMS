@@ -1,7 +1,7 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
-import { createLoaItem, createVariation, getApprovedPosition, getLoa, listLoaItems, listProjects, listVariations, transitionVariation, type ApprovedPosition, type Loa, type LoaItem, type Project, type Variation } from "../api/contracts";
+import { createLoaItem, createVariation, getApprovedPosition, getLoa, listLoaItems, listProjects, listVariations, transitionVariation, updateLoa, type ApprovedPosition, type Loa, type LoaItem, type Project, type Variation } from "../api/contracts";
 import { ApiError } from "../api/client";
 import { listMasterData, type MasterRecord } from "../api/masterData";
 import { useAuth } from "../auth/AuthContext";
@@ -97,6 +97,7 @@ export function LoaDetailPage() {
           {long && <button type="button" className="loa-d-more" onClick={() => setDescOpen((v) => !v)}>{descOpen ? "Show less" : "Show full description"}</button>}
         </div>
         {loa && <StatusPill status={loa.status} />}
+        {loa?.status === "DRAFT" && token && <button type="button" className="button-primary" onClick={() => { void updateLoa(token, loa.id, { status: "ACTIVE" }).then(load); }}>Mark LOA active</button>}
         {loa && <dl className="loa-d-meta">
           <div><dt>Project</dt><dd>{project ? <><strong>{project.code}</strong><small>{project.name}</small></> : "—"}</dd></div>
           <div><dt>Division</dt><dd>{name(division)}</dd></div>

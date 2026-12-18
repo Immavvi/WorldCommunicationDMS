@@ -83,7 +83,11 @@ class ContractService:
         await self._validate_loa_authorities(
             None, payload.railway_division_id or project.railway_division_id, payload.model_dump()
         )
-        loa = Loa(**payload.model_dump())
+        values = payload.model_dump()
+        if not values.get("railway_division_id"):
+            # a manual LOA belongs to the division of its project
+            values["railway_division_id"] = project.railway_division_id
+        loa = Loa(**values)
         await self.repository.save(loa)
         self.repository.audit(
             actor_id,

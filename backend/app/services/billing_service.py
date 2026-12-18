@@ -89,8 +89,19 @@ class BillingService:
 
     async def create(self, payload: PiCreate, actor_id: UUID):
         project = await self._get(Project, payload.project_id, "project")
+        customer_id = payload.customer_party_id or project.customer_party_id
+        if customer_id is None and payload.business_scope == "RAILWAY":
+            # projects created from an uploaded LOA carry no customer: bill the Railway customer
+            customer_id = await self.repository.railway_customer_id()
+        if customer_id is None:
+            raise AppError(
+                422,
+                "customer_required",
+                "Set a Customer on the project, or add exactly one active Railway customer.",
+            )
+        payload.customer_party_id = customer_id
         if (
-            project.customer_party_id != payload.customer_party_id
+            project.customer_party_id not in (None, customer_id)
             or project.business_scope != payload.business_scope
         ):
             raise AppError(
@@ -487,10 +498,11 @@ class BillingService:
             ship = await self._get(
                 RailwayAuthorityAddress, payload.ship_to_railway_address_id, "ship_to"
             )
+            ship_authority = await self._get(RailwayAuthority, ship.authority_id, "authority")
             if (
                 authority.division_id != division.id
                 or bill.authority_id != authority.id
-                or ship.authority_id != authority.id
+                or ship_authority.division_id != division.id
             ):
                 raise AppError(
                     422,

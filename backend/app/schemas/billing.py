@@ -42,7 +42,7 @@ class PiCreate(BaseModel):
     pi_date: date
     project_id: UUID
     loa_id: UUID | None = None
-    customer_party_id: UUID
+    customer_party_id: UUID | None = None
     business_scope: str = Field(pattern="^(RAILWAY|NON_RAILWAY)$")
     railway_division_id: UUID | None = None
     railway_authority_id: UUID | None = None

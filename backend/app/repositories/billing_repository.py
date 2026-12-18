@@ -8,7 +8,13 @@ from sqlalchemy.orm import selectinload
 from app.models.auth import AuditLog
 from app.models.billing import ProformaInvoice, ProformaInvoiceLine
 from app.models.dispatch import SupplyChallan, SupplyChallanLine
-from app.models.master_data import GstRegistration, Party, RailwayAuthority, TermsConditionVersion
+from app.models.master_data import (
+    GstRegistration,
+    Party,
+    PartyRole,
+    RailwayAuthority,
+    TermsConditionVersion,
+)
 from app.repositories.gst_lookup import find_customer_gst
 
 COMMITTED_PI_STATUSES = ("APPROVED", "ISSUED")
@@ -142,3 +148,18 @@ class BillingRepository:
                 reason=reason,
             )
         )
+
+    async def railway_customer_id(self):
+        """The single active Railway-scope customer party, or None when not unambiguous."""
+        ids = list(
+            await self.session.scalars(
+                select(Party.id)
+                .join(PartyRole)
+                .where(
+                    Party.is_active,
+                    Party.business_scope == "RAILWAY",
+                    PartyRole.role == "CUSTOMER",
+                )
+            )
+        )
+        return ids[0] if len(ids) == 1 else None
