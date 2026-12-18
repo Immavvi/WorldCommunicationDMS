@@ -324,6 +324,65 @@ async def test_railway_original_contract_dispatch_uses_safe_snapshots(client: As
     grn = await receipt(client, admin, po, "5")
     await transition(client, admin, grn.json()["id"], "RECEIVE")
     await transition(client, super_admin, grn.json()["id"], "VERIFY")
+    # BUG-056: a challan cannot go to a division other than the contract's own
+    other_division = await master(
+        client,
+        admin,
+        "railway-divisions",
+        {"code": "OTH-D", "name": "Other Division", "zone_id": zone["id"]},
+    )
+    other_authority = await master(
+        client,
+        admin,
+        "railway-authorities",
+        {
+            "division_id": other_division["id"],
+            "code": "OTH-CONS-D",
+            "name": "Other Consignee",
+            "roles": ["CONSIGNEE"],
+        },
+    )
+    other_address = await master(
+        client,
+        admin,
+        "railway-authority-addresses",
+        {
+            "authority_id": other_authority["id"],
+            "label": "Other Store",
+            "address_line_1": "Other Store",
+            "city": "Kolkata",
+            "state": "West Bengal",
+            "postal_code": "700014",
+        },
+    )
+    wrong_division = await client.post(
+        "/api/v1/supply-challans",
+        json={
+            "challan_date": "2026-08-26",
+            "project_id": project["id"],
+            "loa_id": loa["id"],
+            "business_scope": "RAILWAY",
+            "customer_party_id": customer["id"],
+            "railway_division_id": other_division["id"],
+            "consignee_authority_id": other_authority["id"],
+            "ship_to_railway_address_id": other_address["id"],
+            "dispatch_from_address_id": addresses[1]["id"],
+            "lines": [
+                {
+                    "dispatched_quantity": "5",
+                    "allocations": [
+                        {
+                            "material_receipt_line_id": grn.json()["lines"][0]["id"],
+                            "allocated_quantity": "5",
+                        }
+                    ],
+                }
+            ],
+        },
+        headers=auth(admin),
+    )
+    assert wrong_division.status_code == 422, wrong_division.text
+    assert wrong_division.json()["error"]["code"] == "division_mismatch"
     created = await client.post(
         "/api/v1/supply-challans",
         json={

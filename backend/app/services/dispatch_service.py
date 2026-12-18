@@ -145,9 +145,32 @@ class DispatchService:
             if division_id
             else None
         )
+        contract_division_id = division_id or project.railway_division_id
+        if division is not None and contract_division_id and division.id != contract_division_id:
+            raise AppError(
+                422,
+                "division_mismatch",
+                "The Railway division must be the division of the LOA / project.",
+            )
         dispatch_from = await self._get(
             OrganizationAddress, payload.dispatch_from_address_id, "dispatch_from"
         )
+        inactive = [
+            name
+            for name, record in (
+                ("division", division),
+                ("consignee", consignee),
+                ("delivery address", delivery),
+                ("dispatch-from address", dispatch_from),
+            )
+            if record is not None and getattr(record, "is_active", True) is False
+        ]
+        if inactive:
+            raise AppError(
+                422,
+                "inactive_record",
+                f"Inactive records cannot be used: {', '.join(inactive)}.",
+            )
         lines = [
             await self._build_line(payload, number, line)
             for number, line in enumerate(payload.lines, 1)
