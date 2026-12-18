@@ -357,3 +357,16 @@ async def test_super_admin_can_approve_their_own_proforma_invoice(client: AsyncC
     approved = await action(client, super_admin, pi["id"], "APPROVE")
     assert approved.status_code == 200, approved.text
     assert approved.json()["status"] == "APPROVED"
+
+
+@pytest.mark.asyncio
+async def test_pi_gst_split_must_be_equal(client: AsyncClient):
+    """BUG-058: 9% CGST with 5% SGST is refused."""
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
+    data = await pi_foundation(client, admin, super_admin)
+    unequal = pi_payload(data, "1")
+    unequal["lines"][0]["sgst_percent"] = "5"
+    refused = await client.post("/api/v1/proforma-invoices", json=unequal, headers=auth(admin))
+    assert refused.status_code == 422
+    assert refused.json()["error"]["code"] == "unequal_gst_split"

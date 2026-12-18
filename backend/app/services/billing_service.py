@@ -187,6 +187,7 @@ class BillingService:
             **payload.model_dump(exclude={"lines"}),
         )
         pi.lines = [await self._line(pi, n, item) for n, item in enumerate(payload.lines, 1)]
+        self._validate_tax_split(pi)
         self._totals(pi, payload.round_off)
         await self.repository.save(pi)
         self.repository.audit(
@@ -244,6 +245,7 @@ class BillingService:
         for column in calculated.__mapper__.column_attrs:
             if column.key not in excluded:
                 setattr(line, column.key, getattr(calculated, column.key))
+        self._validate_tax_split(pi)
         self._totals(pi, pi.round_off)
         await self.repository.save(pi)
         self.repository.audit(
@@ -362,6 +364,8 @@ class BillingService:
                 f"{unit_record.code} - {unit_record.symbol}",
             )
             oem = model = challan_number = challan_date = None
+        if not item.supply_challan_line_id and (item.loa_item_id or item.variation_line_id):
+            await self._check_contract_source_belongs(pi, item)
         rate = await self._contract_rate(item.loa_item_id, item.variation_line_id)
         if rate is None:
             rate = item.sales_rate
@@ -394,6 +398,29 @@ class BillingService:
             **item.model_dump(exclude={"description", "hsn_code", "unit_id", "sales_rate"}),
         )
 
+    @staticmethod
+    def _validate_tax_split(pi) -> None:
+        """CGST+SGST (equal halves) within the state, IGST across states - never a mixture."""
+        seller = (pi.organization_gst_snapshot or {}).get("state_code")
+        place = (pi.ship_to_snapshot or {}).get("state_code")
+        for line in pi.lines:
+            if line.cgst_percent != line.sgst_percent:
+                raise AppError(422, "unequal_gst_split", "CGST and SGST rates must be equal.")
+            if line.igst_percent and (line.cgst_percent or line.sgst_percent):
+                raise AppError(
+                    422, "mixed_gst_types", "A line cannot carry both IGST and CGST/SGST."
+                )
+            if not seller or not place:
+                continue
+            if seller == place and line.igst_percent:
+                raise AppError(
+                    422, "gst_type_mismatch", "Supply within the state takes CGST and SGST."
+                )
+            if seller != place and (line.cgst_percent or line.sgst_percent):
+                raise AppError(
+                    422, "gst_type_mismatch", "Supply to another state takes IGST."
+                )
+
     def _totals(self, pi, round_off):
         for field in (
             "subtotal",
@@ -411,6 +438,22 @@ class BillingService:
             pi.taxable_amount + pi.cgst_amount + pi.sgst_amount + pi.igst_amount + pi.round_off
         )
         pi.amount_in_words = inr_amount_in_words(pi.grand_total)
+
+    async def _check_contract_source_belongs(self, pi, item) -> None:
+        """A PI line without a challan may only cite an item of the PI's own LOA."""
+        if pi.loa_id is None:
+            raise AppError(422, "loa_required", "Contract-linked PI lines require an LOA.")
+        if item.loa_item_id:
+            owner = (await self._get(LoaItem, item.loa_item_id, "loa_item")).loa_id
+        else:
+            from app.models.contracts import LoaVariation, LoaVariationLine
+
+            line = await self._get(LoaVariationLine, item.variation_line_id, "variation_line")
+            owner = (await self._get(LoaVariation, line.variation_id, "variation")).loa_id
+        if owner != pi.loa_id:
+            raise AppError(
+                422, "invalid_loa_item", "The contract item does not belong to the PI's LOA."
+            )
 
     async def _validate_quantities(self, pi):
         ids = [line.supply_challan_line_id for line in pi.lines if line.supply_challan_line_id]
