@@ -97,7 +97,7 @@ class PurchaseOrder(Base):
     __table_args__ = (
         CheckConstraint(
             "status IN ('DRAFT','SUBMITTED','APPROVED','ISSUED',"
-            "'PARTIALLY_FULFILLED','FULFILLED','REJECTED','CANCELLED')",
+            "'PARTIALLY_FULFILLED','FULFILLED','CLOSED','REJECTED','CANCELLED')",
             name="ck_purchase_order_status",
         ),
         CheckConstraint(

@@ -58,6 +58,7 @@ export function PurchaseOrderDetailPage() {
       {status === "SUBMITTED" && superAdmin && <><button className="button-primary" onClick={() => void act("APPROVE")}>Approve</button><button className="button-secondary" onClick={() => void act("REJECT")}>Reject</button></>}
       {status === "APPROVED" && superAdmin && <button className="button-primary" onClick={() => void act("ISSUE")}>Issue to vendor</button>}
       {(["DRAFT", "SUBMITTED"].includes(status) || (["APPROVED", "ISSUED"].includes(status) && superAdmin)) && <button className="button-secondary" onClick={() => { if (status === "DRAFT" || status === "SUBMITTED" || window.confirm(`Cancel ${po.po_number}? This cannot be undone.`)) void act("CANCEL"); }}>Cancel order</button>}
+      {["ISSUED", "PARTIALLY_FULFILLED", "FULFILLED"].includes(status) && superAdmin && <button className="button-secondary" onClick={() => { if (window.confirm(`Close ${po.po_number}? Anything not yet received is released, and no more goods can be received against it.`)) void act("CLOSE"); }}>Close order</button>}
       {canDelete && <button type="button" className="danger" onClick={() => setDeleting((v) => !v)}>Delete</button>}
     </div>
     {deleting && <form onSubmit={(e) => void remove(e)} className="delete-panel" role="alertdialog" aria-label="Delete purchase order">

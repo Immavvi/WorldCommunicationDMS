@@ -294,3 +294,32 @@ async def test_purchase_order_with_live_receipt_cannot_be_cancelled(client: Asyn
     assert blocked.status_code == 409, blocked.text
     assert blocked.json()["error"]["code"] == "po_has_receipts"
     assert (await transition(client, super_admin, grn["id"], "CANCEL")).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_closing_a_part_received_po_frees_the_unreceived_quantity(client: AsyncClient):
+    """BUG-052: a PO can be closed; it then commits only the goods actually received."""
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
+    po = await issued_po(client, admin, super_admin, "10")
+    grn = (await receipt(client, admin, po, "4")).json()
+    await transition(client, admin, grn["id"], "RECEIVE")
+    await transition(client, super_admin, grn["id"], "VERIFY")
+
+    def act(token, action):
+        return client.post(
+            f"/api/v1/purchase-orders/{po['id']}/actions",
+            json={"action": action, "reason": "supplier short-supplied"},
+            headers=auth(token),
+        )
+
+    assert (await act(admin, "CLOSE")).status_code == 403
+    closed = await act(super_admin, "CLOSE")
+    assert closed.status_code == 200, closed.text
+    assert closed.json()["status"] == "CLOSED"
+    # A late change to the receipt must not revive the closed order.
+    await transition(client, super_admin, grn["id"], "CANCEL")
+    stored = (
+        await client.get(f"/api/v1/purchase-orders/{po['id']}", headers=auth(admin))
+    ).json()
+    assert stored["status"] == "CLOSED"

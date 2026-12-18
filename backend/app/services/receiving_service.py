@@ -204,6 +204,8 @@ class ReceivingService:
 
     async def _update_po_fulfillment(self, po_id: UUID, actor_id: UUID, receipt_id: UUID):
         po = await self.repository.get_po(po_id, lock=True)
+        if po.status in {"CANCELLED", "CLOSED"}:
+            return  # a cancelled or closed order must not be revived by a late receipt change
         accepted = [Decimal(await self.repository.accepted_quantity(line.id)) for line in po.lines]
         total_accepted = sum(accepted, Decimal("0"))
         if total_accepted == 0:

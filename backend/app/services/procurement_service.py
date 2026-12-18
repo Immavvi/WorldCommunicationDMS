@@ -306,11 +306,14 @@ class ProcurementService:
             ("SUBMITTED", "CANCEL"): "CANCELLED",
             ("APPROVED", "CANCEL"): "CANCELLED",
             ("ISSUED", "CANCEL"): "CANCELLED",
+            ("ISSUED", "CLOSE"): "CLOSED",
+            ("PARTIALLY_FULFILLED", "CLOSE"): "CLOSED",
+            ("FULFILLED", "CLOSE"): "CLOSED",
         }
         new_status = transitions.get((po.status, action))
         if not new_status:
             raise AppError(409, "invalid_po_transition", "Purchase order action is not allowed.")
-        if action in {"APPROVE", "ISSUE"} and not is_super_admin:
+        if action in {"APPROVE", "ISSUE", "CLOSE"} and not is_super_admin:
             raise AppError(403, "authorization_denied", "SUPER-ADMIN access is required.")
         if action == "REJECT" and not is_super_admin:
             raise AppError(403, "authorization_denied", "SUPER-ADMIN access is required.")
@@ -361,7 +364,7 @@ class ProcurementService:
             raise AppError(
                 422, "po_number_mismatch", "Type the purchase order number exactly to confirm."
             )
-        if po.status in {"ISSUED", "PARTIALLY_FULFILLED", "FULFILLED"}:
+        if po.status in {"ISSUED", "PARTIALLY_FULFILLED", "FULFILLED", "CLOSED"}:
             raise AppError(
                 409,
                 "purchase_order_not_deletable",

@@ -177,6 +177,35 @@ class ProcurementRepository:
             statement = statement.where(PurchaseOrderLine.variation_line_id == variation_line_id)
         if exclude_po_id:
             statement = statement.where(PurchaseOrder.id != exclude_po_id)
+        open_orders = await self.session.scalar(statement)
+        return open_orders + await self._closed_received_quantity(
+            loa_item_id=loa_item_id,
+            variation_line_id=variation_line_id,
+            exclude_po_id=exclude_po_id,
+        )
+
+    async def _closed_received_quantity(
+        self, *, loa_item_id, variation_line_id, exclude_po_id=None
+    ):
+        """A CLOSED order still commits what was received and verified, but nothing more."""
+        from app.models.receiving import MaterialReceipt, MaterialReceiptLine
+
+        statement = (
+            select(func.coalesce(func.sum(MaterialReceiptLine.quantity_accepted), 0))
+            .join(MaterialReceipt, MaterialReceipt.id == MaterialReceiptLine.material_receipt_id)
+            .join(
+                PurchaseOrderLine,
+                PurchaseOrderLine.id == MaterialReceiptLine.purchase_order_line_id,
+            )
+            .join(PurchaseOrder, PurchaseOrder.id == PurchaseOrderLine.purchase_order_id)
+            .where(PurchaseOrder.status == "CLOSED", MaterialReceipt.status == "VERIFIED")
+        )
+        if loa_item_id:
+            statement = statement.where(PurchaseOrderLine.loa_item_id == loa_item_id)
+        else:
+            statement = statement.where(PurchaseOrderLine.variation_line_id == variation_line_id)
+        if exclude_po_id:
+            statement = statement.where(PurchaseOrder.id != exclude_po_id)
         return await self.session.scalar(statement)
 
     async def lock_contract_source(

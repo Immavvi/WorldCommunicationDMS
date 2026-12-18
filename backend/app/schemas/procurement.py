@@ -217,7 +217,7 @@ class PurchaseOrderResponse(BaseModel):
 
 
 class WorkflowAction(BaseModel):
-    action: str = Field(pattern="^(SUBMIT|APPROVE|ISSUE|REJECT|CANCEL)$")
+    action: str = Field(pattern="^(SUBMIT|APPROVE|ISSUE|REJECT|CANCEL|CLOSE)$")
     reason: str = Field(min_length=1, max_length=500)
 
 
