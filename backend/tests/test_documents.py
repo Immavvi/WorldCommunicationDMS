@@ -193,6 +193,10 @@ def test_pdf_and_excel_generation_for_document_family(kind, financial):
     values = " ".join(str(cell.value or "") for row in sheet.iter_rows() for cell in row)
     if kind == "quotation":
         assert "DRAFT - NOT AN OFFICIAL ISSUED DOCUMENT" in values
+    if kind == "challan":
+        assert "DISPATCH FROM:" in values and "CONSIGNEE:" in values  # BUG-069
+    if kind == "proforma_invoice":
+        assert "RAILWAY AUTHORITY:" in values
     if financial:
         assert "AMOUNT IN WORDS" in values and "Grand Total" in values
         assert "₹" in sheet["F10"].number_format or any(

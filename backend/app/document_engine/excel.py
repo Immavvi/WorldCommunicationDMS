@@ -185,22 +185,26 @@ def _identity_and_party(sheet, document, row, max_col):
 
 
 def _address_blocks(sheet, document, row, max_col):
-    parties = document.parties[1:] if len(document.parties) > 1 else []
-    left = parties[0] if parties else ("BILL TO", "-")
-    right = parties[1] if len(parties) > 1 else ("SHIP TO", "-")
+    """Every party after the first goes into a two-box row, so none is left off the sheet."""
+    parties = list(document.parties[1:]) or [("BILL TO", "-"), ("SHIP TO", "-")]
+    if len(parties) == 1:
+        parties.append(("SHIP TO", "-"))
     half = max_col // 2
-    end = row + 2
-    sheet.merge_cells(start_row=row, start_column=1, end_row=end, end_column=half)
-    sheet.merge_cells(start_row=row, start_column=half + 1, end_row=end, end_column=max_col)
-    for column, (label, value) in ((1, left), (half + 1, right)):
-        cell = sheet.cell(row, column, f"{label.upper()}:\n{value}")
-        _value(cell, cell.value, bold=True, wrap=True)
-        cell.alignment = Alignment(vertical="top", wrap_text=True)
-    _card(sheet, row, 1, end, half)
-    _card(sheet, row, half + 1, end, max_col)
-    for current in range(row, end + 1):
-        sheet.row_dimensions[current].height = 20
-    return end + 2
+    for index in range(0, len(parties), 2):
+        pair = parties[index : index + 2]
+        end = row + 2
+        sheet.merge_cells(start_row=row, start_column=1, end_row=end, end_column=half)
+        sheet.merge_cells(start_row=row, start_column=half + 1, end_row=end, end_column=max_col)
+        for column, (label, value) in zip((1, half + 1), pair, strict=False):
+            cell = sheet.cell(row, column, f"{label.upper()}:\n{value}")
+            _value(cell, cell.value, bold=True, wrap=True)
+            cell.alignment = Alignment(vertical="top", wrap_text=True)
+        _card(sheet, row, 1, end, half)
+        _card(sheet, row, half + 1, end, max_col)
+        for current in range(row, end + 1):
+            sheet.row_dimensions[current].height = 20
+        row = end + 1
+    return row + 1
 
 
 def _lines(sheet, document, row, max_col):
