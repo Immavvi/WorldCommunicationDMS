@@ -390,12 +390,11 @@ class QuotationService:
 
     async def create_revision(self, quotation_id, reason, actor_id):
         source = await self._quotation(quotation_id)
-        if not source.is_latest or source.status not in {
-            "ISSUED",
-            "ACCEPTED",
-            "REJECTED",
-            "EXPIRED",
-        }:
+        # a cancelled revision may itself be revised, otherwise its quotation is stuck
+        revisable = {"ISSUED", "ACCEPTED", "REJECTED", "EXPIRED"}
+        if source.previous_revision_id:
+            revisable.add("CANCELLED")
+        if not source.is_latest or source.status not in revisable:
             raise AppError(
                 409,
                 "revision_not_allowed",

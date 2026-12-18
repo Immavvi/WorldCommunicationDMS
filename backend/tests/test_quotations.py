@@ -358,3 +358,33 @@ async def test_removing_the_first_quotation_line_renumbers_the_rest(client: Asyn
     after = (await client.get(f"/api/v1/quotations/{quotation['id']}", headers=auth(admin))).json()
     assert [line["line_number"] for line in after["lines"]] == [1]
     assert first_line not in {line["id"] for line in after["lines"]}
+
+
+@pytest.mark.asyncio
+async def test_a_cancelled_revision_can_be_revised_again(client: AsyncClient):
+    """BUG-093: cancelling a revision must not leave the quotation stuck."""
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
+    data = await quotation_foundation(client, admin, super_admin)
+    quotation = (
+        await client.post("/api/v1/quotations", json=quotation_payload(data), headers=auth(admin))
+    ).json()
+    for action, token in (("SUBMIT", admin), ("APPROVE", super_admin), ("ISSUE", super_admin)):
+        assert (await quotation_action(client, token, quotation["id"], action)).status_code == 200
+    revision = (
+        await client.post(
+            f"/api/v1/quotations/{quotation['id']}/revisions",
+            json={"reason": "change"},
+            headers=auth(admin),
+        )
+    ).json()
+    assert (
+        await quotation_action(client, super_admin, revision["id"], "CANCEL")
+    ).status_code == 200
+    again = await client.post(
+        f"/api/v1/quotations/{revision['id']}/revisions",
+        json={"reason": "second try"},
+        headers=auth(admin),
+    )
+    assert again.status_code == 201, again.text
+    assert again.json()["revision_number"] == 2
