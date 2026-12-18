@@ -694,3 +694,14 @@ async def test_requirement_self_approval_and_po_against_requirement_and_unit_rul
     mismatch = await client.post("/api/v1/purchase-orders", json=wrong_unit, headers=auth(admin))
     assert mismatch.status_code == 422
     assert mismatch.json()["error"]["code"] == "unit_mismatch"
+
+
+@pytest.mark.asyncio
+async def test_courier_tax_split_keeps_cgst_and_sgst_equal(client: AsyncClient):
+    """BUG-100: an odd paisa must not make CGST and SGST differ."""
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    data = await foundation(client, admin)
+    body = po_payload(data, quantity="1")
+    body["courier_charges"] = "1100.07"  # 18% = 198.0126 -> halves of 99.01
+    po = (await client.post("/api/v1/purchase-orders", json=body, headers=auth(admin))).json()
+    assert po["cgst_amount"] == po["sgst_amount"]

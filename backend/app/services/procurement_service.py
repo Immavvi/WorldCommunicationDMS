@@ -576,9 +576,11 @@ class ProcurementService:
         po.courier_gst_percent = rate
         po.taxable_amount = money(po.taxable_amount + courier)
         if po.tax_mode == "INTRA_STATE":
-            half = money(courier_tax / Decimal("2"))
+            # CGST and SGST are always equal: round one half, and the total follows it
+            half = money(courier * rate / Decimal("200"))
+            courier_tax = half * 2
             po.cgst_amount = money(po.cgst_amount + half)
-            po.sgst_amount = money(po.sgst_amount + courier_tax - half)
+            po.sgst_amount = money(po.sgst_amount + half)
         else:
             po.igst_amount = money(po.igst_amount + courier_tax)
         po.round_off = money(round_off)
