@@ -7,7 +7,7 @@ import { useAuth } from "../auth/AuthContext";
 const roles = ["SUPER-ADMIN", "ADMIN"] as const;
 
 export function UsersPage() {
-  const { token } = useAuth();
+  const { token, user: currentUser } = useAuth();
   const [users, setUsers] = useState<User[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [selectedUser, setSelectedUser] = useState<string | null>(null);
@@ -28,6 +28,7 @@ export function UsersPage() {
     if (!token) return;
     const form = event.currentTarget;
     const data = new FormData(form);
+    setError(null);
     try {
       await createUser(token, {
         display_name: String(data.get("display_name")),
@@ -43,6 +44,9 @@ export function UsersPage() {
 
   async function updateRole(userId: string, roleName: (typeof roles)[number]) {
     if (!token) return;
+    const who = userId === currentUser?.id ? "YOUR OWN" : "this user's";
+    if (!window.confirm(`Change ${who} role to ${roleName}?`)) { await loadUsers(); return; }
+    setError(null);
     try {
       await assignUserRole(token, userId, roleName);
       await loadUsers();
@@ -53,6 +57,9 @@ export function UsersPage() {
 
   async function updateActive(user: User) {
     if (!token) return;
+    const who = user.id === currentUser?.id ? "YOUR OWN account" : user.email;
+    if (!window.confirm(`${user.is_active ? "Deactivate" : "Activate"} ${who}?`)) return;
+    setError(null);
     try {
       await setUserActive(token, user.id, !user.is_active);
       await loadUsers();
@@ -67,6 +74,7 @@ export function UsersPage() {
     const form = event.currentTarget;
     const password = String(new FormData(form).get("new_password"));
     const reason = String(new FormData(form).get("reason"));
+    setError(null);
     try {
       await resetUserPassword(token, selectedUser, password, reason);
       form.reset();

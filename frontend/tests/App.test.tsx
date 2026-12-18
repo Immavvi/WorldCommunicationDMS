@@ -382,6 +382,7 @@ test("forces a temporary-password user to the password change page", async () =>
 });
 
 test("SUPER-ADMIN can create, deactivate, and reset a user from the register", async () => {
+  vi.spyOn(window, "confirm").mockReturnValue(true); // deactivating now asks first (BUG-088)
   sessionStorage.setItem("wcdms.access-token", "valid-token");
   window.history.replaceState({}, "", "/users");
   mockedGetCurrentUser.mockResolvedValue({
