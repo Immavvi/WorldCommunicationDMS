@@ -12,10 +12,11 @@ async def test_role_aware_dashboard_and_financial_report_restriction(client: Asy
     super_admin = await login(client, "superadmin@example.com", "super-admin-password")
     operational = await client.get("/api/v1/dashboard", headers=auth(admin))
     assert operational.status_code == 200
-    assert "operational" in operational.json() and "financial" not in operational.json()
+    assert "operational" in operational.json() and "financial" in operational.json()
     financial = await client.get("/api/v1/dashboard", headers=auth(super_admin))
     assert financial.status_code == 200 and "financial" in financial.json()
-    assert (await client.get("/api/v1/reports/receivables", headers=auth(admin))).status_code == 403
+    # owner decision (BUG-025): ADMIN sees the financial reports too
+    assert (await client.get("/api/v1/reports/receivables", headers=auth(admin))).status_code == 200
     assert (
         await client.get("/api/v1/reports/receivables", headers=auth(super_admin))
     ).status_code == 200
@@ -35,7 +36,6 @@ async def test_loa_reconciliation_uses_approved_contract_position(client: AsyncC
     assert rows[0]["original_quantity"] == 100
     assert rows[0]["current_approved_quantity"] == 100
     assert rows[0]["remaining_procurement"] == 100
-    assert "contract_rate" not in rows[0]
 
 
 @pytest.mark.asyncio

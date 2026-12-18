@@ -21,22 +21,23 @@ def service(session: AsyncSession = DB_SESSION):
     return ReportingService(ReportingRepository(session))
 
 
-def is_super(user):
-    return any(r.name == SUPER_ADMIN_ROLE for r in user.roles)
+def sees_finance(user) -> bool:
+    """Owner decision (BUG-025): ADMIN and SUPER-ADMIN both see and use the financial data."""
+    return any(r.name in {SUPER_ADMIN_ROLE, ADMIN_ROLE} for r in user.roles)
 
 
 def guard(name, user):
-    if name in FINANCE and not is_super(user):
+    if name in FINANCE and not sees_finance(user):
         raise AppError(
             403,
             "financial_report_denied",
-            "SUPER-ADMIN access is required for this financial report.",
+            "You do not have access to this financial report.",
         )
 
 
 @router.get("/dashboard")
 async def dashboard(user: User = Manager, reports: ReportingService = Depends(service)):
-    return await reports.dashboard(user.id, is_super(user))
+    return await reports.dashboard(user.id, sees_finance(user))
 
 
 def report_filters(
@@ -89,32 +90,32 @@ async def report(
     if name not in MODELS and name != "receivables":
         raise AppError(404, "report_not_found", "Report does not exist.")
     guard(name, user)
-    return await reports.report(name, filters, is_super(user), offset, limit)
+    return await reports.report(name, filters, sees_finance(user), offset, limit)
 
 
 @router.get("/reports/projects/{project_id}/summary")
 async def project_summary(
     project_id: UUID, user: User = Manager, reports: ReportingService = Depends(service)
 ):
-    project = await reports.report("projects", {"project_id": project_id}, is_super(user), 0, 1)
+    project = await reports.report("projects", {"project_id": project_id}, sees_finance(user), 0, 1)
     if not project:
         raise AppError(404, "project_not_found", "Project does not exist.")
     result = {
         "project": project[0],
         "purchase_orders": await reports.report(
-            "purchase-orders", {"project_id": project_id}, is_super(user), 0, 1000
+            "purchase-orders", {"project_id": project_id}, sees_finance(user), 0, 1000
         ),
         "receipts": await reports.report(
-            "receipts", {"project_id": project_id}, is_super(user), 0, 1000
+            "receipts", {"project_id": project_id}, sees_finance(user), 0, 1000
         ),
         "challans": await reports.report(
-            "challans", {"project_id": project_id}, is_super(user), 0, 1000
+            "challans", {"project_id": project_id}, sees_finance(user), 0, 1000
         ),
         "alerts": await reports.report(
-            "alerts", {"project_id": project_id}, is_super(user), 0, 1000
+            "alerts", {"project_id": project_id}, sees_finance(user), 0, 1000
         ),
     }
-    if is_super(user):
+    if sees_finance(user):
         result.update(
             proforma_invoices=await reports.report(
                 "proforma-invoices", {"project_id": project_id}, True, 0, 1000
@@ -133,7 +134,7 @@ async def project_summary(
 async def reconciliation(
     loa_id: UUID, user: User = Manager, reports: ReportingService = Depends(service)
 ):
-    return await reports.loa_reconciliation(loa_id, is_super(user))
+    return await reports.loa_reconciliation(loa_id, sees_finance(user))
 
 
 @router.get("/reports/{name}/export.xlsx")
@@ -146,7 +147,7 @@ async def export(
     if name not in MODELS and name != "receivables":
         raise AppError(404, "report_not_found", "Report does not exist.")
     guard(name, user)
-    rows = await reports.report(name, filters, is_super(user), 0, 10000)
+    rows = await reports.report(name, filters, sees_finance(user), 0, 10000)
     stream = reports.excel(name, rows)
     reports.session.add(
         AuditLog(
