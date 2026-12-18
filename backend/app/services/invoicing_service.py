@@ -210,6 +210,16 @@ class InvoicingService:
         tax_mode = automatic_mode
         payment = await self._optional(PaymentTerm, payload.payment_term_id)
         terms = await self._optional(TermsConditionVersion, payload.terms_version_id)
+        if terms and terms.terms_set.context not in {
+            "INVOICE",
+            "RAILWAY_INVOICE",
+            "RAILWAY",
+            "NON_RAILWAY",
+            "GENERAL",
+        }:
+            raise AppError(
+                422, "invalid_terms_context", "Selected terms are not valid for a Tax Invoice."
+            )
         customer_gst = await self.repository.customer_gst(
             customer.id,
             payload.invoice_date,
