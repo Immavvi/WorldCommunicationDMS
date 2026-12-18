@@ -1872,3 +1872,77 @@ def test_awarded_row_whose_unit_wraps_above_and_below_is_parsed() -> None:
         {"raw": " " * 20 + "to confirm to the system"},
     ]
     assert PdfLoaExtractor._wrapped_unit(lines, 1) == "Per Block Section"
+
+
+# A single-schedule IREPS LOA whose item 1 description ends with the words "tender document."
+# The phrase is part of the item, not the attached tender, so reading must continue.
+_TENDER_PHRASE_IN_ITEM = """
+LOA Number: SYNTH/K-1 / 00999990000999
+Dated: 11/05/2026
+The total cost of the work at the accepted rates works out to Rs. 314.25
+
+        Awarded Quantities And Rates
+  Item Item Desc     Item Item Qty   Unit  Escl. Advt.Value   Bid Rate/  Bid Amount
+  Sno.       Code Qty  Unit   Rate(Rs) (%) (Rs)     Unit Rate  (Rs)
+          Schedule A-Supply of Materials and Execution of work to be
+                                                                          300.00
+        done by the contractor (Item Directory - Not Applicable)
+                   LAYING: Blowing of
+                   synthetic cable
+        1          as per technical         A      10 Metre              10.00 At Par         100.00
+                   specification detailed in
+                   tender document.
+                   Supply of synthetic
+        2          connector as per TS.     A      20 Numbers            10.00 At Par         200.00
+                  Schedule Totals            0.00
+                   Total Value 300.00 4.75 %Above 314.25
+                      Rebate on Total Value
+                                  0.00
+                                                                                           (%)
+                      Net Bid Value     314.25
+"""
+
+
+def test_tender_document_words_inside_an_item_do_not_end_the_boq() -> None:
+    lines = PdfLoaExtractor()._parse_table(_TENDER_PHRASE_IN_ITEM)
+
+    assert [(line.source_serial, line.amount) for line in lines] == [
+        ("1", Decimal("100.00")),
+        ("2", Decimal("200.00")),
+    ]
+
+
+def test_items_short_of_the_printed_total_value_are_never_complete(
+    tmp_path, monkeypatch
+) -> None:
+    # Item 2 is missing: the items add up to 100.00 against a printed Total Value of 300.00.
+    text = _TENDER_PHRASE_IN_ITEM.replace(
+        "        2          connector as per TS.     A      20 Numbers            10.00 At Par"
+        "         200.00\n",
+        "",
+    )
+
+    class Result:
+        stdout = text
+
+    monkeypatch.setattr(
+        "app.services.loa_extraction.subprocess.run", lambda *args, **kwargs: Result()
+    )
+    # The fake PDF has no ruled cells; skip the cell check so only the totals decide.
+    monkeypatch.setattr(PdfLoaExtractor, "_apply_table_cells", lambda *args: None)
+    source = tmp_path / "loa.pdf"
+    source.write_bytes(b"%PDF-test")
+    result = PdfLoaExtractor().extract(source)
+
+    assert [line.extraction_outcome for line in result.lines] == ["EXTRACTED"]
+    assert sum(line.amount for line in result.lines) == Decimal("100.00")
+    reconciliation = result.boq_reconciliation
+    assert reconciliation["complete"] is False
+    assert reconciliation["total_discrepancies"] >= 1
+    detail = next(
+        item
+        for item in reconciliation["discrepancy_details"]
+        if item["kind"] == "SCHEDULE_TOTAL"
+    )
+    assert detail["expected"] == "300.00"
+    assert detail["found"] == "100.00"

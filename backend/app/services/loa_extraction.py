@@ -1240,7 +1240,10 @@ class PdfLoaExtractor:
                 source_kind = "ITEM_BREAKUP"
                 group = "Unlabelled group"
                 continue
-            if source_kind and re.search(r"\bTENDER\s+DOCUMENT\b", value, re.I):
+            # The attached tender starts at its own upper-case heading line. The same words
+            # inside an item ("... as per specification detailed in tender document.") must
+            # not end the BOQ.
+            if source_kind and re.match(r"TENDER\s+DOCUMENT\b", value):
                 flush()
                 attached_tender = True
             schedule_heading = self._schedule_identity(value)
