@@ -1,6 +1,6 @@
 import { announceSessionExpired, describeWrite, notifyError, notifySuccess } from "./notify";
 
-const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "/api/v1";
+export const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "/api/v1";
 
 export class ApiError extends Error {
   constructor(

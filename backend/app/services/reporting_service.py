@@ -197,7 +197,7 @@ class ReportingService:
                     Decimal(0),
                 ),
                 "created_by": x.created_by_user_id,
-                "approved_by": x.approved_by_user_id,
+                "decided_by": x.decided_by_user_id,
             }
         if name == "requirements":
             return {

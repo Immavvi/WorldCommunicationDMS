@@ -50,3 +50,33 @@ async def test_excel_export_valid_headings_numeric_cells_and_no_admin_commercial
     headings = [cell.value for cell in sheet[1]]
     assert {"code", "name", "business_scope", "status"}.issubset(headings)
     assert "grand_total" not in headings and "unit_rate" not in headings
+
+
+@pytest.mark.asyncio
+async def test_variations_report_lists_a_variation_and_exports(client: AsyncClient):
+    """BUG-018: the report used to crash (500) as soon as one variation existed."""
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    data = await foundation(client, admin)
+    created = await client.post(
+        f"/api/v1/loas/{data['loa']['id']}/variations",
+        json={
+            "reference_number": "VAR/REPORT",
+            "variation_date": "2026-08-25",
+            "lines": [
+                {
+                    "description": "Extra item",
+                    "unit_id": data["unit"]["id"],
+                    "direction": "POSITIVE",
+                    "quantity": "3",
+                    "rate": "50",
+                }
+            ],
+        },
+        headers=auth(admin),
+    )
+    assert created.status_code == 201, created.text
+    report = await client.get("/api/v1/reports/variations", headers=auth(admin))
+    assert report.status_code == 200, report.text
+    assert len(report.json()) == 1
+    export = await client.get("/api/v1/reports/variations/export.xlsx", headers=auth(admin))
+    assert export.status_code == 200
