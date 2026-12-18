@@ -634,3 +634,63 @@ async def test_super_admin_can_approve_their_own_purchase_order(client: AsyncCli
         )
         assert response.status_code == 200
     assert response.json()["status"] == "APPROVED"
+
+
+@pytest.mark.asyncio
+async def test_requirement_self_approval_and_po_against_requirement_and_unit_rules(
+    client: AsyncClient,
+):
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
+    data = await foundation(client, admin)
+    requirement = (
+        await client.post(
+            "/api/v1/procurement-requirements",
+            json={
+                "project_id": data["project"]["id"],
+                "loa_id": data["loa"]["id"],
+                "requirement_date": "2026-08-24",
+                "lines": [
+                    {
+                        "description": "Required item",
+                        "unit_id": data["unit"]["id"],
+                        "required_quantity": "50",
+                        "loa_item_id": data["item"]["id"],
+                    }
+                ],
+            },
+            headers=auth(admin),
+        )
+    ).json()
+    url = f"/api/v1/procurement-requirements/{requirement['id']}/actions"
+    submit = await client.post(url, json={"action": "SUBMIT", "reason": "t"}, headers=auth(admin))
+    assert submit.status_code == 200, submit.text
+    denied = await client.post(url, json={"action": "APPROVE", "reason": "t"}, headers=auth(admin))
+    assert denied.status_code == 403
+
+    body = po_payload(data, quantity="10")
+    body["procurement_requirement_id"] = requirement["id"]
+    unapproved = await client.post("/api/v1/purchase-orders", json=body, headers=auth(admin))
+    assert unapproved.status_code == 422
+    assert unapproved.json()["error"]["code"] == "requirement_not_approved"
+
+    approved = await client.post(
+        url, json={"action": "APPROVE", "reason": "t"}, headers=auth(super_admin)
+    )
+    assert approved.status_code == 200, approved.text
+    too_many = po_payload(data, quantity="60")
+    too_many["procurement_requirement_id"] = requirement["id"]
+    over = await client.post("/api/v1/purchase-orders", json=too_many, headers=auth(admin))
+    assert over.status_code == 422
+    assert over.json()["error"]["code"] == "requirement_quantity_exceeded"
+    ok = await client.post("/api/v1/purchase-orders", json=body, headers=auth(admin))
+    assert ok.status_code == 201, ok.text
+
+    metre = await master(
+        client, admin, "units", {"code": "MTR-P5", "name": "Metre P5", "symbol": "m"}
+    )
+    wrong_unit = po_payload(data)
+    wrong_unit["lines"][0]["unit_id"] = metre["id"]
+    mismatch = await client.post("/api/v1/purchase-orders", json=wrong_unit, headers=auth(admin))
+    assert mismatch.status_code == 422
+    assert mismatch.json()["error"]["code"] == "unit_mismatch"

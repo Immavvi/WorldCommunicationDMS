@@ -146,6 +146,9 @@ class ProcurementRepository:
             .order_by(GstRegistration.is_default.desc(), GstRegistration.effective_from.desc())
         )
 
+    async def get_item(self, item_id: UUID):
+        return await self.session.get(LoaItem, item_id)
+
     async def get_variation_line(self, line_id: UUID):
         return await self.session.scalar(
             select(LoaVariationLine)
@@ -156,6 +159,24 @@ class ProcurementRepository:
                 LoaVariation.status.in_(("APPROVED", "APPLIED")),
             )
         )
+
+    async def requirement_ordered_quantity(
+        self, requirement_id: UUID, *, loa_item_id, variation_line_id
+    ):
+        """Quantity already placed on live POs against one requirement line's contract source."""
+        statement = (
+            select(func.coalesce(func.sum(PurchaseOrderLine.ordered_quantity), 0))
+            .join(PurchaseOrder)
+            .where(
+                PurchaseOrder.procurement_requirement_id == requirement_id,
+                PurchaseOrder.status.notin_(("REJECTED", "CANCELLED")),
+            )
+        )
+        if loa_item_id:
+            statement = statement.where(PurchaseOrderLine.loa_item_id == loa_item_id)
+        else:
+            statement = statement.where(PurchaseOrderLine.variation_line_id == variation_line_id)
+        return await self.session.scalar(statement)
 
     async def committed_quantity(
         self,

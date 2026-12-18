@@ -126,8 +126,14 @@ class ProcurementService:
             if payload.procurement_requirement_id
             else None
         )
+        if requirement_record is not None:
+            await self._validate_requirement(requirement_record, project.id, payload)
         vendor_gst = await self.repository.party_gst(vendor.id, payload.po_date)
         organization_gst = await self.repository.organization_gst(organization.id, payload.po_date)
+        self._validate_tax_mode(payload.tax_mode, vendor_gst, organization_gst)
+        for record, code in ((billing, "billing_address"), (shipping, "shipping_address")):
+            if not record.is_active:
+                raise AppError(422, f"inactive_{code}", "The selected address is inactive.")
         vendor_address = next(
             (
                 address
@@ -200,7 +206,12 @@ class ProcurementService:
         return await self.repository.get_po(po.id)
 
     async def transition_requirement(
-        self, requirement_id: UUID, action: str, reason: str, actor_id: UUID
+        self,
+        requirement_id: UUID,
+        action: str,
+        reason: str,
+        actor_id: UUID,
+        is_super_admin: bool = False,
     ):
         record = await self.repository.get_requirement(requirement_id)
         if record is None:
@@ -217,6 +228,11 @@ class ProcurementService:
             raise AppError(
                 409, "invalid_requirement_transition", "Requirement action is not allowed."
             )
+        self_approved = action == "APPROVE" and record.requested_by_user_id == actor_id
+        if self_approved and not is_super_admin:
+            raise AppError(
+                403, "self_approval_denied", "The requirement creator cannot approve it."
+            )
         old = record.status
         record.status = new_status
         await self.repository.save(record)
@@ -226,7 +242,7 @@ class ProcurementService:
             "procurement_requirement",
             record.id,
             {"status": old},
-            {"status": new_status},
+            {"status": new_status, **({"self_approved": True} if self_approved else {})},
             reason,
         )
         return await self.repository.get_requirement(record.id)
@@ -421,9 +437,75 @@ class ProcurementService:
             )
         return result
 
+    async def _validate_requirement(self, requirement, project_id, payload) -> None:
+        if requirement.status != "APPROVED":
+            raise AppError(
+                422, "requirement_not_approved", "The procurement requirement is not approved."
+            )
+        if requirement.project_id != project_id or (
+            requirement.loa_id and requirement.loa_id != payload.loa_id
+        ):
+            raise AppError(
+                422,
+                "requirement_mismatch",
+                "The procurement requirement belongs to a different project or LOA.",
+            )
+        for line in payload.lines:
+            wanted = next(
+                (
+                    r
+                    for r in requirement.lines
+                    if (line.loa_item_id and r.loa_item_id == line.loa_item_id)
+                    or (line.variation_line_id and r.variation_line_id == line.variation_line_id)
+                ),
+                None,
+            )
+            if wanted is None:
+                continue
+            already = await self.repository.requirement_ordered_quantity(
+                requirement.id,
+                loa_item_id=line.loa_item_id,
+                variation_line_id=line.variation_line_id,
+            )
+            if Decimal(already) + line.ordered_quantity > wanted.required_quantity:
+                raise AppError(
+                    422,
+                    "requirement_quantity_exceeded",
+                    "The PO quantity exceeds the quantity required by the requirement.",
+                )
+
+    @staticmethod
+    def _validate_tax_mode(tax_mode, vendor_gst, organization_gst) -> None:
+        if vendor_gst is None or organization_gst is None:
+            return
+        vendor_state = (vendor_gst.gstin or "")[:2]
+        buyer_state = organization_gst.state_code
+        if not vendor_state or not buyer_state:
+            return
+        expected = "INTRA_STATE" if vendor_state == buyer_state else "INTER_STATE"
+        if tax_mode != expected:
+            raise AppError(
+                422,
+                "tax_mode_state_mismatch",
+                f"Vendor and buyer states require {expected.replace('_', '-').lower()} GST.",
+            )
+
     async def _build_po_line(self, po, number, item):
         await self._validate_contract_source(po.loa_id, item.loa_item_id, item.variation_line_id)
         unit = await self._get(MASTER_MODELS["unit"], item.unit_id, "unit")
+        if not unit.is_active:
+            raise AppError(422, "inactive_unit", "The selected unit is inactive.")
+        source = (
+            await self.repository.get_item(item.loa_item_id)
+            if item.loa_item_id
+            else await self.repository.get_variation_line(item.variation_line_id)
+        )
+        if source is not None and source.unit_id != item.unit_id:
+            raise AppError(
+                422,
+                "unit_mismatch",
+                "The PO line unit must match the unit of the LOA item.",
+            )
         hsn = await self._optional("hsn", item.hsn_code_id)
         product_model = (
             await self._get(ProductModel, item.product_model_id, "product_model")

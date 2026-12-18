@@ -79,7 +79,10 @@ async def requirement_action(
     user: User = Manager,
     service: ProcurementService = Depends(get_service),
 ):
-    return await service.transition_requirement(record_id, payload.action, payload.reason, user.id)
+    is_super_admin = any(role.name == SUPER_ADMIN_ROLE for role in user.roles)
+    return await service.transition_requirement(
+        record_id, payload.action, payload.reason, user.id, is_super_admin
+    )
 
 
 @router.get("/purchase-orders", response_model=list[PurchaseOrderResponse])
