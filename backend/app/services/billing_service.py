@@ -27,6 +27,7 @@ from app.repositories.billing_repository import BillingRepository
 from app.repositories.procurement_repository import ProcurementRepository
 from app.schemas.billing import BillablePosition, PiCreate
 from app.services.organization_snapshot import with_address
+from app.services.rounding import rupee_round_off
 from app.services.snapshot_service import contract_snapshot_values, gst_snapshot_values
 
 MONEY = Decimal("0.01")
@@ -444,10 +445,13 @@ class BillingService:
             setattr(
                 pi, field, money(sum((getattr(line, field) for line in pi.lines), Decimal("0")))
             )
-        pi.round_off = money(round_off)
+        pi.round_off = Decimal("0")
         pi.grand_total = money(
             pi.taxable_amount + pi.cgst_amount + pi.sgst_amount + pi.igst_amount + pi.round_off
         )
+        # the total is always taken to the nearest whole rupee
+        pi.round_off = rupee_round_off(pi.grand_total)
+        pi.grand_total = money(pi.grand_total + pi.round_off)
         pi.amount_in_words = inr_amount_in_words(pi.grand_total)
 
     async def _check_contract_source_belongs(self, pi, item) -> None:

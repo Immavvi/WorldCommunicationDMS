@@ -250,8 +250,8 @@ async def test_pi_totals_snapshots_workflow_and_billable_quantity(client: AsyncC
     assert pi["discount_amount"] == "40.00"
     assert pi["taxable_amount"] == "360.00"
     assert pi["cgst_amount"] == "32.40" and pi["sgst_amount"] == "32.40"
-    assert pi["grand_total"] == "424.80"
-    assert pi["amount_in_words"] == "Indian Rupees Four Hundred Twenty Four and Eighty Paise Only"
+    assert pi["grand_total"] == "425.00"
+    assert pi["amount_in_words"] == "Indian Rupees Four Hundred Twenty Five Only"
     assert pi["bank_snapshot"]["account_number"] == "1234567890"
     assert pi["terms_snapshot"]["content"] == "Payment and delivery terms."
     assert "vendor_snapshot" not in created.text.lower()

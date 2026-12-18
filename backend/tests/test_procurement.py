@@ -202,7 +202,7 @@ async def test_requirement_po_totals_numbering_snapshots_and_workflow(client: As
     assert po["discount_amount"] == "133.32"
     assert po["taxable_amount"] == "1199.88"
     assert po["cgst_amount"] == "107.99" and po["sgst_amount"] == "107.99"
-    assert po["grand_total"] == "1415.86"
+    assert po["grand_total"] == "1416.00"
     assert po["shipping_address_snapshot"]["address_line_1"] == "Old warehouse"
     assert po["vendor_snapshot"]["legal_name"] == "Original Vendor"
     assert po["project_name_snapshot"] == "Procurement Project"

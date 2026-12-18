@@ -119,9 +119,9 @@ async def test_invoice_snapshots_auto_tax_due_date_workflow_and_traceability(cli
     assert invoice["due_date"] == "2026-09-26"
     assert invoice["taxable_amount"] == "360.00"
     assert invoice["cgst_amount"] == "32.40" and invoice["sgst_amount"] == "32.40"
-    assert invoice["grand_total"] == "424.80"
+    assert invoice["grand_total"] == "425.00"
     assert (
-        invoice["amount_in_words"] == "Indian Rupees Four Hundred Twenty Four and Eighty Paise Only"
+        invoice["amount_in_words"] == "Indian Rupees Four Hundred Twenty Five Only"
     )
     line = invoice["lines"][0]
     assert line["proforma_invoice_line_id"] == data["pi"]["lines"][0]["id"]

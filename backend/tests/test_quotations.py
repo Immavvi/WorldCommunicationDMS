@@ -107,8 +107,8 @@ async def test_non_railway_quotation_calculation_snapshots_workflow_and_revision
     assert quotation["discount_amount"] == "25.00"
     assert quotation["taxable_amount"] == "425.00"
     assert quotation["cgst_amount"] == "38.25" and quotation["sgst_amount"] == "38.25"
-    assert quotation["grand_total"] == "501.50"
-    assert "Five Hundred One" in quotation["amount_in_words"]
+    assert quotation["grand_total"] == "502.00"
+    assert "Five Hundred Two" in quotation["amount_in_words"]
     assert quotation["payment_terms_snapshot"]["code"] == data["payment"]["data"]["code"]
     assert quotation["terms_snapshot"]["content"]
     assert "vendor" not in created.text.lower() and "purchase_rate" not in created.text.lower()

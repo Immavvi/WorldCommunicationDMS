@@ -25,7 +25,7 @@ async def issued_invoice(client, admin, super_admin, quantity="4"):
     return data, invoice
 
 
-def payment_payload(data, amount="424.80"):
+def payment_payload(data, amount="425.00"):
     return {
         "receipt_date": "2026-08-28",
         "customer_party_id": data["customer_id"],
@@ -82,7 +82,7 @@ async def test_partial_payment_confirmation_receivable_and_reversal(client: Asyn
     assert confirmed.status_code == 200
     position = (await client.get("/api/v1/receivables", headers=auth(admin))).json()[0]
     assert position["received_amount"] == "200.00"
-    assert position["outstanding_amount"] == "224.80"
+    assert position["outstanding_amount"] == "225.00"
     assert position["payment_status"] == "PARTIALLY_PAID"
     reversed_payment = await client.post(
         f"/api/v1/payments/{payment['id']}/actions",
@@ -163,7 +163,7 @@ async def test_multiple_payments_paid_overdue_history_and_cross_customer(client:
     assert (await client.get("/api/v1/receivables", headers=auth(admin))).json()[0][
         "payment_status"
     ] == "OVERDUE"
-    for index, amount in enumerate(("200.00", "224.80"), start=1):
+    for index, amount in enumerate(("200.00", "225.00"), start=1):
         payload = payment_payload(data, amount)
         payload["transaction_reference"] = f"UTR-MULTI-{index}"
         payment = (await client.post("/api/v1/payments", json=payload, headers=auth(admin))).json()
@@ -207,7 +207,9 @@ async def test_one_payment_allocates_multiple_invoices(client: AsyncClient):
         for _ in range(2)
     ]
     payment = (
-        await client.post("/api/v1/payments", json=payment_payload(data), headers=auth(admin))
+        await client.post(
+            "/api/v1/payments", json=payment_payload(data, "424.00"), headers=auth(admin)
+        )
     ).json()
     invalid = await client.post(
         f"/api/v1/payments/{payment['id']}/allocations",
@@ -227,7 +229,7 @@ async def test_one_payment_allocates_multiple_invoices(client: AsyncClient):
             f"/api/v1/payments/{payment['id']}/allocations",
             json={
                 "tax_invoice_id": invoice["id"],
-                "allocated_amount": "212.40",
+                "allocated_amount": "212.00",
                 "allocation_date": "2026-08-28",
             },
             headers=auth(admin),
@@ -251,14 +253,14 @@ async def test_invoice_with_live_payment_cannot_be_cancelled_until_payment_is_re
     data, invoice = await issued_invoice(client, admin, super_admin)
     payment = (
         await client.post(
-            "/api/v1/payments", json=payment_payload(data, "424.80"), headers=auth(admin)
+            "/api/v1/payments", json=payment_payload(data, "425.00"), headers=auth(admin)
         )
     ).json()
     await client.post(
         f"/api/v1/payments/{payment['id']}/allocations",
         json={
             "tax_invoice_id": invoice["id"],
-            "allocated_amount": "424.80",
+            "allocated_amount": "425.00",
             "allocation_date": "2026-08-28",
         },
         headers=auth(admin),
@@ -319,9 +321,9 @@ async def test_confirmed_advance_can_be_applied_to_a_later_invoice_by_super_admi
             headers=auth(token),
         )
 
-    assert (await allocate(admin, "424.80")).status_code == 403
+    assert (await allocate(admin, "425.00")).status_code == 403
     assert (await allocate(super_admin, "999.00")).status_code == 409  # more than the balance
-    applied = await allocate(super_admin, "424.80")
+    applied = await allocate(super_admin, "425.00")
     assert applied.status_code == 200, applied.text
     position = (await client.get("/api/v1/receivables", headers=auth(super_admin))).json()
     assert position == [] or position[0]["outstanding_amount"] == "0.00"

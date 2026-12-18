@@ -30,6 +30,7 @@ from app.schemas.procurement import (
 )
 from app.services.contract_service import ContractService
 from app.services.organization_snapshot import with_address
+from app.services.rounding import rupee_round_off
 from app.services.snapshot_service import contract_snapshot_values, gst_snapshot_values
 
 MONEY = Decimal("0.01")
@@ -595,13 +596,16 @@ class ProcurementService:
             po.sgst_amount = money(po.sgst_amount + half)
         else:
             po.igst_amount = money(po.igst_amount + courier_tax)
-        po.round_off = money(round_off)
+        po.round_off = Decimal("0")
         po.grand_total = money(
             sum((line.line_total for line in po.lines), Decimal("0"))
             + courier
             + courier_tax
             + po.round_off
         )
+        # the total is always taken to the nearest whole rupee
+        po.round_off = rupee_round_off(po.grand_total)
+        po.grand_total = money(po.grand_total + po.round_off)
 
     async def _validate_po_commitments(self, po):
         # lock the contract items in one fixed order, so two POs sharing items cannot deadlock

@@ -34,6 +34,7 @@ from app.schemas.invoicing import (
 )
 from app.services.billing_service import ADDRESS_FIELDS, money, snapshot
 from app.services.organization_snapshot import with_address
+from app.services.rounding import rupee_round_off
 from app.services.snapshot_service import contract_snapshot_values
 
 
@@ -575,7 +576,7 @@ class InvoicingService:
                 field,
                 money(sum((getattr(line, field) for line in invoice.lines), Decimal("0"))),
             )
-        invoice.round_off = money(round_off)
+        invoice.round_off = Decimal("0")
         invoice.grand_total = money(
             invoice.taxable_amount
             + invoice.cgst_amount
@@ -583,6 +584,9 @@ class InvoicingService:
             + invoice.igst_amount
             + invoice.round_off
         )
+        # the total is always taken to the nearest whole rupee
+        invoice.round_off = rupee_round_off(invoice.grand_total)
+        invoice.grand_total = money(invoice.grand_total + invoice.round_off)
         invoice.amount_in_words = inr_amount_in_words(invoice.grand_total)
 
     async def _validate_quantities(self, invoice):

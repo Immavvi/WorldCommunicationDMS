@@ -28,6 +28,7 @@ from app.repositories.quotation_repository import QuotationRepository
 from app.services.billing_service import ADDRESS_FIELDS, money, snapshot
 from app.services.invoicing_service import gst_snapshot
 from app.services.organization_snapshot import with_address
+from app.services.rounding import rupee_round_off
 from app.services.snapshot_service import contract_snapshot_values
 
 
@@ -534,7 +535,7 @@ class QuotationService:
                 field,
                 money(sum((getattr(line, field) for line in quotation.lines), Decimal("0"))),
             )
-        quotation.round_off = money(round_off)
+        quotation.round_off = Decimal("0")
         quotation.grand_total = money(
             quotation.taxable_amount
             + quotation.cgst_amount
@@ -542,6 +543,9 @@ class QuotationService:
             + quotation.igst_amount
             + quotation.round_off
         )
+        # the total is always taken to the nearest whole rupee
+        quotation.round_off = rupee_round_off(quotation.grand_total)
+        quotation.grand_total = money(quotation.grand_total + quotation.round_off)
         quotation.amount_in_words = inr_amount_in_words(quotation.grand_total)
 
     def _validate_line_tax(self, lines, mode):
