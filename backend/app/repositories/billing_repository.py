@@ -18,6 +18,26 @@ class BillingRepository:
     def __init__(self, session: AsyncSession):
         self.session = session
 
+    async def live_invoice_numbers_for_pi(self, pi_id: UUID) -> list[str]:
+        """Numbers of non-cancelled tax invoices that bill lines of this PI."""
+        from app.models.invoicing import TaxInvoice, TaxInvoiceLine
+
+        return list(
+            await self.session.scalars(
+                select(TaxInvoice.invoice_number)
+                .join(TaxInvoiceLine, TaxInvoiceLine.tax_invoice_id == TaxInvoice.id)
+                .join(
+                    ProformaInvoiceLine,
+                    ProformaInvoiceLine.id == TaxInvoiceLine.proforma_invoice_line_id,
+                )
+                .where(
+                    ProformaInvoiceLine.proforma_invoice_id == pi_id,
+                    TaxInvoice.status != "CANCELLED",
+                )
+                .distinct()
+            )
+        )
+
     async def save(self, record):
         self.session.add(record)
         await self.session.flush()

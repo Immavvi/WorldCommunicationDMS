@@ -271,6 +271,15 @@ class BillingService:
             raise AppError(409, "invalid_pi_transition", "PI action is not allowed.")
         if action in {"APPROVE", "ISSUE", "CANCEL"} and not is_super_admin:
             raise AppError(403, "authorization_denied", "SUPER-ADMIN access is required.")
+        if action == "CANCEL":
+            invoices = await self.repository.live_invoice_numbers_for_pi(pi.id)
+            if invoices:
+                raise AppError(
+                    409,
+                    "pi_has_invoices",
+                    "This PI is already billed on tax invoice(s) "
+                    f"{', '.join(map(str, invoices))}. Cancel those invoices first.",
+                )
         self_approved = False
         if action == "APPROVE":
             self_approved = pi.created_by_user_id == actor_id  # permitted for a SUPER-ADMIN

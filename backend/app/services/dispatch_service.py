@@ -234,6 +234,15 @@ class DispatchService:
             raise AppError(409, "invalid_challan_transition", "Challan action is not allowed.")
         if action == "CANCEL" and challan.status in COUNTED_CHALLAN_STATUSES and not is_super_admin:
             raise AppError(403, "authorization_denied", "SUPER-ADMIN access is required.")
+        if action == "CANCEL":
+            documents = await self.repository.live_billing_documents_for_challan(challan.id)
+            if documents:
+                raise AppError(
+                    409,
+                    "challan_has_billing",
+                    f"This challan is already billed on {', '.join(documents)}. "
+                    "Cancel those documents first.",
+                )
         if action == "DISPATCH":
             await self._validate_dispatch(challan)
             challan.dispatched_at = datetime.now(UTC)

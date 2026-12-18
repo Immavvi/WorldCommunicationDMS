@@ -484,3 +484,39 @@ async def test_railway_invoice_bills_the_railway_customer_when_project_has_none(
     )
     assert created.status_code == 201, created.text
     assert created.json()["customer_party_id"] == str(pi.customer_party_id)
+
+
+async def challan_action_as(client, token, challan_id, name):
+    return await client.post(
+        f"/api/v1/supply-challans/{challan_id}/actions",
+        json={"action": name, "reason": f"{name} cancel guard test"},
+        headers=auth(token),
+    )
+
+
+@pytest.mark.asyncio
+async def test_pi_and_challan_cannot_be_cancelled_while_billing_depends_on_them(
+    client: AsyncClient,
+):
+    """BUG-003 / BUG-004: cancelling upstream documents must not free billed goods."""
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
+    data = await invoice_foundation(client, admin, super_admin)
+    invoice = (
+        await client.post(
+            "/api/v1/tax-invoices", json=invoice_payload(data, "4"), headers=auth(admin)
+        )
+    ).json()
+    blocked_pi = await pi_action(client, super_admin, data["pi"]["id"], "CANCEL")
+    assert blocked_pi.status_code == 409
+    assert blocked_pi.json()["error"]["code"] == "pi_has_invoices"
+    blocked_challan = await challan_action_as(
+        client, super_admin, data["challan"]["id"], "CANCEL"
+    )
+    assert blocked_challan.status_code == 409
+    assert blocked_challan.json()["error"]["code"] == "challan_has_billing"
+    # Once the invoice is cancelled the PI may be cancelled, then the challan.
+    assert (await action(client, super_admin, invoice["id"], "CANCEL")).status_code == 200
+    assert (await pi_action(client, super_admin, data["pi"]["id"], "CANCEL")).status_code == 200
+    freed = await challan_action_as(client, super_admin, data["challan"]["id"], "CANCEL")
+    assert freed.status_code == 200, freed.text

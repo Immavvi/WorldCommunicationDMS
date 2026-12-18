@@ -17,6 +17,37 @@ class DispatchRepository:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
+    async def live_billing_documents_for_challan(self, challan_id: UUID) -> list[str]:
+        """Non-cancelled PIs and tax invoices that bill this challan's lines."""
+        from app.models.billing import ProformaInvoice, ProformaInvoiceLine
+        from app.models.invoicing import TaxInvoice, TaxInvoiceLine
+
+        line_ids = select(SupplyChallanLine.id).where(
+            SupplyChallanLine.supply_challan_id == challan_id
+        )
+        pis = await self.session.scalars(
+            select(ProformaInvoice.pi_number)
+            .join(
+                ProformaInvoiceLine,
+                ProformaInvoiceLine.proforma_invoice_id == ProformaInvoice.id,
+            )
+            .where(
+                ProformaInvoiceLine.supply_challan_line_id.in_(line_ids),
+                ProformaInvoice.status != "CANCELLED",
+            )
+            .distinct()
+        )
+        invoices = await self.session.scalars(
+            select(TaxInvoice.invoice_number)
+            .join(TaxInvoiceLine, TaxInvoiceLine.tax_invoice_id == TaxInvoice.id)
+            .where(
+                TaxInvoiceLine.supply_challan_line_id.in_(line_ids),
+                TaxInvoice.status != "CANCELLED",
+            )
+            .distinct()
+        )
+        return [*map(str, pis), *map(str, invoices)]
+
     async def save(self, record):
         self.session.add(record)
         await self.session.flush()
