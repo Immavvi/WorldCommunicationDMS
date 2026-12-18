@@ -5,6 +5,7 @@ Revises: h20m2b7c0941
 """
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision = "h20n3c8d1a52"
