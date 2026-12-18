@@ -156,6 +156,15 @@ class ReceivingService:
             raise AppError(409, "invalid_receipt_transition", "Receipt action is not allowed.")
         if action in {"VERIFY", "CANCEL"} and not is_super_admin:
             raise AppError(403, "authorization_denied", "SUPER-ADMIN access is required.")
+        if action == "CANCEL" and receipt.status == "VERIFIED":
+            challans = await self.repository.live_challan_numbers_for_receipt(receipt.id)
+            if challans:
+                raise AppError(
+                    409,
+                    "receipt_has_dispatches",
+                    "Material from this receipt is already on challan(s) "
+                    f"{', '.join(challans)}. Cancel those challans first.",
+                )
         if action == "VERIFY":
             await self._validate_verification(receipt)
             receipt.verified_by_user_id = actor_id

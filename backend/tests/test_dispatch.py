@@ -479,3 +479,35 @@ async def test_delivery_acknowledgement_and_authorization(client: AsyncClient):
     assert acknowledged.status_code == 200
     assert acknowledged.json()["status"] == "ACKNOWLEDGED"
     assert (await client.get("/api/v1/supply-challans", headers={})).status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_verified_receipt_cannot_be_cancelled_while_a_challan_uses_its_stock(
+    client: AsyncClient,
+):
+    """BUG-014: cancelling the GRN must not strand material already put on a challan."""
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
+    po, grn, customer_id, dispatch_from_id, address = await verified_material(
+        client, admin, super_admin
+    )
+    challan = (
+        await client.post(
+            "/api/v1/supply-challans",
+            json=payload(po, grn, customer_id, dispatch_from_id, address, "4"),
+            headers=auth(admin),
+        )
+    ).json()
+
+    def cancel_receipt():
+        return client.post(
+            f"/api/v1/material-receipts/{grn['id']}/actions",
+            json={"action": "CANCEL", "reason": "entered by mistake"},
+            headers=auth(super_admin),
+        )
+
+    blocked = await cancel_receipt()
+    assert blocked.status_code == 409
+    assert blocked.json()["error"]["code"] == "receipt_has_dispatches"
+    assert (await action(client, super_admin, challan["id"], "CANCEL")).status_code == 200
+    assert (await cancel_receipt()).status_code == 200

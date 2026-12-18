@@ -10,6 +10,30 @@ from app.models.receiving import MaterialReceipt, MaterialReceiptLine
 
 
 class ReceivingRepository:
+    async def live_challan_numbers_for_receipt(self, receipt_id: UUID) -> list[str]:
+        """Non-cancelled challans that already draw stock from this goods receipt."""
+        from app.models.dispatch import ChallanReceiptAllocation, SupplyChallan, SupplyChallanLine
+
+        return list(
+            await self.session.scalars(
+                select(SupplyChallan.challan_number)
+                .join(SupplyChallanLine, SupplyChallanLine.supply_challan_id == SupplyChallan.id)
+                .join(
+                    ChallanReceiptAllocation,
+                    ChallanReceiptAllocation.challan_line_id == SupplyChallanLine.id,
+                )
+                .join(
+                    MaterialReceiptLine,
+                    MaterialReceiptLine.id == ChallanReceiptAllocation.material_receipt_line_id,
+                )
+                .where(
+                    MaterialReceiptLine.material_receipt_id == receipt_id,
+                    SupplyChallan.status != "CANCELLED",
+                )
+                .distinct()
+            )
+        )
+
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
