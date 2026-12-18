@@ -668,9 +668,9 @@ test("presents original variations and current approved position on LOA detail",
   });
   render(<App />);
   expect(await screen.findByRole("heading", { name: "LOA/001" })).toBeInTheDocument();
-  expect(screen.getByText("ORIGINAL")).toBeInTheDocument();
-  expect(screen.getByText("VARIATIONS")).toBeInTheDocument();
-  expect(screen.getByText("CURRENT APPROVED")).toBeInTheDocument();
+  expect(screen.getByText("Original contract value")).toBeInTheDocument();
+  expect(screen.getByText("Current approved value")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /^Variations/ }));
   expect(screen.getByText("DRAFT")).toBeInTheDocument();
 });
 
