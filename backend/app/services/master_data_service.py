@@ -3,7 +3,7 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import inspect
+from sqlalchemy import inspect, select
 from sqlalchemy.exc import IntegrityError
 
 from app.core.db_errors import classify
@@ -335,6 +335,23 @@ class MasterDataService:
             raise AppError(404, "master_record_not_found", "Master record does not exist.")
         return record
 
+    async def _enforce_single_default(self, resource: str, record) -> None:
+        """Only one default address (per type) and one default bank account per organization."""
+        if resource not in {"organization-addresses", "bank-accounts"} or not record.is_default:
+            return
+        if record.is_active is False:
+            raise AppError(422, "inactive_default", "An inactive record cannot be the default.")
+        model = type(record)
+        statement = select(model).where(
+            model.organization_id == record.organization_id,
+            model.is_default.is_(True),
+            model.id != record.id,
+        )
+        if resource == "organization-addresses":
+            statement = statement.where(model.address_type == record.address_type)
+        for other in await self.repository.session.scalars(statement):
+            other.is_default = False
+
     @staticmethod
     def _refuse_contract_resource(resource: str) -> None:
         if resource in CONTRACT_OWNED_RESOURCES:
@@ -372,6 +389,7 @@ class MasterDataService:
             record.components = [
                 TaxRateComponent(component=name, rate=rate) for name, rate in components.items()
             ]
+        await self._enforce_single_default(resource, record)
         try:
             await self.repository.save(record)
         except IntegrityError as error:
@@ -421,6 +439,7 @@ class MasterDataService:
             from app.models.master_data import RailwayAuthorityRole
 
             record.roles = [RailwayAuthorityRole(role=role) for role in roles]
+        await self._enforce_single_default(resource, record)
         await self.repository.save(record)
         response = self.serialize(resource, record)
         self.repository.audit(
@@ -491,6 +510,10 @@ class MasterDataService:
         target = next((item for item in organizations if item.id == organization_id), None)
         if target is None:
             raise AppError(404, "master_record_not_found", "Organization does not exist.")
+        if not target.is_active:
+            raise AppError(
+                422, "inactive_organization", "An inactive organization cannot be the primary one."
+            )
         previous_primary_ids = [str(item.id) for item in organizations if item.is_primary]
         for organization in organizations:
             organization.is_primary = organization.id == organization_id

@@ -669,3 +669,53 @@ async def test_tax_rate_set_components_are_returned_and_can_be_updated(client: A
     assert updated.status_code == 200, updated.text
     listed = await client.get("/api/v1/master-data/tax-rate-sets", headers=authorization(token))
     assert listed.json()["items"][0]["data"]["components"] == {"CGST": "9.0000", "SGST": "9.0000"}
+
+
+@pytest.mark.asyncio
+async def test_only_one_default_address_per_type_and_no_inactive_primary(client: AsyncClient):
+    """BUG-091."""
+    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
+    organization = (
+        await client.post(
+            "/api/v1/master-data/organizations",
+            json={"code": "ORG-091", "legal_name": "Default Org"},
+            headers=authorization(super_admin),
+        )
+    ).json()
+
+    async def address(label):
+        response = await client.post(
+            "/api/v1/master-data/organization-addresses",
+            json={
+                "organization_id": organization["id"],
+                "address_type": "BILL_TO",
+                "label": label,
+                "address_line_1": label,
+                "city": "Kolkata",
+                "state": "West Bengal",
+                "postal_code": "700001",
+                "is_default": True,
+            },
+            headers=authorization(super_admin),
+        )
+        assert response.status_code == 201, response.text
+        return response.json()
+
+    first = await address("First")
+    await address("Second")
+    listed = await client.get(
+        "/api/v1/master-data/organization-addresses", headers=authorization(super_admin)
+    )
+    defaults = [x for x in listed.json()["items"] if x["data"]["is_default"]]
+    assert len(defaults) == 1 and defaults[0]["id"] != first["id"]
+    await client.patch(
+        f"/api/v1/master-data/organizations/{organization['id']}/active",
+        params={"active": "false"},
+        headers=authorization(super_admin),
+    )
+    primary = await client.post(
+        f"/api/v1/master-data/organizations/{organization['id']}/set-primary",
+        headers=authorization(super_admin),
+    )
+    assert primary.status_code == 422
+    assert primary.json()["error"]["code"] == "inactive_organization"
