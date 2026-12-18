@@ -1,3 +1,5 @@
+import { describeWrite, notifySuccess } from "./notify";
+
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "/api/v1";
 
 export class ApiError extends Error {
@@ -57,10 +59,10 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
       body?.error?.code,
     );
   }
-  if (response.status === 204) {
-    return undefined as T;
-  }
-  return response.json() as Promise<T>;
+  const data = response.status === 204 ? undefined : await response.json();
+  const message = describeWrite((requestOptions.method ?? "GET").toUpperCase(), path, data);
+  if (message) notifySuccess(message);
+  return data as T;
 }
 
 export function getHealthStatus(): Promise<HealthStatus> {
