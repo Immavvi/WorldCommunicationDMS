@@ -10,8 +10,10 @@ import {
 
 import { getCurrentUser, login as loginRequest } from "../api/auth";
 import { ApiError, type User } from "../api/client";
+import { onSessionExpired } from "../api/notify";
 
 const tokenStorageKey = "wcdms.access-token";
+export const sessionNoticeKey = "wcdms.session-notice";
 
 type AuthContextValue = {
   isLoading: boolean;
@@ -33,6 +35,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setToken(null);
     setUser(null);
   }, []);
+
+  // Any 401 from the API means the token ended: go back to sign-in and say why.
+  useEffect(() => onSessionExpired(() => {
+    if (!sessionStorage.getItem(tokenStorageKey)) return;
+    sessionStorage.setItem(sessionNoticeKey, "Your session ended. Please sign in again to continue.");
+    logout();
+  }), [logout]);
 
   useEffect(() => {
     if (!token) {

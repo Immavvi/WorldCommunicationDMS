@@ -1,4 +1,4 @@
-import { describeWrite, notifySuccess } from "./notify";
+import { announceSessionExpired, describeWrite, notifyError, notifySuccess } from "./notify";
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "/api/v1";
 
@@ -45,22 +45,30 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     requestHeaders.set("Content-Type", "application/json");
   }
   if (token) requestHeaders.set("Authorization", `Bearer ${token}`);
-  const response = await fetch(`${apiBaseUrl}${path}`, {
-    ...requestOptions,
-    headers: requestHeaders,
-  });
+  const method = (requestOptions.method ?? "GET").toUpperCase();
+  let response: Response;
+  try {
+    response = await fetch(`${apiBaseUrl}${path}`, { ...requestOptions, headers: requestHeaders });
+  } catch (networkError) {
+    notifyError("Cannot reach the server. Check your connection and try again.");
+    throw networkError;
+  }
   if (!response.ok) {
     const body = (await response.json().catch(() => undefined)) as
       | { error?: { code?: string; message?: string; details?: unknown } }
       | undefined;
-    throw new ApiError(
-      withValidationDetail(body?.error) ?? "The request could not be completed.",
-      response.status,
-      body?.error?.code,
-    );
+    const message = withValidationDetail(body?.error) ?? "The request could not be completed.";
+    if (response.status === 401 && !path.startsWith("/auth/login")) {
+      announceSessionExpired();
+    } else if (method !== "GET") {
+      notifyError(message); // a refused save or action must never fail silently
+    } else if (response.status >= 500) {
+      notifyError("The server had a problem loading this page. Please try again.");
+    }
+    throw new ApiError(message, response.status, body?.error?.code);
   }
   const data = response.status === 204 ? undefined : await response.json();
-  const message = describeWrite((requestOptions.method ?? "GET").toUpperCase(), path, data);
+  const message = describeWrite(method, path, data);
   if (message) notifySuccess(message);
   return data as T;
 }

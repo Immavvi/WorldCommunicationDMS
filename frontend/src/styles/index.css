@@ -238,3 +238,4 @@ button.danger:disabled{opacity:.45;cursor:not-allowed}
 .toast strong{flex:1;font-weight:700}.toast-tick{display:grid;place-items:center;flex:none;width:22px;height:22px;border-radius:50%;background:#57a350;color:#fff;font-size:13px}
 .toast button{border:0;background:none;color:#5f554b;font-size:18px;line-height:1;cursor:pointer}
 @keyframes toast-in{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+.toast-error{border-color:#e3b0aa;border-left-color:#d92d20;background:#fdf1ef;color:#7a1d15}.toast-error .toast-tick{background:#d92d20}

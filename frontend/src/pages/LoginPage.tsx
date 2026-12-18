@@ -2,13 +2,18 @@ import { FormEvent, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 
 import { ApiError } from "../api/client";
-import { useAuth } from "../auth/AuthContext";
+import { sessionNoticeKey, useAuth } from "../auth/AuthContext";
 
 export function LoginPage() {
   const { isLoading, login, user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [error, setError] = useState<string | null>(null);
+  const [notice] = useState<string | null>(() => {
+    const text = sessionStorage.getItem(sessionNoticeKey);
+    sessionStorage.removeItem(sessionNoticeKey);
+    return text;
+  });
 
   if (user) {
     return <Navigate to="/" replace />;
@@ -34,6 +39,7 @@ export function LoginPage() {
       <form className="mt-8 space-y-4" onSubmit={submit}>
         <label className="block">Email<input className="mt-1 w-full rounded bg-slate-800 p-2" name="email" type="email" required /></label>
         <label className="block">Password<input className="mt-1 w-full rounded bg-slate-800 p-2" name="password" type="password" required /></label>
+        {notice && !error && <p className="rounded bg-amber-100 p-2 text-sm text-amber-900" role="status">{notice}</p>}
         {error && <p className="text-sm text-rose-400" role="alert">{error}</p>}
         <button className="w-full rounded bg-cyan-500 px-4 py-2 font-semibold text-slate-950 disabled:opacity-50" disabled={isLoading} type="submit">Sign in</button>
       </form>

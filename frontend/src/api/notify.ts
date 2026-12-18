@@ -1,5 +1,5 @@
 /** Tiny publish/subscribe channel so non-React code (the API client) can raise pop-ups. */
-export type Toast = { id: number; message: string; detail?: string };
+export type Toast = { id: number; message: string; detail?: string; kind: "success" | "error" };
 type Listener = (toast: Toast) => void;
 
 const listeners = new Set<Listener>();
@@ -10,10 +10,29 @@ export const subscribeToasts = (listener: Listener) => {
   return () => void listeners.delete(listener);
 };
 
-export function notifySuccess(message: string, detail?: string) {
-  const toast = { id: nextId++, message, detail };
+function publish(kind: Toast["kind"], message: string, detail?: string) {
+  const toast = { id: nextId++, message, detail, kind };
   listeners.forEach((listener) => listener(toast));
 }
+
+export const notifySuccess = (message: string, detail?: string) => publish("success", message, detail);
+
+let lastError = { message: "", at: 0 };
+/** Shows a red pop-up; the same message is not repeated within two seconds. */
+export function notifyError(message: string) {
+  const now = Date.now();
+  if (lastError.message === message && now - lastError.at < 2000) return;
+  lastError = { message, at: now };
+  publish("error", message);
+}
+
+/** Raised when the server rejects the sign-in token, so the app can return to the sign-in page. */
+const expiryListeners = new Set<() => void>();
+export const onSessionExpired = (listener: () => void) => {
+  expiryListeners.add(listener);
+  return () => void expiryListeners.delete(listener);
+};
+export const announceSessionExpired = () => expiryListeners.forEach((listener) => listener());
 
 const NOUNS: Record<string, string> = {
   "tax-invoices": "Tax invoice", "proforma-invoices": "Proforma invoice", "purchase-orders": "Purchase order",
