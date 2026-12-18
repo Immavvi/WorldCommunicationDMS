@@ -440,3 +440,14 @@ def test_railway_gstin_is_a_separate_box_beside_the_division():
     # A purchase order carries no business_scope; its division GSTIN snapshot is used.
     po = SimpleNamespace(railway_gst_snapshot={"gstin": "19AAAGM0289C1ZW"})
     assert _railway_gstin_cell(po, "railway_gst_snapshot")[1] == "19AAAGM0289C1ZW"
+
+
+def test_pdf_uses_the_bundled_font_that_has_the_rupee_sign():
+    """BUG-066: the rupee sign must not depend on fonts installed on the server."""
+    from reportlab.pdfbase import pdfmetrics
+
+    from app.document_engine.pdf import FONT_DIR, _font
+
+    assert (FONT_DIR / "NotoSans-Regular.ttf").exists()
+    assert _font() == "WCDMS"
+    assert 0x20B9 in pdfmetrics.getFont("WCDMS").face.charToGlyph

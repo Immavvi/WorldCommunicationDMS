@@ -68,14 +68,17 @@ class NumberedCanvas(canvas_module.Canvas):
         super().save()
 
 
+FONT_DIR = Path(__file__).resolve().parents[2] / "assets" / "fonts"
+
+
 def _font():
     candidates = (
-        Path("backend/assets/fonts/NotoSans-Regular.ttf"),
+        FONT_DIR / "NotoSans-Regular.ttf",
         Path("/System/Library/Fonts/Supplemental/Arial Unicode.ttf"),
         Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
     )
     bold_candidates = (
-        Path("backend/assets/fonts/NotoSans-Bold.ttf"),
+        FONT_DIR / "NotoSans-Bold.ttf",
         Path("/System/Library/Fonts/Supplemental/Arial Bold.ttf"),
         Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
     )
