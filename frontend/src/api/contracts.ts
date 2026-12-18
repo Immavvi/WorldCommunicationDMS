@@ -15,7 +15,7 @@ export type LoaItem = {
   original_approved_quantity: string; contractual_rate: string; original_line_value: string;
 };
 export type VariationLine = {
-  id: string; loa_item_id?: string; product_id?: string; description: string; hsn_code_id?: string; unit_id: string;
+  id: string; loa_item_id?: string; product_id?: string; description: string; hsn_code_id?: string; unit_id?: string; unit_text?: string;
   direction: "POSITIVE" | "NEGATIVE"; quantity: string; rate: string; line_value: string;
 };
 export type Variation = {

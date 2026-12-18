@@ -114,7 +114,8 @@ class VariationLineCreate(BaseModel):
     product_id: UUID | None = None
     description: str = Field(min_length=1, max_length=2000)
     hsn_code_id: UUID | None = None
-    unit_id: UUID
+    unit_id: UUID | None = None
+    unit_text: str | None = Field(default=None, max_length=100)
     direction: str = Field(pattern="^(POSITIVE|NEGATIVE)$")
     quantity: Decimal = Field(gt=0, max_digits=18, decimal_places=4)
     rate: Decimal = Field(ge=0, max_digits=18, decimal_places=2)

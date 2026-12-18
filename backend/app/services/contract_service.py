@@ -178,8 +178,16 @@ class ContractService:
                         "negative_variation_rate",
                         "A negative variation must use the item's contract rate.",
                     )
-            await self._validate_unit(line_payload.unit_id)
             values = line_payload.model_dump()
+            if line_payload.loa_item_id and not (values["unit_id"] or values["unit_text"]):
+                # a variation of an existing item defaults to that item's own unit
+                values["unit_id"], values["unit_text"] = item.unit_id, item.unit_text
+            if not (values["unit_id"] or values["unit_text"]):
+                raise AppError(
+                    422, "unit_required", "Provide a Unit Master or contractual UOM text."
+                )
+            if values["unit_id"]:
+                await self._validate_unit(values["unit_id"])
             lines.append(
                 LoaVariationLine(
                     line_value=money(line_payload.quantity * line_payload.rate), **values
@@ -326,7 +334,7 @@ class ContractService:
                         description=line.description,
                         hsn_code_id=line.hsn_code_id,
                         unit_id=line.unit_id,
-                        unit_text=None,
+                        unit_text=line.unit_text,
                         original_quantity=Decimal("0"),
                         positive_variation_quantity=line.quantity,
                         negative_variation_quantity=Decimal("0"),

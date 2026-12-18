@@ -531,3 +531,59 @@ async def test_duplicate_project_code_is_a_clear_conflict_not_a_server_error(cli
     assert again.status_code in (409, 422), again.text
     assert again.status_code != 500
     assert again.json()["error"]["message"]
+
+
+@pytest.mark.asyncio
+async def test_variation_line_inherits_the_unit_of_a_text_only_item(client: AsyncClient) -> None:
+    """BUG-043: imported items may carry unit text only; their variations must still work."""
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    _, loa_id, _ = await create_foundation(client, admin)
+    item = await client.post(
+        f"/api/v1/loas/{loa_id}/items",
+        json={
+            "item_number": "TXT-1",
+            "description": "Job work",
+            "unit_text": "Job",
+            "original_approved_quantity": "10",
+            "contractual_rate": "100",
+        },
+        headers=auth(admin),
+    )
+    assert item.status_code == 201, item.text
+    variation = await client.post(
+        f"/api/v1/loas/{loa_id}/variations",
+        json={
+            "reference_number": "VAR/TXT",
+            "variation_date": "2026-08-26",
+            "lines": [
+                {
+                    "loa_item_id": item.json()["id"],
+                    "description": "More job work",
+                    "direction": "POSITIVE",
+                    "quantity": "2",
+                    "rate": "100",
+                }
+            ],
+        },
+        headers=auth(admin),
+    )
+    assert variation.status_code == 201, variation.text
+    assert variation.json()["lines"][0]["unit_text"] == "Job"
+    none = await client.post(
+        f"/api/v1/loas/{loa_id}/variations",
+        json={
+            "reference_number": "VAR/NOUNIT",
+            "variation_date": "2026-08-26",
+            "lines": [
+                {
+                    "description": "Brand new item",
+                    "direction": "POSITIVE",
+                    "quantity": "1",
+                    "rate": "5",
+                }
+            ],
+        },
+        headers=auth(admin),
+    )
+    assert none.status_code == 422
+    assert none.json()["error"]["code"] == "unit_required"

@@ -505,7 +505,7 @@ class ProcurementService:
             if item.loa_item_id
             else await self.repository.get_variation_line(item.variation_line_id)
         )
-        if source is not None and source.unit_id != item.unit_id:
+        if source is not None and source.unit_id and source.unit_id != item.unit_id:
             raise AppError(
                 422,
                 "unit_mismatch",
