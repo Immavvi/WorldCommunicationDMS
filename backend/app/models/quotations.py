@@ -119,7 +119,8 @@ class Quotation(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
     lines: Mapped[list["QuotationLine"]] = relationship(
-        back_populates="quotation", cascade="all, delete-orphan"
+        back_populates="quotation", cascade="all, delete-orphan",
+        order_by="QuotationLine.line_number"
     )
 
 

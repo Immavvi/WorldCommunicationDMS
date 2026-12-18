@@ -110,7 +110,8 @@ class TaxInvoice(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
     lines: Mapped[list["TaxInvoiceLine"]] = relationship(
-        back_populates="invoice", cascade="all, delete-orphan"
+        back_populates="invoice", cascade="all, delete-orphan",
+        order_by="TaxInvoiceLine.line_number"
     )
 
 

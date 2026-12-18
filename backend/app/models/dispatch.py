@@ -92,7 +92,8 @@ class SupplyChallan(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
     lines: Mapped[list["SupplyChallanLine"]] = relationship(
-        back_populates="challan", cascade="all, delete-orphan"
+        back_populates="challan", cascade="all, delete-orphan",
+        order_by="SupplyChallanLine.line_number"
     )
 
 

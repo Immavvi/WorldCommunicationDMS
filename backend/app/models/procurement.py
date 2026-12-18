@@ -58,7 +58,8 @@ class ProcurementRequirement(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
     lines: Mapped[list["ProcurementRequirementLine"]] = relationship(
-        back_populates="requirement", cascade="all, delete-orphan"
+        back_populates="requirement", cascade="all, delete-orphan",
+        order_by="ProcurementRequirementLine.line_number"
     )
 
 
@@ -182,7 +183,8 @@ class PurchaseOrder(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
     lines: Mapped[list["PurchaseOrderLine"]] = relationship(
-        back_populates="purchase_order", cascade="all, delete-orphan"
+        back_populates="purchase_order", cascade="all, delete-orphan",
+        order_by="PurchaseOrderLine.line_number"
     )
 
 

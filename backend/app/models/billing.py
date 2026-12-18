@@ -102,7 +102,8 @@ class ProformaInvoice(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
     lines: Mapped[list["ProformaInvoiceLine"]] = relationship(
-        back_populates="invoice", cascade="all, delete-orphan"
+        back_populates="invoice", cascade="all, delete-orphan",
+        order_by="ProformaInvoiceLine.line_number"
     )
 
 
