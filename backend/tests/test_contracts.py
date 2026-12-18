@@ -428,3 +428,26 @@ async def test_only_a_super_admin_may_approve_their_own_variation(client: AsyncC
         f"/api/v1/variations/{by_super}/actions", json=approve, headers=auth(super_admin)
     )
     assert allowed.status_code == 200, allowed.text
+
+
+@pytest.mark.asyncio
+async def test_project_and_loa_date_edits_are_saved_and_audited(client: AsyncClient) -> None:
+    """BUG-002: dates inside the audit entry used to make the save silently vanish."""
+    token = await login(client, "superadmin@example.com", "super-admin-password")
+    project_id, loa_id, _ = await create_foundation(client, token)
+    patched = await client.patch(
+        f"/api/v1/projects/{project_id}",
+        json={"end_date": "2027-06-30", "name": "Renamed Work"},
+        headers=auth(token),
+    )
+    assert patched.status_code == 200, patched.text
+    stored = next(
+        item
+        for item in (await client.get("/api/v1/projects", headers=auth(token))).json()
+        if item["id"] == project_id
+    )
+    assert stored["name"] == "Renamed Work"
+    loa = await client.patch(
+        f"/api/v1/loas/{loa_id}", json={"completion_date": "2027-01-01"}, headers=auth(token)
+    )
+    assert loa.status_code == 200, loa.text

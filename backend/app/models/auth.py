@@ -15,8 +15,33 @@ from sqlalchemy import (
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.types import TypeDecorator
 
 from app.db.base import Base
+
+
+def _json_safe(value):
+    """Make audit payloads storable: dates, decimals and UUIDs become text."""
+    if isinstance(value, dict):
+        return {str(key): _json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple, set)):
+        return [_json_safe(item) for item in value]
+    if value is None or isinstance(value, (bool, int, float, str)):
+        return value
+    if hasattr(value, "isoformat"):
+        return value.isoformat()
+    return str(value)
+
+
+class AuditJson(TypeDecorator):
+    """JSON column that never fails on dates, decimals or UUIDs inside an audit entry."""
+
+    impl = JSON
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        return _json_safe(value)
+
 
 user_roles = Table(
     "user_roles",
@@ -98,7 +123,7 @@ class AuditLog(Base):
     action: Mapped[str] = mapped_column(String(100))
     entity_type: Mapped[str] = mapped_column(String(100))
     entity_id: Mapped[str] = mapped_column(String(100))
-    old_value: Mapped[dict | None] = mapped_column(JSON, nullable=True)
-    new_value: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    old_value: Mapped[dict | None] = mapped_column(AuditJson, nullable=True)
+    new_value: Mapped[dict | None] = mapped_column(AuditJson, nullable=True)
     reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
