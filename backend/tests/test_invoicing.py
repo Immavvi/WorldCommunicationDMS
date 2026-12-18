@@ -520,3 +520,71 @@ async def test_pi_and_challan_cannot_be_cancelled_while_billing_depends_on_them(
     assert (await pi_action(client, super_admin, data["pi"]["id"], "CANCEL")).status_code == 200
     freed = await challan_action_as(client, super_admin, data["challan"]["id"], "CANCEL")
     assert freed.status_code == 200, freed.text
+
+
+@pytest.mark.asyncio
+async def test_railway_invoice_cannot_exceed_loa_value_or_bill_a_closed_loa(client: AsyncClient):
+    """BUG-005: the LOA's approved value is a hard ceiling for billing."""
+    await setup_railway_pi(client)
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
+    async with client._session_factory() as session:  # type: ignore[attr-defined]
+        pi = await session.scalar(select(ProformaInvoice))
+        organization = await session.scalar(
+            select(Organization).where(Organization.code == "WC-RLY-D")
+        )
+    await master(
+        client,
+        super_admin,
+        "gst-registrations",
+        {
+            "organization_id": str(organization.id),
+            "gstin": "19ABCDE1234F1Z5",
+            "registered_name": "World Communication",
+            "state": "West Bengal",
+            "state_code": "19",
+            "effective_from": "2026-04-01",
+        },
+    )
+    await master(
+        client, super_admin, "hsn-codes", {"code": "995421", "description": "Works contract"}
+    )
+
+    await client.patch(
+        f"/api/v1/loas/{pi.loa_id}", json={"description": "Supply of works"}, headers=auth(admin)
+    )
+
+    def payload(quantity):
+        return {
+            "invoice_date": "2026-08-28",
+            "loa_id": str(pi.loa_id),
+            "bill_to_railway_address_id": str(pi.bill_to_railway_address_id),
+            "ship_to_railway_address_id": str(pi.ship_to_railway_address_id),
+            "place_of_supply_state": "West Bengal",
+            "place_of_supply_state_code": "19",
+            "lines": [{"hsn_code": "995421", "quantity": quantity, "rate": "1000"}],
+        }
+
+    over = await client.post(
+        "/api/v1/tax-invoices/railway", json=payload("999999"), headers=auth(admin)
+    )
+    assert over.status_code == 422
+    assert over.json()["error"]["code"] == "loa_value_exceeded"
+    ok = await client.post("/api/v1/tax-invoices/railway", json=payload("1"), headers=auth(admin))
+    assert ok.status_code == 201, ok.text
+    await action(client, admin, ok.json()["id"], "SUBMIT")
+    assert (await action(client, super_admin, ok.json()["id"], "APPROVE")).status_code == 200
+    reconciliation = await client.get(
+        f"/api/v1/reports/loas/{pi.loa_id}/reconciliation", headers=auth(super_admin)
+    )
+    assert reconciliation.status_code == 200, reconciliation.text
+    assert any(r["item_number"] == "RAILWAY INVOICES" for r in reconciliation.json())
+    closed = await client.patch(
+        f"/api/v1/loas/{pi.loa_id}", json={"status": "CLOSED"}, headers=auth(admin)
+    )
+    assert closed.status_code == 200, closed.text
+    refused = await client.post(
+        "/api/v1/tax-invoices/railway", json=payload("1"), headers=auth(admin)
+    )
+    assert refused.status_code == 422
+    assert refused.json()["error"]["code"] == "loa_not_open"

@@ -427,6 +427,42 @@ class ReportingService:
                     billed_value=p.contractual_rate * invoiced,
                 )
             result.append(row)
+        # Railway invoices raised straight from the LOA carry no LOA-item link, so they are
+        # shown as one LOA-level row (BUG-005) instead of being invisible here.
+        railway_value = await self.session.scalar(
+            select(func.coalesce(func.sum(TaxInvoiceLine.taxable_amount), 0))
+            .join(TaxInvoice)
+            .where(
+                TaxInvoice.loa_id == loa_id,
+                TaxInvoice.status.in_(("APPROVED", "ISSUED")),
+                TaxInvoiceLine.proforma_invoice_line_id.is_(None),
+            )
+        )
+        if railway_value:
+            zero = Decimal("0")
+            row = {
+                "contractual_item_id": None,
+                "origin": "LOA_BILLING",
+                "item_number": "RAILWAY INVOICES",
+                "description": "Railway tax invoices raised from the LOA (not linked to items)",
+                "original_quantity": zero,
+                "positive_variation": zero,
+                "negative_variation": zero,
+                "current_approved_quantity": zero,
+                "po_committed": zero,
+                "received": zero,
+                "dispatched": zero,
+                "pi_quantity": zero,
+                "invoiced_quantity": zero,
+                "remaining_procurement": zero,
+                "remaining_dispatch": zero,
+                "remaining_billing": zero,
+            }
+            if is_super:
+                row.update(
+                    contract_rate=zero, current_approved_value=zero, billed_value=railway_value
+                )
+            result.append(row)
         return result
 
     def excel(self, name, rows):

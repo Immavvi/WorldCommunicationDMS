@@ -101,6 +101,13 @@ class InvoicingService:
             RailwayAuthorityAddress, payload.bill_to_railway_address_id, "bill_to"
         )
         authority = await self._get(RailwayAuthority, bill.authority_id, "authority")
+        loa_division = loa.railway_division_id or project.railway_division_id
+        if loa_division and authority.division_id != loa_division:
+            raise AppError(
+                422,
+                "authority_division_mismatch",
+                "The bill-to authority must belong to the LOA's Railway division.",
+            )
         organization = await self.repository.default_organization()
         gst = await self.repository.organization_gst(organization.id, payload.invoice_date)
         bank = await self.repository.default_bank(organization.id)
@@ -151,6 +158,12 @@ class InvoicingService:
             loa = await self._get(Loa, payload.loa_id, "loa")
             if loa.project_id != project.id:
                 raise AppError(422, "invalid_loa", "LOA does not belong to the project.")
+            if loa.status in ("CLOSED", "CANCELLED"):
+                raise AppError(
+                    422,
+                    "loa_not_open",
+                    f"LOA {loa.loa_number} is {loa.status} and cannot be billed.",
+                )
         organization = await self._get(Organization, payload.organization_id, "organization")
         gst = await self._get(GstRegistration, payload.gst_registration_id, "gst_registration")
         if (
@@ -274,6 +287,7 @@ class InvoicingService:
             for number, item in enumerate(lines, 1)
         ]
         self._totals(invoice, payload.round_off)
+        await self._check_loa_limit(invoice, loa)
         await self.repository.save(invoice)
         self.repository.audit(
             actor_id,
@@ -344,6 +358,8 @@ class InvoicingService:
                 "payments before cancelling the invoice.",
             )
         self_approved = False
+        if action in {"APPROVE", "ISSUE"} and invoice.loa_id:
+            await self._check_loa_limit(invoice, await self._optional(Loa, invoice.loa_id))
         if action == "APPROVE":
             self_approved = invoice.created_by_user_id == actor_id  # permitted for a SUPER-ADMIN
             await self._validate_quantities(invoice)
@@ -494,6 +510,7 @@ class InvoicingService:
             if column.key not in excluded:
                 setattr(line, column.key, getattr(calculated, column.key))
         self._totals(invoice, invoice.round_off)
+        await self._check_loa_limit(invoice, loa)
         await self.repository.save(invoice)
         self.repository.audit(
             actor_id,
@@ -504,6 +521,26 @@ class InvoicingService:
             {"quantity": str(line.invoiced_quantity), "line_total": str(line.line_total)},
         )
         return await self.repository.get_invoice(invoice.id)
+
+    async def _check_loa_limit(self, invoice, loa):
+        """An LOA cannot be billed beyond its current approved value (original + variations)."""
+        if loa is None:
+            return
+        from app.repositories.contract_repository import ContractRepository
+        from app.services.contract_service import ContractService
+
+        position = await ContractService(
+            ContractRepository(self.repository.session)
+        ).approved_position(loa.id)
+        already = await self.repository.billed_taxable_for_loa(loa.id, invoice.id)
+        if Decimal(already) + invoice.taxable_amount > position.current_approved_total:
+            raise AppError(
+                422,
+                "loa_value_exceeded",
+                "This invoice would bill more than the LOA's approved value: approved "
+                f"{position.current_approved_total}, already invoiced {Decimal(already):.2f}, "
+                f"this invoice {invoice.taxable_amount}.",
+            )
 
     def _totals(self, invoice, round_off):
         for field in (

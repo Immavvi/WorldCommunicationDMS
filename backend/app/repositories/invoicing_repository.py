@@ -82,6 +82,15 @@ class InvoicingRepository:
             statement = statement.where(TaxInvoice.id != exclude_invoice_id)
         return await self.session.scalar(statement)
 
+    async def billed_taxable_for_loa(self, loa_id: UUID, exclude_invoice_id: UUID | None = None):
+        """Taxable value of all non-cancelled tax invoices raised against the LOA."""
+        statement = select(func.coalesce(func.sum(TaxInvoice.taxable_amount), 0)).where(
+            TaxInvoice.loa_id == loa_id, TaxInvoice.status != "CANCELLED"
+        )
+        if exclude_invoice_id:
+            statement = statement.where(TaxInvoice.id != exclude_invoice_id)
+        return await self.session.scalar(statement)
+
     async def live_payment_count(self, invoice_id: UUID) -> int:
         """Payments (draft or confirmed) still allocated to the invoice."""
         return await self.session.scalar(
