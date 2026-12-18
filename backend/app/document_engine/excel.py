@@ -66,6 +66,11 @@ def render_excel(document):
     sheet.oddHeader.center.text = f"{document.title} - {document.identifier}"
     sheet.oddHeader.right.text = _continuation_context(document)
     output = BytesIO()
+    for worksheet in workbook.worksheets:
+        for sheet_row in worksheet.iter_rows():
+            for cell in sheet_row:
+                if isinstance(cell.value, str) and cell.value.startswith("="):
+                    cell.data_type = "s"  # user text must never become a live formula
     workbook.save(output)
     return output.getvalue()
 

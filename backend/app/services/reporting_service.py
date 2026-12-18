@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from io import BytesIO
 
@@ -127,7 +127,8 @@ class ReportingService:
                     record["ordered_quantity"] - record["received_quantity"]
                 )
                 record["overdue"] = bool(
-                    source.delivery_date
+                    source.status in {"ISSUED", "PARTIALLY_FULFILLED"}
+                    and source.delivery_date
                     and source.delivery_date < today
                     and record["pending_quantity"] > 0
                 )
@@ -148,6 +149,15 @@ class ReportingService:
             today = date.today()
             for record, source in zip(result, rows, strict=True):
                 received = Decimal(allocated.get(source.id, 0))
+                if source.status != "ISSUED":
+                    # draft / cancelled invoices are not receivable, so nothing is owed on them
+                    record.update(
+                        received=received,
+                        outstanding=Decimal(0),
+                        days_overdue=0,
+                        payment_status=None,
+                    )
+                    continue
                 outstanding = source.grand_total - received
                 days = max((today - source.due_date).days, 0) if source.due_date else 0
                 record.update(
@@ -323,6 +333,7 @@ class ReportingService:
         return {}
 
     async def receivables(self, filters):
+        wanted = filters.get("status")
         invoices = await self.repository.rows(
             "tax-invoices", {**filters, "status": "ISSUED"}, 0, 100000
         )
@@ -333,6 +344,11 @@ class ReportingService:
             received = Decimal(await payments.confirmed_invoice_allocated(x.id))
             outstanding = x.grand_total - received
             overdue = max((today - x.due_date).days, 0) if x.due_date and outstanding > 0 else 0
+            payment_status = (
+                "PAID" if outstanding <= 0 else "PARTIALLY_PAID" if received > 0 else "UNPAID"
+            )
+            if wanted in {"PAID", "PARTIALLY_PAID", "UNPAID"} and payment_status != wanted:
+                continue
             result.append(
                 {
                     "id": x.id,
@@ -346,6 +362,7 @@ class ReportingService:
                     "invoice_total": x.grand_total,
                     "received": received,
                     "outstanding": outstanding,
+                    "payment_status": payment_status,
                     "days_overdue": overdue,
                     "aging": "CURRENT"
                     if overdue == 0
@@ -474,6 +491,9 @@ class ReportingService:
             sheet.append(headers)
             for row in rows:
                 sheet.append([self._excel_value(row.get(h)) for h in headers])
+                for cell in sheet[sheet.max_row]:
+                    if isinstance(cell.value, str) and cell.value.startswith("="):
+                        cell.data_type = "s"  # user text must never become a live formula
             sheet.freeze_panes = "A2"
             sheet.auto_filter.ref = sheet.dimensions
             for cell in sheet[1]:
@@ -485,6 +505,8 @@ class ReportingService:
 
     @staticmethod
     def _excel_value(value):
+        if isinstance(value, datetime) and value.tzinfo is not None:
+            return value.astimezone(UTC).replace(tzinfo=None)
         if isinstance(value, Decimal):
             return float(value)
         if hasattr(value, "hex") and not isinstance(value, str):

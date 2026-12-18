@@ -80,3 +80,34 @@ async def test_variations_report_lists_a_variation_and_exports(client: AsyncClie
     assert len(report.json()) == 1
     export = await client.get("/api/v1/reports/variations/export.xlsx", headers=auth(admin))
     assert export.status_code == 200
+
+
+def test_excel_export_neutralises_formulas_and_accepts_timezone_datetimes():
+    """BUG-068 / BUG-077: '=' text stays text; aware date-times no longer crash openpyxl."""
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    from app.services.reporting_service import ReportingService
+
+    stream = ReportingService(SimpleNamespace(session=None)).excel(
+        "alerts",
+        [{"note": "=HYPERLINK(\"http://x\")", "raised_at": datetime(2026, 8, 1, tzinfo=UTC)}],
+    )
+    sheet = load_workbook(stream).active
+    assert sheet["A2"].data_type == "s"
+    assert sheet["B2"].value.year == 2026
+
+
+@pytest.mark.asyncio
+async def test_excel_export_applies_the_same_filters_as_the_screen(client: AsyncClient):
+    """BUG-076: the export used to ignore every filter except a few."""
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    await foundation(client, admin)
+    everything = await client.get("/api/v1/reports/projects/export.xlsx", headers=auth(admin))
+    none = await client.get(
+        "/api/v1/reports/projects/export.xlsx",
+        params={"customer_party_id": "00000000-0000-0000-0000-000000000000"},
+        headers=auth(admin),
+    )
+    assert load_workbook(BytesIO(everything.content)).active.max_row >= 2
+    assert load_workbook(BytesIO(none.content)).active.max_row <= 1

@@ -39,9 +39,7 @@ async def dashboard(user: User = Manager, reports: ReportingService = Depends(se
     return await reports.dashboard(user.id, is_super(user))
 
 
-@router.get("/reports/{name}")
-async def report(
-    name: str,
+def report_filters(
     date_from: date | None = None,
     date_to: date | None = None,
     financial_year: str | None = None,
@@ -53,14 +51,8 @@ async def report(
     railway_division_id: UUID | None = None,
     product_id: UUID | None = None,
     oem_party_id: UUID | None = None,
-    offset: int = Query(0, ge=0),
-    limit: int = Query(100, ge=1, le=500),
-    user: User = Manager,
-    reports: ReportingService = Depends(service),
-):
-    if name not in MODELS and name != "receivables":
-        raise AppError(404, "report_not_found", "Report does not exist.")
-    guard(name, user)
+) -> dict:
+    """One filter set shared by the on-screen report and its Excel export."""
     if financial_year:
         try:
             start = int(financial_year.split("-")[0])
@@ -70,24 +62,33 @@ async def report(
             raise AppError(
                 422, "invalid_financial_year", "Use a starting year such as 2026-27."
             ) from None
-    filters = {
-        k: v
-        for k, v in locals().items()
-        if k
-        in {
-            "date_from",
-            "date_to",
-            "project_id",
-            "loa_id",
-            "status",
-            "customer_party_id",
-            "vendor_party_id",
-            "railway_division_id",
-            "product_id",
-            "oem_party_id",
-        }
-        and v is not None
+    values = {
+        "date_from": date_from,
+        "date_to": date_to,
+        "project_id": project_id,
+        "loa_id": loa_id,
+        "status": status,
+        "customer_party_id": customer_party_id,
+        "vendor_party_id": vendor_party_id,
+        "railway_division_id": railway_division_id,
+        "product_id": product_id,
+        "oem_party_id": oem_party_id,
     }
+    return {key: value for key, value in values.items() if value is not None}
+
+
+@router.get("/reports/{name}")
+async def report(
+    name: str,
+    offset: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=500),
+    filters: dict = Depends(report_filters),
+    user: User = Manager,
+    reports: ReportingService = Depends(service),
+):
+    if name not in MODELS and name != "receivables":
+        raise AppError(404, "report_not_found", "Report does not exist.")
+    guard(name, user)
     return await reports.report(name, filters, is_super(user), offset, limit)
 
 
@@ -138,28 +139,13 @@ async def reconciliation(
 @router.get("/reports/{name}/export.xlsx")
 async def export(
     name: str,
-    date_from: date | None = None,
-    date_to: date | None = None,
-    project_id: UUID | None = None,
-    loa_id: UUID | None = None,
-    status: str | None = None,
+    filters: dict = Depends(report_filters),
     user: User = Manager,
     reports: ReportingService = Depends(service),
 ):
     if name not in MODELS and name != "receivables":
         raise AppError(404, "report_not_found", "Report does not exist.")
     guard(name, user)
-    filters = {
-        k: v
-        for k, v in {
-            "date_from": date_from,
-            "date_to": date_to,
-            "project_id": project_id,
-            "loa_id": loa_id,
-            "status": status,
-        }.items()
-        if v is not None
-    }
     rows = await reports.report(name, filters, is_super(user), 0, 10000)
     stream = reports.excel(name, rows)
     return StreamingResponse(
