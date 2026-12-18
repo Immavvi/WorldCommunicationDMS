@@ -15,8 +15,10 @@ export function LoginPage() {
     return text;
   });
 
+  const cameFrom = (location.state as { from?: { pathname?: string; search?: string } } | null)?.from;
+  const destination = cameFrom?.pathname ? `${cameFrom.pathname}${cameFrom.search ?? ""}` : "/";
   if (user) {
-    return <Navigate to="/" replace />;
+    return <Navigate to={destination} replace />;
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -25,7 +27,6 @@ export function LoginPage() {
     setError(null);
     try {
       await login(String(values.get("email")), String(values.get("password")));
-      const destination = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname ?? "/";
       navigate(destination, { replace: true });
     } catch (exception) {
       setError(exception instanceof ApiError ? exception.message : "Unable to sign in.");

@@ -21,6 +21,8 @@ type AuthContextValue = {
   user: User | null;
   login: (email: string, password: string) => Promise<void>;
   logout: () => void;
+  connectionLost: boolean;
+  retry: () => void;
 };
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -29,6 +31,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(() => sessionStorage.getItem(tokenStorageKey));
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [connectionLost, setConnectionLost] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => { setConnectionLost(false); setIsLoading(true); setAttempt((n) => n + 1); }, []);
 
   const logout = useCallback(() => {
     sessionStorage.removeItem(tokenStorageKey);
@@ -53,10 +58,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .catch((error: unknown) => {
         if (error instanceof ApiError && error.status === 401) {
           logout();
+        } else {
+          // a server that cannot be reached is not the same as "signed out": keep the session
+          setConnectionLost(true);
         }
       })
       .finally(() => setIsLoading(false));
-  }, [logout, token]);
+  }, [logout, token, attempt]);
 
   const login = useCallback(async (email: string, password: string) => {
     const response = await loginRequest(email, password);
@@ -66,8 +74,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ isLoading, token, user, login, logout }),
-    [isLoading, token, user, login, logout],
+    () => ({ isLoading, token, user, login, logout, connectionLost, retry }),
+    [isLoading, token, user, login, logout, connectionLost, retry],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
