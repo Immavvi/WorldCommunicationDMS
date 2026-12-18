@@ -22,6 +22,7 @@ def create_application() -> FastAPI:
         allow_credentials=False,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type"],
+        expose_headers=["Content-Disposition"],  # lets the browser read the download name
     )
     application.add_exception_handler(AppError, app_error_handler)
     application.add_exception_handler(IntegrityError, database_error_handler)

@@ -460,3 +460,14 @@ def test_control_characters_in_text_do_not_break_exports():
     document = dataclasses.replace(sample_document("tax_invoice"), notes="bad\x00\x0b\x1ftext")
     assert render_pdf(document).startswith(b"%PDF-")
     assert render_excel(document).startswith(b"PK")
+
+
+def test_downloaded_files_are_named_after_the_document_type():
+    """BUG-110."""
+    from app.document_engine.service import _file_stem
+
+    stem = _file_stem(sample_document("purchase_order"))
+    assert safe_filename(stem, "pdf") == "Purchase-Order_PO-000001.pdf"
+    assert safe_filename(_file_stem(sample_document("tax_invoice")), "xlsx") == (
+        "Tax-Invoice_INV-000001.xlsx"
+    )

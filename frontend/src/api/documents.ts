@@ -10,7 +10,7 @@ async function fetchPdf(token: string, type: string, id: string) {
     throw new ApiError("Document export could not be generated.", response.status);
   }
   const disposition = response.headers.get("Content-Disposition") ?? "";
-  const filename = disposition.match(/filename="([^"]+)"/)?.[1] ?? "document.pdf";
+  const filename = disposition.match(/filename="([^"]+)"/)?.[1] ?? `${type}-${id.slice(0, 8)}.pdf`;
   const blob = new Blob([await response.blob()], { type: "application/pdf" });
   return { filename, url: URL.createObjectURL(blob) };
 }

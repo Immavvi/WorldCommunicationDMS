@@ -24,6 +24,11 @@ DOCUMENTS = {
 }
 
 
+def _file_stem(document) -> str:
+    """e.g. 'Purchase Order_PO-000001', so the downloaded file says which document it is."""
+    return f"{str(document.title).title()}_{document.identifier}"
+
+
 class DocumentExportService:
     def __init__(self, session: AsyncSession):
         self.session = session
@@ -53,9 +58,9 @@ class DocumentExportService:
             return (
                 render_pdf(document),
                 "application/pdf",
-                safe_filename(document.identifier, "pdf"),
+                safe_filename(_file_stem(document), "pdf"),
             )
         if output_format == "excel":
             media = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            return render_excel(document), media, safe_filename(document.identifier, "xlsx")
+            return render_excel(document), media, safe_filename(_file_stem(document), "xlsx")
         raise AppError(404, "document_format_not_found", "Document format is not supported.")
