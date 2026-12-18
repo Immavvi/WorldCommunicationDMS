@@ -606,3 +606,70 @@ async def test_invoice_header_keeps_the_company_address_in_its_snapshot(client: 
         f"/api/v1/documents/tax-invoice/{invoice['id']}/pdf", headers=auth(admin)
     )
     assert pdf.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_exports_carry_a_status_mark_unless_the_invoice_is_issued(client: AsyncClient):
+    """BUG-007: cancelled / unapproved copies must not look like valid issued invoices."""
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+
+    from app.document_engine.formatting import status_mark
+
+    assert status_mark("ISSUED") is None
+    assert status_mark("CANCELLED") == "CANCELLED"
+    assert status_mark("SUBMITTED") == "NOT APPROVED"
+    assert status_mark("APPROVED") == "NOT YET ISSUED"
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
+    data = await invoice_foundation(client, admin, super_admin)
+    invoice = (
+        await client.post(
+            "/api/v1/tax-invoices", json=invoice_payload(data, "4"), headers=auth(admin)
+        )
+    ).json()
+
+    async def banner():
+        response = await client.get(
+            f"/api/v1/documents/tax-invoice/{invoice['id']}/excel", headers=auth(admin)
+        )
+        assert response.status_code == 200
+        return load_workbook(BytesIO(response.content)).active.cell(6, 1).value
+
+    await action(client, admin, invoice["id"], "SUBMIT")
+    assert (await banner()).startswith("NOT APPROVED")
+    await action(client, super_admin, invoice["id"], "APPROVE")
+    assert (await banner()).startswith("NOT YET ISSUED")
+    await action(client, super_admin, invoice["id"], "ISSUE")
+    assert not str(await banner() or "").endswith("NOT AN OFFICIAL ISSUED DOCUMENT")
+    await action(client, super_admin, invoice["id"], "CANCEL")
+    assert (await banner()).startswith("CANCELLED")
+    pdf = await client.get(
+        f"/api/v1/documents/tax-invoice/{invoice['id']}/pdf", headers=auth(admin)
+    )
+    assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
+
+
+@pytest.mark.asyncio
+async def test_printed_line_amount_is_before_tax_and_gst_rate_is_shown(client: AsyncClient):
+    """BUG-008: line Amount must add up to the Subtotal, with the GST rate printed."""
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
+    data = await invoice_foundation(client, admin, super_admin)
+    invoice = (
+        await client.post(
+            "/api/v1/tax-invoices", json=invoice_payload(data, "4"), headers=auth(admin)
+        )
+    ).json()
+    response = await client.get(
+        f"/api/v1/documents/tax-invoice/{invoice['id']}/excel", headers=auth(admin)
+    )
+    sheet = load_workbook(BytesIO(response.content)).active
+    cells = [cell.value for row in sheet.iter_rows() for cell in row if cell.value is not None]
+    assert float(invoice["taxable_amount"]) in cells
+    assert any(isinstance(value, str) and "GST: " in value for value in cells)

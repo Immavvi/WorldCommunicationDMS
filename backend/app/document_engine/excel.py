@@ -8,6 +8,8 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.page import PageMargins
 
+from app.document_engine.formatting import status_mark
+
 BROWN = "5A2D0C"
 IVORY = "FAF7F0"
 TAN = "C8B08D"
@@ -116,9 +118,10 @@ def _header(sheet, document, max_col):
     sheet.cell(5, 1, document.title)
     _band(sheet.cell(5, 1), 12)
     sheet.row_dimensions[5].height = 20
-    if document.status == "DRAFT":
+    mark = status_mark(document.status)
+    if mark:
         sheet.merge_cells(start_row=6, start_column=1, end_row=6, end_column=max_col)
-        sheet.cell(6, 1, "DRAFT - NOT AN OFFICIAL ISSUED DOCUMENT")
+        sheet.cell(6, 1, f"{mark} - NOT AN OFFICIAL ISSUED DOCUMENT")
         sheet.cell(6, 1).font = Font(name="Arial", size=11, bold=True, color="9C1C1C")
         sheet.cell(6, 1).alignment = Alignment(horizontal="center")
         _ivory(sheet, 6, 1, max_col)

@@ -51,17 +51,29 @@ def _gst(line):
     return " / ".join(values)
 
 
+def _with_gst(description, line, before_tax):
+    gst = _gst(line) if before_tax else ""
+    return f"{description}\nGST: {gst}" if gst else description
+
+
 def _unit_label(value):
     """Unit snapshots are stored as 'CODE - Name'; show it once when both parts are equal."""
     code, separator, name = (value or "").partition(" - ")
     return code if separator and code.strip().lower() == name.strip().lower() else value
 
 
-def _commercial_lines(record, quantity_name, rate_name, description_name="description_snapshot"):
+def _commercial_lines(
+    record, quantity_name, rate_name, description_name="description_snapshot", before_tax=False
+):
+    """Lines for a commercial document.
+
+    With ``before_tax`` the Amount column is the taxable value (Qty x Rate less discount), so it
+    adds up to the Subtotal, and the GST rate is printed under the description (BUG-008).
+    """
     return [
         RenderLine(
             number=line.line_number,
-            description=getattr(line, description_name),
+            description=_with_gst(getattr(line, description_name), line, before_tax),
             hsn=getattr(line, "hsn_snapshot", None) or getattr(line, "hsn_code", None),
             unit=_unit_label(line.unit_snapshot),
             quantity=getattr(line, quantity_name),
@@ -69,7 +81,7 @@ def _commercial_lines(record, quantity_name, rate_name, description_name="descri
             discount=line.discount_percent,
             taxable=line.taxable_amount,
             gst=_gst(line),
-            amount=line.line_total,
+            amount=line.taxable_amount if before_tax else line.line_total,
             remarks=line.remarks,
             model=getattr(line, "model_snapshot", None),
             oem=getattr(line, "oem_snapshot", None),
@@ -137,7 +149,7 @@ def quotation(record):
             ("BILL TO", _address(record.bill_to_snapshot)),
             ("SHIP TO", _address(record.ship_to_snapshot)),
         ],
-        _commercial_lines(record, "quantity", "quoted_rate"),
+        _commercial_lines(record, "quantity", "quoted_rate", before_tax=True),
         True,
         _totals(record),
         record.amount_in_words,
@@ -251,7 +263,7 @@ def proforma_invoice(record):
             ("BILL TO", _address(record.bill_to_snapshot)),
             ("SHIP TO", _address(record.ship_to_snapshot)),
         ],
-        _commercial_lines(record, "billable_quantity", "sales_rate"),
+        _commercial_lines(record, "billable_quantity", "sales_rate", before_tax=True),
         True,
         _totals(record),
         record.amount_in_words,
@@ -338,7 +350,7 @@ def tax_invoice(record):
         record.organization_snapshot | {"gstin": record.organization_gst_snapshot.get("gstin")},
         _clean_identity(_tax_invoice_identity(record)),
         _tax_invoice_parties(record),
-        _commercial_lines(record, "invoiced_quantity", "sales_rate"),
+        _commercial_lines(record, "invoiced_quantity", "sales_rate", before_tax=True),
         True,
         _totals(record),
         record.amount_in_words,

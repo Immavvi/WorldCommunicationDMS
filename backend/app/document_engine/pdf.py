@@ -26,7 +26,7 @@ from reportlab.platypus import (
     TableStyle,
 )
 
-from app.document_engine.formatting import currency, indian_number
+from app.document_engine.formatting import currency, indian_number, status_mark
 
 BROWN = colors.HexColor("#5A2D0C")
 IVORY = colors.HexColor("#FAF7F0")
@@ -176,15 +176,28 @@ def render_pdf(document, logo_path=None):
                     baseline,
                     right_text,
                 )
-        if document.status == "DRAFT":
-            canvas.setFillColor(colors.Color(0.75, 0.75, 0.75, alpha=0.25))
-            canvas.setFont(font, 62)
-            canvas.translate(width / 2, height / 2)
-            canvas.rotate(28)
-            canvas.drawCentredString(0, 0, "DRAFT")
         canvas.restoreState()
 
-    doc.addPageTemplates(PageTemplate(id="wcdms", frames=[frame], onPage=decorate))
+    mark = status_mark(document.status)
+
+    def stamp(canvas, _):
+        # Drawn after the page content so table backgrounds cannot hide it (BUG-064).
+        if not mark:
+            return
+        canvas.saveState()
+        cancelled = mark in {"CANCELLED", "VOID", "REJECTED"}
+        canvas.setFillColor(
+            colors.Color(0.8, 0.1, 0.1, alpha=0.22)
+            if cancelled
+            else colors.Color(0.5, 0.5, 0.5, alpha=0.22)
+        )
+        canvas.setFont(font, 62 if len(mark) <= 9 else 44)
+        canvas.translate(width / 2, height / 2)
+        canvas.rotate(28)
+        canvas.drawCentredString(0, 0, mark)
+        canvas.restoreState()
+
+    doc.addPageTemplates(PageTemplate(id="wcdms", frames=[frame], onPage=decorate, onPageEnd=stamp))
     company = document.organization.get("legal_name") or "World Communication"
     organization = document.organization
     trade_name = organization.get("trade_name")
@@ -385,9 +398,7 @@ def render_pdf(document, logo_path=None):
     else:
         story.extend([Spacer(1, 5 * mm), _signature_table(body, doc.width)])
     if annexure_terms:
-        story.extend(
-            _annexure_flowables(document, annexure_terms, heading, body, small, doc.width)
-        )
+        story.extend(_annexure_flowables(document, annexure_terms, heading, body, small, doc.width))
     doc.build(story, canvasmaker=NumberedCanvas)
     return output.getvalue()
 
@@ -443,9 +454,7 @@ def _identity_card(document, body, small, width):
 
 def _party_card(parties, heading, body, width):
     headings = [Paragraph(f"<b>{escape(label.upper())}</b>", heading) for label, _ in parties]
-    bodies = [
-        Paragraph(escape(value).replace(chr(10), "<br/>"), body) for _, value in parties
-    ]
+    bodies = [Paragraph(escape(value).replace(chr(10), "<br/>"), body) for _, value in parties]
     table = Table([headings, bodies], colWidths=[width / len(parties)] * len(parties))
     table.setStyle(
         TableStyle(
@@ -550,7 +559,7 @@ def _line_table(document, body, small):
         rows = [
             [
                 line.number,
-                Paragraph(escape(line.description), small),
+                Paragraph(escape(line.description).replace("\n", "<br/>"), small),
                 line.model or "-",
                 line.hsn or "-",
                 f"{indian_number(line.quantity, 4)} {line.unit}",

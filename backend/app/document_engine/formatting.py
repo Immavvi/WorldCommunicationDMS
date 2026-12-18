@@ -46,3 +46,22 @@ def safe_filename(identifier, extension):
         character if character.isalnum() or character in "-_" else "-" for character in identifier
     )
     return f"{safe.strip('-') or 'document'}.{extension}"
+
+
+# Statuses that must be visibly marked on a printed/exported copy (BUG-007). A live, issued
+# document (ISSUED, DISPATCHED, ...) carries no mark.
+_STATUS_MARKS = {
+    "DRAFT": "DRAFT",
+    "SUBMITTED": "NOT APPROVED",
+    "UNDER_REVIEW": "NOT APPROVED",
+    "APPROVED": "NOT YET ISSUED",
+    "READY": "NOT YET DISPATCHED",
+    "REJECTED": "REJECTED",
+    "CANCELLED": "CANCELLED",
+    "VOID": "VOID",
+}
+
+
+def status_mark(status):
+    """Text to stamp on a document in this status, or None when none is needed."""
+    return _STATUS_MARKS.get(str(status or "").upper())
