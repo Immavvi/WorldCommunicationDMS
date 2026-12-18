@@ -126,6 +126,10 @@ class ProcurementService:
             if payload.procurement_requirement_id
             else None
         )
+        if payload.delivery_date and payload.delivery_date < payload.po_date:
+            raise AppError(
+                422, "invalid_delivery_date", "The delivery date cannot be before the PO date."
+            )
         if requirement_record is not None:
             await self._validate_requirement(requirement_record, project.id, payload)
         vendor_gst = await self.repository.party_gst(vendor.id, payload.po_date)

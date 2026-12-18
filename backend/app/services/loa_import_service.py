@@ -1,4 +1,5 @@
 import hashlib
+import logging
 import re
 import shutil
 import uuid
@@ -195,7 +196,12 @@ class RailwayLoaImportService:
             )
         except Exception as exc:
             record.status = "EXTRACTION_FAILED"
-            record.extraction_error = str(exc)[:1000]
+            logging.getLogger("wcdms").exception("LOA extraction failed for %s", record.id)
+            # the raw error can hold server folder paths and commands: store a plain reason
+            record.extraction_error = (
+                "The document could not be read automatically "
+                f"({type(exc).__name__}). Retry, or create the LOA manually."
+            )
             self.repository.audit(
                 actor_id,
                 "extraction_failed",

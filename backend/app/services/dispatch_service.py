@@ -348,6 +348,14 @@ class DispatchService:
             raise AppError(
                 409, "challan_not_delivered", "Only delivered Challans can be acknowledged."
             )
+        if payload.acknowledged_date < challan.challan_date or (
+            payload.acknowledged_date > datetime.now(UTC).date()
+        ):
+            raise AppError(
+                422,
+                "invalid_acknowledgement_date",
+                "The acknowledgement date cannot be before the Challan date or in the future.",
+            )
         challan.status = "ACKNOWLEDGED"
         challan.acknowledged_at = datetime.now(UTC)
         for key, value in payload.model_dump().items():

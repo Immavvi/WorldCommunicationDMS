@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -33,6 +33,12 @@ class ReceivingService:
         if po.status not in RECEIVABLE_PO_STATUSES:
             raise AppError(
                 409, "purchase_order_not_receivable", "The PO is not approved for receiving."
+            )
+        if payload.receipt_date < po.po_date or payload.receipt_date > date.today():
+            raise AppError(
+                422,
+                "invalid_receipt_date",
+                "The receipt date cannot be before the PO date or in the future.",
             )
         po_lines = {line.id: line for line in po.lines}
         lines = []

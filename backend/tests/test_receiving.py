@@ -354,3 +354,33 @@ async def test_po_received_before_issue_can_still_be_issued(client: AsyncClient)
         headers=auth(super_admin),
     )
     assert again.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_receipt_dates_must_be_sensible(client: AsyncClient):
+    """BUG-103: a goods receipt dated before its PO, or in the future, is refused."""
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
+    po = await issued_po(client, admin, super_admin, "10")
+    for bad in ("2020-01-01", "2099-01-01"):
+        response = await client.post(
+            "/api/v1/material-receipts",
+            json={
+                "purchase_order_id": po["id"],
+                "receipt_date": bad,
+                "receiving_location": "Main Store",
+                "lines": [
+                    {
+                        "purchase_order_line_id": po["lines"][0]["id"],
+                        "quantity_received": "1",
+                        "quantity_accepted": "1",
+                        "quantity_short": "0",
+                        "quantity_damaged": "0",
+                        "quantity_rejected": "0",
+                    }
+                ],
+            },
+            headers=auth(admin),
+        )
+        assert response.status_code == 422, response.text
+        assert response.json()["error"]["code"] == "invalid_receipt_date"
