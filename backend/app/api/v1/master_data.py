@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import require_roles
-from app.db.session import get_db_session
+from app.db.session import DB_SESSION
 from app.models.auth import User
 from app.repositories.master_data_repository import MasterDataRepository
 from app.schemas.master_data import (
@@ -32,7 +32,7 @@ def ensure_write_access(resource: str, current_user: User) -> None:
         raise AppError(403, "authorization_denied", "SUPER-ADMIN access is required.")
 
 
-def get_service(session: AsyncSession = Depends(get_db_session)) -> MasterDataService:
+def get_service(session: AsyncSession = DB_SESSION) -> MasterDataService:
     return MasterDataService(MasterDataRepository(session))
 
 

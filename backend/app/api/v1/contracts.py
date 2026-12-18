@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import require_roles
-from app.db.session import get_db_session
+from app.db.session import DB_SESSION
 from app.models.auth import User
 from app.repositories.contract_repository import ContractRepository
 from app.schemas.contracts import (
@@ -28,7 +28,7 @@ router = APIRouter(tags=["contracts"])
 ContractManager = Depends(require_roles(SUPER_ADMIN_ROLE, ADMIN_ROLE))
 
 
-def get_service(session: AsyncSession = Depends(get_db_session)) -> ContractService:
+def get_service(session: AsyncSession = DB_SESSION) -> ContractService:
     return ContractService(ContractRepository(session))
 
 

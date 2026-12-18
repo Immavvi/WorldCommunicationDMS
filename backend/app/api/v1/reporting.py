@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import require_roles
 from app.core.errors import AppError
-from app.db.session import get_db_session
+from app.db.session import DB_SESSION
 from app.models.auth import User
 from app.repositories.reporting_repository import MODELS, ReportingRepository
 from app.services.bootstrap_service import ADMIN_ROLE, SUPER_ADMIN_ROLE
@@ -17,7 +17,7 @@ router = APIRouter(tags=["reporting"])
 Manager = Depends(require_roles(SUPER_ADMIN_ROLE, ADMIN_ROLE))
 
 
-def service(session: AsyncSession = Depends(get_db_session)):
+def service(session: AsyncSession = DB_SESSION):
     return ReportingService(ReportingRepository(session))
 
 

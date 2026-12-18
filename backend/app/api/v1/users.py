@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import require_roles
-from app.db.session import get_db_session
+from app.db.session import DB_SESSION
 from app.models.auth import User
 from app.repositories.user_repository import UserRepository
 from app.schemas.auth import UserResponse
@@ -22,7 +22,7 @@ router = APIRouter(prefix="/users", tags=["users"])
 SuperAdmin = Depends(require_roles(SUPER_ADMIN_ROLE))
 
 
-def get_user_service(session: AsyncSession = Depends(get_db_session)) -> UserService:
+def get_user_service(session: AsyncSession = DB_SESSION) -> UserService:
     return UserService(UserRepository(session))
 
 

@@ -1,5 +1,6 @@
 from collections.abc import AsyncGenerator
 
+from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.config import get_settings
@@ -16,3 +17,9 @@ async def get_db_session() -> AsyncGenerator[AsyncSession]:
         except Exception:
             await session.rollback()
             raise
+
+
+# Route handlers must use this, not a bare Depends(get_db_session): with the default "request"
+# scope FastAPI commits only after the response has been sent, so a failed commit would be
+# reported to the user as success. "function" scope commits before the reply goes out.
+DB_SESSION = Depends(get_db_session, scope="function")

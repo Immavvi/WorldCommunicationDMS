@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import require_roles
 from app.core.config import get_settings
-from app.db.session import get_db_session
+from app.db.session import DB_SESSION
 from app.models.auth import User
 from app.repositories.loa_import_repository import RailwayLoaImportRepository
 from app.schemas.loa_imports import (
@@ -22,7 +22,7 @@ router = APIRouter(prefix="/railway-loa-imports", tags=["railway-loa-imports"])
 ImportManager = Depends(require_roles(SUPER_ADMIN_ROLE, ADMIN_ROLE))
 
 
-def get_service(session: AsyncSession = Depends(get_db_session)) -> RailwayLoaImportService:
+def get_service(session: AsyncSession = DB_SESSION) -> RailwayLoaImportService:
     return RailwayLoaImportService(RailwayLoaImportRepository(session), get_settings())
 
 

@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import require_roles
 from app.core.config import get_settings
-from app.db.session import get_db_session
+from app.db.session import DB_SESSION
 from app.models.auth import User
 from app.models.procurement import NumberingSeries
 from app.services.bootstrap_service import SUPER_ADMIN_ROLE
@@ -14,7 +14,7 @@ Super = Depends(require_roles(SUPER_ADMIN_ROLE))
 
 
 @router.get("/numbering")
-async def numbering(_: User = Super, session: AsyncSession = Depends(get_db_session)):
+async def numbering(_: User = Super, session: AsyncSession = DB_SESSION):
     rows = await session.scalars(select(NumberingSeries).order_by(NumberingSeries.document_type))
     return [
         {
@@ -30,7 +30,7 @@ async def numbering(_: User = Super, session: AsyncSession = Depends(get_db_sess
 
 
 @router.get("/system-status")
-async def system_status(_: User = Super, session: AsyncSession = Depends(get_db_session)):
+async def system_status(_: User = Super, session: AsyncSession = DB_SESSION):
     settings = get_settings()
     await session.execute(text("SELECT 1"))
     revision = (

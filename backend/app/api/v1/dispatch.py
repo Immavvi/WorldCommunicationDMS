@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import require_roles
 from app.core.errors import AppError
-from app.db.session import get_db_session
+from app.db.session import DB_SESSION
 from app.models.auth import User
 from app.repositories.contract_repository import ContractRepository
 from app.repositories.dispatch_repository import DispatchRepository
@@ -26,7 +26,7 @@ router = APIRouter(tags=["dispatch"])
 Manager = Depends(require_roles(SUPER_ADMIN_ROLE, ADMIN_ROLE))
 
 
-def get_service(session: AsyncSession = Depends(get_db_session)) -> DispatchService:
+def get_service(session: AsyncSession = DB_SESSION) -> DispatchService:
     dispatch_repository = DispatchRepository(session)
     procurement_repository = ProcurementRepository(session)
     return DispatchService(

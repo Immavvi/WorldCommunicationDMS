@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import require_roles
 from app.core.errors import AppError
-from app.db.session import get_db_session
+from app.db.session import DB_SESSION
 from app.models.auth import User
 from app.repositories.billing_repository import BillingRepository
 from app.repositories.procurement_repository import ProcurementRepository
@@ -17,7 +17,7 @@ router = APIRouter(tags=["proforma-invoices"])
 Manager = Depends(require_roles(SUPER_ADMIN_ROLE, ADMIN_ROLE))
 
 
-def get_service(session: AsyncSession = Depends(get_db_session)):
+def get_service(session: AsyncSession = DB_SESSION):
     return BillingService(BillingRepository(session), ProcurementRepository(session))
 
 
