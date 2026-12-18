@@ -677,6 +677,13 @@ class PdfLoaExtractor:
             extracted.warnings.append(
                 "Contract value was derived from fully represented source schedule totals."
             )
+        if document_basis and document_basis.get("tender_adjustment"):
+            extracted.warnings.append(
+                f"The LOA value includes a {document_basis['tender_adjustment']} tender "
+                f"adjustment: items total {document_basis['base_total']:,.2f} at the printed base "
+                f"rates, while the LOA value is {document_basis['adjusted_total']:,.2f}. "
+                "Confirm the rate to bill before approving."
+            )
         contract_discrepancies = 0
         if extracted.contract_value is not None and net_value is not None:
             contract_discrepancies += abs(extracted.contract_value - net_value) > Decimal("0.01")
@@ -1784,14 +1791,14 @@ class PdfLoaExtractor:
     def _document_value_basis(text: str) -> dict | None:
         total_match = re.search(
             r"Total\s+Value\s+([\d,]+\.\d{2})\s+"
-            r"(?:(\d+(?:\.\d+)?)\s*%\s*(?:Above|Below)\s+)?([\d,]+\.\d{2})",
+            r"(?:(\d+(?:\.\d+)?)\s*%\s*(Above|Below)\s+)?([\d,]+\.\d{2})",
             text,
             re.I,
         )
         if not total_match:
             return None
         base_total = _decimal(total_match.group(1))
-        adjusted_total = _decimal(total_match.group(3))
+        adjusted_total = _decimal(total_match.group(4))
         if base_total is None or adjusted_total is None:
             return None
         rebate_match = re.search(
@@ -1799,9 +1806,13 @@ class PdfLoaExtractor:
             text,
             re.I,
         )
+        percent = _decimal(total_match.group(2))
         return {
             "base_total": base_total,
             "adjusted_total": adjusted_total,
+            "tender_adjustment": (
+                f"{percent}% {total_match.group(3).lower()}" if percent else ""
+            ),
             "rebate_percentage": (
                 _decimal(rebate_match.group(1)) if rebate_match else Decimal("0")
             ),

@@ -1709,6 +1709,7 @@ def test_total_value_with_percent_above_is_understood() -> None:
     assert basis["base_total"] == Decimal("10797902.11")
     assert basis["adjusted_total"] == Decimal("11273009.80")
     assert basis["rebate_percentage"] == Decimal("0.00")
+    assert basis["tender_adjustment"] == "4.40% above"  # BUG-039: carried forward, not dropped
 
 
 def test_discrepancies_are_explained_in_plain_language() -> None:
