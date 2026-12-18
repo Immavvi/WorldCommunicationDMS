@@ -31,10 +31,10 @@ export function PurchaseOrdersPage() {
     } catch (e) { setError(e instanceof ApiError ? e.message : "Unable to load purchase orders."); }
   }, [token]);
   useEffect(() => { void load(); }, [load]);
-  async function addPo(payload: Record<string, unknown>) {
-    if (!token) return;
-    try { await createPurchaseOrder(token, payload); setError(null); setCreating(false); await load(); }
-    catch (e) { setError(e instanceof ApiError ? e.message : "Unable to create the purchase order."); }
+  async function addPo(payload: Record<string, unknown>): Promise<boolean> {
+    if (!token) return false;
+    try { await createPurchaseOrder(token, payload); setError(null); setCreating(false); await load(); return true; }
+    catch (e) { setError(e instanceof ApiError ? e.message : "Unable to create the purchase order."); return false; }
   }
   const needle = search.trim().toLowerCase();
   const visible = orders.filter((po) => !needle || [po.po_number, po.vendor_snapshot?.legal_name, po.project_name_snapshot, po.loa_number_snapshot, po.status].join(" ").toLowerCase().includes(needle));

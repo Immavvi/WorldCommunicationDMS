@@ -38,7 +38,24 @@ export type HealthStatus = { status: string; service: string };
 
 type RequestOptions = RequestInit & { token?: string };
 
-export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+const inFlightWrites = new Map<string, Promise<unknown>>();
+
+/**
+ * A double-click must not save twice: while an identical write (same method, address and
+ * body) is still in flight, later callers share its outcome instead of sending another.
+ */
+export function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const method = (options.method ?? "GET").toUpperCase();
+  if (method === "GET" || typeof options.body !== "string") return performRequest<T>(path, options);
+  const key = `${method} ${path} ${options.body}`;
+  const pending = inFlightWrites.get(key) as Promise<T> | undefined;
+  if (pending) return pending;
+  const started = performRequest<T>(path, options).finally(() => inFlightWrites.delete(key));
+  inFlightWrites.set(key, started);
+  return started;
+}
+
+async function performRequest<T>(path: string, options: RequestOptions): Promise<T> {
   const { token, headers, ...requestOptions } = options;
   const requestHeaders = new Headers(headers);
   if (!(requestOptions.body instanceof FormData) && !requestHeaders.has("Content-Type")) {

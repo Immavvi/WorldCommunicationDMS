@@ -16,7 +16,7 @@ const label = (r: MasterRecord) => String(r.data.legal_name ?? r.data.name ?? r.
 const inr = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const addressText = (r: MasterRecord) => [r.data.address_line_1, r.data.address_line_2, r.data.city, r.data.state, r.data.postal_code].filter(Boolean).join(", ") || label(r);
 
-export function PurchaseOrderForm({ lookups, onCreate, onAddressAdded }: { lookups: PoFormLookups; onCreate: (payload: Record<string, unknown>) => Promise<void>; onAddressAdded?: () => Promise<void> }) {
+export function PurchaseOrderForm({ lookups, onCreate, onAddressAdded }: { lookups: PoFormLookups; onCreate: (payload: Record<string, unknown>) => Promise<boolean | void>; onAddressAdded?: () => Promise<void> }) {
   const { token } = useAuth();
   const { vendors, organizations, addresses, units, paymentTerms, termsVersions, projects, loas } = lookups;
   const [vendorId, setVendorId] = useState("");
@@ -72,7 +72,7 @@ export function PurchaseOrderForm({ lookups, onCreate, onAddressAdded }: { looku
     const form = event.currentTarget, d = new FormData(form), intra = taxMode === "INTRA_STATE";
     setBusy(true);
     try {
-      await onCreate({
+      const saved = await onCreate({
         po_date: d.get("po_date"), delivery_date: d.get("delivery_date") || undefined, delivery_terms: d.get("delivery_terms") || undefined,
         vendor_party_id: vendorId, project_id: projectId, loa_id: loaId || undefined,
         organization_id: d.get("organization_id"), billing_organization_address_id: d.get("billing_id"), ship_to_organization_address_id: shipId || d.get("shipping_id"),
@@ -86,6 +86,7 @@ export function PurchaseOrderForm({ lookups, onCreate, onAddressAdded }: { looku
             ...(origin === "ORIGINAL_LOA" ? { loa_item_id: id } : origin === "VARIATION" ? { variation_line_id: id } : {}) };
         }),
       });
+      if (saved === false) return; // keep everything the user typed when saving fails
       form.reset(); setVendorId(""); setLoaId(""); setProjectId(""); setRows([blankRow(units[0]?.id ?? "")]); setCourier("");
     } finally { setBusy(false); }
   }

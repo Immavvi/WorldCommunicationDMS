@@ -61,3 +61,14 @@ test("adds a new ship-to address for this LOA and uses it on the PO", async () =
   await waitFor(() => expect(onAddressAdded).toHaveBeenCalled());
   expect(createMasterData).toHaveBeenCalledWith("t", "organization-addresses", expect.objectContaining({ organization_id: "o1", address_type: "SHIP_TO", label: "CKP store", postal_code: "833102" }));
 });
+
+test("keeps everything typed when saving the PO fails", async () => {
+  const onCreate = vi.fn().mockResolvedValue(false);
+  render(<PurchaseOrderForm lookups={lookups} onCreate={onCreate} />);
+  fireEvent.change(screen.getByRole("combobox", { name: "Vendor" }), { target: { value: "v1" } });
+  fireEvent.change(screen.getByLabelText("Description 1"), { target: { value: "Kept description" } });
+  fireEvent.submit(screen.getByRole("form", { name: "New purchase order" }));
+  await waitFor(() => expect(onCreate).toHaveBeenCalled());
+  expect(screen.getByLabelText("Description 1")).toHaveValue("Kept description");
+  expect(screen.getByRole("combobox", { name: "Vendor" })).toHaveValue("v1");
+});
