@@ -520,6 +520,9 @@ class InvoicingService:
             raise AppError(404, "invoice_line_not_found", "Railway invoice line does not exist.")
         loa = await self._optional(Loa, invoice.loa_id)
         old = {"quantity": str(line.invoiced_quantity), "line_total": str(line.line_total)}
+        if not (payload.description or "").strip():
+            # an edit that leaves the description out keeps the one already on the line
+            payload.description = line.description_snapshot
         calculated = await self._manual_line(invoice, line.line_number, payload, loa)
         excluded = {"id", "tax_invoice_id", "invoice", "line_number"}
         for column in calculated.__mapper__.column_attrs:

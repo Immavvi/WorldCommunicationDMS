@@ -320,6 +320,8 @@ class DispatchService:
             "description_snapshot",
             "hsn_snapshot",
             "unit_snapshot",
+            "oem_snapshot",
+            "model_snapshot",
             "dispatched_quantity",
             "remarks",
         ):

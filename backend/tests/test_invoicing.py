@@ -393,6 +393,24 @@ async def test_railway_invoice_from_loa_with_manual_lines(client: AsyncClient):
     )
     assert edited.status_code == 200, edited.text
     assert edited.json()["taxable_amount"] == "3000.00"
+    custom = await client.put(
+        f"/api/v1/tax-invoices/{invoice['id']}/railway-lines/{line['id']}",
+        json={
+            "description": "Custom wording",
+            "hsn_code": "995421",
+            "quantity": "3",
+            "rate": "1000",
+        },
+        headers=auth(admin),
+    )
+    assert custom.json()["lines"][0]["description_snapshot"] == "Custom wording"
+    again = await client.put(
+        f"/api/v1/tax-invoices/{invoice['id']}/railway-lines/{line['id']}",
+        json={"hsn_code": "995421", "quantity": "4", "rate": "1000"},
+        headers=auth(admin),
+    )
+    # BUG-106: an edit that omits the description keeps the custom one
+    assert again.json()["lines"][0]["description_snapshot"] == "Custom wording"
     assert (await action(client, admin, invoice["id"], "SUBMIT")).status_code == 200
     assert (await action(client, super_admin, invoice["id"], "APPROVE")).status_code == 200
     pdf = await client.get(
