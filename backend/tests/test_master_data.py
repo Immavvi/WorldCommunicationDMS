@@ -643,3 +643,29 @@ async def test_masked_bank_number_is_never_written_back_and_contract_records_use
     )
     assert generic.status_code == 405
     assert generic.json()["error"]["code"] == "use_contract_api"
+
+
+@pytest.mark.asyncio
+async def test_tax_rate_set_components_are_returned_and_can_be_updated(client: AsyncClient):
+    """BUG-031: rates were never shown, and an update silently ignored them."""
+    token = await login(client, "superadmin@example.com", "super-admin-password")
+    created = await client.post(
+        "/api/v1/master-data/tax-rate-sets",
+        json={
+            "code": "GST12",
+            "name": "GST 12%",
+            "effective_from": "2026-04-01",
+            "components": {"CGST": 6, "SGST": 6},
+        },
+        headers=authorization(token),
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["data"]["components"] == {"CGST": "6.0000", "SGST": "6.0000"}
+    updated = await client.patch(
+        f"/api/v1/master-data/tax-rate-sets/{created.json()['id']}",
+        json={"components": {"CGST": 9, "SGST": 9}},
+        headers=authorization(token),
+    )
+    assert updated.status_code == 200, updated.text
+    listed = await client.get("/api/v1/master-data/tax-rate-sets", headers=authorization(token))
+    assert listed.json()["items"][0]["data"]["components"] == {"CGST": "9.0000", "SGST": "9.0000"}

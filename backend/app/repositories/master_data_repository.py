@@ -7,7 +7,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models.auth import AuditLog
-from app.models.master_data import Organization, Party, RailwayAuthority, TermsConditionVersion
+from app.models.master_data import (
+    Organization,
+    Party,
+    RailwayAuthority,
+    TaxRateSet,
+    TermsConditionVersion,
+)
 
 
 class MasterDataRepository:
@@ -18,6 +24,8 @@ class MasterDataRepository:
         statement = select(model).order_by(model.created_at.desc()).offset(offset).limit(limit)
         if model in {Party, RailwayAuthority}:
             statement = statement.options(selectinload(model.roles))
+        if model is TaxRateSet:
+            statement = statement.options(selectinload(TaxRateSet.components))
         if active is not None:
             statement = statement.where(model.is_active == active)
         return list(await self.session.scalars(statement))
@@ -32,6 +40,8 @@ class MasterDataRepository:
         statement = select(model).where(model.id == record_id)
         if model in {Party, RailwayAuthority}:
             statement = statement.options(selectinload(model.roles))
+        if model is TaxRateSet:
+            statement = statement.options(selectinload(TaxRateSet.components))
         return await self.session.scalar(statement)
 
     async def find_by_code(self, model, code: str):

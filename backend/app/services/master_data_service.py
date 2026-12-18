@@ -1,4 +1,5 @@
 import re
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
@@ -407,9 +408,13 @@ class MasterDataService:
         await self._validate_railway_hierarchy(resource, prospective)
         await self._validate_normalized_uniqueness(resource, {**old, **values}, record.id)
         roles = values.pop("roles", None)
-        values.pop("components", None)
+        components = values.pop("components", None)
         for name, value in values.items():
             setattr(record, name, value)
+        if resource == "tax-rate-sets" and components is not None:
+            record.components = [
+                TaxRateComponent(component=name, rate=rate) for name, rate in components.items()
+            ]
         if resource == "parties" and roles is not None:
             record.roles = [PartyRole(role=role) for role in roles]
         if resource == "railway-authorities" and roles is not None:
@@ -656,6 +661,11 @@ class MasterDataService:
             data["roles"] = [role.role for role in record.roles]
         if resource == "railway-authorities":
             data["roles"] = [role.role for role in record.roles]
+        if resource == "tax-rate-sets":
+            data["components"] = {
+                item.component: str(Decimal(str(item.rate)).quantize(Decimal("0.0001")))
+                for item in record.components
+            }
         if resource == "railway-zones" and re.search(
             r"\bdivision\b", str(data.get("name", "")), re.IGNORECASE
         ):
