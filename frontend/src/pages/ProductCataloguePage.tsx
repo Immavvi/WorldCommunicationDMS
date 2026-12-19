@@ -1,9 +1,9 @@
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, Fragment, useCallback, useEffect, useMemo, useState } from "react";
 
 import { Link } from "react-router-dom";
 
 import { ApiError } from "../api/client";
-import { createMasterData, listMasterData, setMasterDataActive, updateMasterData, type MasterRecord } from "../api/masterData";
+import { changeModelPrice, createMasterData, getCurrentModelPrices, getModelPriceHistory, listMasterData, setMasterDataActive, updateMasterData, type MasterRecord, type ModelPrice } from "../api/masterData";
 import { useAuth } from "../auth/AuthContext";
 import { PageHero } from "../components/PageHero";
 
@@ -21,12 +21,16 @@ export function ProductCataloguePage() {
   const [categoryId, setCategoryId] = useState("");
   const [makeId, setMakeId] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
+  const [prices, setPrices] = useState<Record<string, string>>({});
+  const [pricing, setPricing] = useState<string | null>(null);
+  const [history, setHistory] = useState<{ id: string; rows: ModelPrice[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!token) return;
     try {
       const [c, m, p, mo, h] = await Promise.all(["product-categories", "oem-profiles", "parties", "product-models", "hsn-codes"].map((resource) => listMasterData(token, resource)));
+      setPrices(await getCurrentModelPrices(token));
       setCategories(c.items); setMakes(m.items); setParties(p.items); setModels(mo.items); setHsnCodes(h.items); setError(null);
     } catch (e) { setError(e instanceof ApiError ? e.message : "Unable to load the catalogue."); }
   }, [token]);
@@ -57,8 +61,13 @@ export function ProductCataloguePage() {
     const party = await createMasterData(token!, "parties", { code: String(d.get("code")).toUpperCase(), legal_name: d.get("name"), roles: ["OEM"] });
     await createMasterData(token!, "oem-profiles", { party_id: party.id });
   });
-  const addModel = submit((d) => createMasterData(token!, "product-models", { category_id: d.get("category"), oem_profile_id: d.get("make"), model_number: d.get("model"), name: d.get("name") || null, price: d.get("price") || null }));
-  const saveModel = submit((d) => updateMasterData(token!, "product-models", editing!, { name: d.get("name") || null, price: d.get("price") || null }).then(() => setEditing(null)));
+  const addModel = submit(async (d) => {
+    const model = await createMasterData(token!, "product-models", { category_id: d.get("category"), oem_profile_id: d.get("make"), model_number: d.get("model"), name: d.get("name") || null });
+    if (d.get("price")) await changeModelPrice(token!, model.id, { price: String(d.get("price")), effective_from: new Date().toISOString().slice(0, 10), reason: "Initial price" });
+  });
+  const savePrice = submit((d) => changeModelPrice(token!, pricing!, { price: String(d.get("price")), effective_from: String(d.get("effective_from")), reason: String(d.get("reason") ?? "") || undefined }).then(() => setPricing(null)));
+  async function showHistory(modelId: string) { if (history?.id === modelId) { setHistory(null); return; } setHistory({ id: modelId, rows: await getModelPriceHistory(token!, modelId) }); }
+  const saveModel = submit((d) => updateMasterData(token!, "product-models", editing!, { name: d.get("name") || null }).then(() => setEditing(null)));
 
   return <section className="module-page">
     <PageHero eyebrow="MASTER DATA" title="Product Catalogue" description="Category (one HSN each) → Make → Models with a reference price. Challans and invoices take Make, Model and HSN from here." />
@@ -77,9 +86,11 @@ export function ProductCataloguePage() {
       <div className="table-container"><table className="contract-table"><thead><tr><th>Make</th><th>Category</th><th>Model</th><th>Description</th><th>HSN</th><th>Price (₹)</th><th></th></tr></thead>
         <tbody>{visible.map((model) => editing === model.id
           ? <tr key={model.id}><td>{makeName(text(model, "oem_profile_id"))}</td><td>{categoryName(text(model, "category_id"))}</td><td>{text(model, "model_number")}</td>
-            <td colSpan={3}><form className="sc-inline" onSubmit={saveModel}><input name="name" aria-label="Description" defaultValue={text(model, "name")} /><input name="price" aria-label="Price" type="number" step="0.01" min="0" defaultValue={text(model, "price")} /><button className="button-primary">Save</button><button type="button" className="button-secondary" onClick={() => setEditing(null)}>Cancel</button></form></td><td></td></tr>
-          : <tr key={model.id} style={model.is_active ? undefined : { opacity: 0.5 }}><td>{makeName(text(model, "oem_profile_id"))}</td><td>{categoryName(text(model, "category_id"))}</td><td><strong>{text(model, "model_number")}</strong></td><td className="wrap-cell">{text(model, "name") || "—"}</td><td>{hsnOf(text(model, "category_id")) || "—"}</td><td>{money(model.data.price)}</td>
-            <td><button type="button" className="button-secondary" onClick={() => setEditing(model.id)}>Edit</button> <button type="button" className="button-secondary" onClick={() => void run(() => setMasterDataActive(token!, "product-models", model.id, !model.is_active))}>{model.is_active ? "Deactivate" : "Activate"}</button></td></tr>)}</tbody></table>
+            <td colSpan={3}><form className="sc-inline" onSubmit={saveModel}><input name="name" aria-label="Description" defaultValue={text(model, "name")} /><button className="button-primary">Save</button><button type="button" className="button-secondary" onClick={() => setEditing(null)}>Cancel</button></form></td><td></td></tr>
+          : <Fragment key={model.id}><tr style={model.is_active ? undefined : { opacity: 0.5 }}><td>{makeName(text(model, "oem_profile_id"))}</td><td>{categoryName(text(model, "category_id"))}</td><td><strong>{text(model, "model_number")}</strong></td><td className="wrap-cell">{text(model, "name") || "—"}</td><td>{hsnOf(text(model, "category_id")) || "—"}</td><td>{money(prices[model.id])}</td>
+            <td><button type="button" className="button-secondary" onClick={() => setEditing(model.id)}>Edit</button> <button type="button" className="button-secondary" onClick={() => setPricing(model.id)}>Change price</button> <button type="button" className="button-secondary" onClick={() => void showHistory(model.id)}>{history?.id === model.id ? "Hide history" : "History"}</button> <button type="button" className="button-secondary" onClick={() => void run(() => setMasterDataActive(token!, "product-models", model.id, !model.is_active))}>{model.is_active ? "Deactivate" : "Activate"}</button></td></tr>
+            {pricing === model.id && <tr><td colSpan={7}><form className="sc-inline" onSubmit={savePrice}><strong>New price for {text(model, "model_number")}:</strong><input name="price" aria-label="New price" type="number" step="0.01" min="0" required placeholder="Price ₹" /><input name="effective_from" aria-label="Effective from" type="date" required defaultValue={new Date().toISOString().slice(0, 10)} /><input name="reason" aria-label="Reason" placeholder="Reason (optional)" maxLength={500} /><button className="button-primary">Save price</button><button type="button" className="button-secondary" onClick={() => setPricing(null)}>Cancel</button></form></td></tr>}
+            {history?.id === model.id && <tr><td colSpan={7}><div className="sc-history"><strong>Price history</strong>{history.rows.length === 0 ? <span>No price set yet.</span> : <table><thead><tr><th>From</th><th>Price (₹)</th><th>Reason</th><th>Changed by</th></tr></thead><tbody>{history.rows.map((row) => <tr key={row.id}><td>{new Date(row.effective_from).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</td><td>{money(row.price)}</td><td>{row.reason ?? "—"}</td><td>{row.changed_by ?? "—"}</td></tr>)}</tbody></table>}</div></td></tr>}</Fragment>)}</tbody></table>
         {visible.length === 0 && <div className="register-empty-state"><strong>No models yet</strong><span>Add a category and a make, then add models below.</span></div>}</div>
     </section>
     <form className="sc-form" onSubmit={addModel}>
@@ -89,7 +100,7 @@ export function ProductCataloguePage() {
         <label className="sc-field">Make<select name="make" required defaultValue=""><option value="" disabled>Select make</option>{makes.filter((i) => i.is_active).map((item) => <option key={item.id} value={item.id}>{makeName(item.id)}</option>)}</select></label>
         <label className="sc-field">Model / part number<input name="model" required maxLength={100} /></label>
         <label className="sc-field sc-wide">Description<input name="name" maxLength={255} placeholder="e.g. 8-Port Gigabit Switch" /></label>
-        <label className="sc-field">Price (₹)<input name="price" type="number" step="0.01" min="0" /></label>
+        <label className="sc-field">Initial price (₹)<input name="price" type="number" step="0.01" min="0" /></label>
       </fieldset>
       <div className="sc-actions"><button className="button-primary">Add model</button></div>
     </form>

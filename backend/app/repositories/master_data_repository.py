@@ -6,10 +6,11 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.models.auth import AuditLog
+from app.models.auth import AuditLog, User
 from app.models.master_data import (
     Organization,
     Party,
+    ProductModelPrice,
     RailwayAuthority,
     TaxRateSet,
     TermsConditionVersion,
@@ -79,9 +80,7 @@ class MasterDataRepository:
                     continue
 
                 statement = (
-                    select(func.count())
-                    .select_from(table)
-                    .where(foreign_key.parent == record.id)
+                    select(func.count()).select_from(table).where(foreign_key.parent == record.id)
                 )
                 count = (await self.session.scalar(statement)) or 0
 
@@ -112,6 +111,33 @@ class MasterDataRepository:
                 entity_id=str(entity_id),
                 old_value=jsonable_encoder(old_value),
                 new_value=jsonable_encoder(new_value),
+            )
+        )
+
+    async def model_prices(self, model_id: UUID):
+        return list(
+            await self.session.execute(
+                select(ProductModelPrice, User.display_name, User.email)
+                .join(User, User.id == ProductModelPrice.created_by_user_id)
+                .where(ProductModelPrice.product_model_id == model_id)
+                .order_by(ProductModelPrice.effective_from.desc())
+            )
+        )
+
+    async def current_model_prices(self, on_date):
+        """The price in force on a date for every model that has one."""
+        rows = await self.session.scalars(
+            select(ProductModelPrice)
+            .where(ProductModelPrice.effective_from <= on_date)
+            .order_by(ProductModelPrice.effective_from)
+        )
+        return {row.product_model_id: row for row in rows}  # later dates overwrite earlier
+
+    async def price_on(self, model_id: UUID, effective_from):
+        return await self.session.scalar(
+            select(ProductModelPrice).where(
+                ProductModelPrice.product_model_id == model_id,
+                ProductModelPrice.effective_from == effective_from,
             )
         )
 

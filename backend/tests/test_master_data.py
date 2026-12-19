@@ -1,3 +1,4 @@
+from decimal import Decimal
 from uuid import UUID
 
 import pytest
@@ -757,11 +758,9 @@ async def test_product_catalogue_category_hsn_make_model_and_price(client: Async
             "category_id": category["id"],
             "model_number": "TL-SG108",
             "name": "8-Port Gigabit Switch",
-            "price": "1499.50",
         },
     )
     assert model["data"]["category_id"] == category["id"]
-    assert str(model["data"]["price"]) in {"1499.50", "1499.5"}
     duplicate = await client.post(
         "/api/v1/master-data/product-models",
         json={
@@ -772,3 +771,58 @@ async def test_product_catalogue_category_hsn_make_model_and_price(client: Async
         headers=headers,
     )
     assert duplicate.status_code in {409, 422}
+
+
+@pytest.mark.asyncio
+async def test_model_price_history_current_future_and_duplicate_date(client: AsyncClient) -> None:
+    from datetime import date, timedelta
+
+    headers = authorization(await login(client, "admin@example.com", "admin-user-password"))
+    party = (
+        await client.post(
+            "/api/v1/master-data/parties",
+            json={"code": "DL", "legal_name": "D-Link", "roles": ["OEM"]},
+            headers=headers,
+        )
+    ).json()
+    make = (
+        await client.post(
+            "/api/v1/master-data/oem-profiles", json={"party_id": party["id"]}, headers=headers
+        )
+    ).json()
+    model = (
+        await client.post(
+            "/api/v1/master-data/product-models",
+            json={"oem_profile_id": make["id"], "model_number": "DGS-1008"},
+            headers=headers,
+        )
+    ).json()
+    url = f"/api/v1/master-data/product-models/{model['id']}/prices"
+    today = date.today()
+
+    def change(price, day, reason=None):
+        return client.post(
+            url,
+            json={"price": price, "effective_from": str(day), "reason": reason},
+            headers=headers,
+        )
+
+    assert (await change("1000.00", today - timedelta(days=30))).status_code == 201
+    assert (await change("1200.00", today - timedelta(days=1), "supplier hike")).status_code == 201
+    assert (await change("900.00", today + timedelta(days=10), "festival offer")).status_code == 201
+    duplicate = await change("950.00", today + timedelta(days=10))
+    assert duplicate.status_code == 409
+    assert duplicate.json()["error"]["code"] == "price_date_exists"
+    assert (await change("-1", today + timedelta(days=11))).status_code == 422
+
+    current = (
+        await client.get("/api/v1/master-data/product-model-prices/current", headers=headers)
+    ).json()
+    assert Decimal(current[model["id"]]) == Decimal("1200.00")  # the future 900 is not in force yet
+    history = (await client.get(url, headers=headers)).json()
+    assert [Decimal(row["price"]) for row in history] == [
+        Decimal("900.00"),
+        Decimal("1200.00"),
+        Decimal("1000.00"),
+    ]
+    assert history[1]["reason"] == "supplier hike"

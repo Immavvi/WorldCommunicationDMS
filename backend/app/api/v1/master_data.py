@@ -1,3 +1,5 @@
+from datetime import date
+from decimal import Decimal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, status
@@ -11,6 +13,8 @@ from app.schemas.master_data import (
     MasterDataListResponse,
     MasterDataResponse,
     MasterDataWrite,
+    ModelPriceCreate,
+    ModelPriceResponse,
     TermsVersionCreate,
     TermsVersionResponse,
 )
@@ -34,6 +38,58 @@ def ensure_write_access(resource: str, current_user: User) -> None:
 
 def get_service(session: AsyncSession = DB_SESSION) -> MasterDataService:
     return MasterDataService(MasterDataRepository(session))
+
+
+@router.get("/product-model-prices/current")
+async def current_model_prices(
+    _: User = MasterManager,
+    service: MasterDataService = Depends(get_service),
+) -> dict[str, Decimal]:
+    """Model id -> the price in force today."""
+    return await service.current_model_prices(date.today())
+
+
+@router.get("/product-models/{model_id}/prices", response_model=list[ModelPriceResponse])
+async def model_price_history(
+    model_id: UUID,
+    _: User = MasterManager,
+    service: MasterDataService = Depends(get_service),
+) -> list[ModelPriceResponse]:
+    return [
+        ModelPriceResponse(
+            id=row.id,
+            price=row.price,
+            effective_from=row.effective_from,
+            reason=row.reason,
+            changed_by=name or email,
+            created_at=row.created_at,
+        )
+        for row, name, email in await service.model_price_history(model_id)
+    ]
+
+
+@router.post(
+    "/product-models/{model_id}/prices",
+    response_model=ModelPriceResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def change_model_price(
+    model_id: UUID,
+    payload: ModelPriceCreate,
+    current_user: User = MasterManager,
+    service: MasterDataService = Depends(get_service),
+) -> ModelPriceResponse:
+    row = await service.change_model_price(
+        model_id, payload.price, payload.effective_from, payload.reason, current_user.id
+    )
+    return ModelPriceResponse(
+        id=row.id,
+        price=row.price,
+        effective_from=row.effective_from,
+        reason=row.reason,
+        changed_by=current_user.display_name or current_user.email,
+        created_at=row.created_at,
+    )
 
 
 @router.post(

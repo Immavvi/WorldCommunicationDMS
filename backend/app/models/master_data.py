@@ -339,8 +339,26 @@ class ProductModel(MasterRecord, Base):
     name: Mapped[str | None] = mapped_column(String(255))
     description: Mapped[str | None] = mapped_column(String(1000))
     category_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("product_categories.id"))
-    # Reference purchase price (one per model for now); never printed on Railway challans.
-    price: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
+
+
+class ProductModelPrice(Base):
+    """Reference purchase price history of a model; the latest effective one is current.
+
+    Never printed on Railway challans. Documents copy the price when they are created."""
+
+    __tablename__ = "product_model_prices"
+    __table_args__ = (
+        UniqueConstraint("product_model_id", "effective_from", name="uq_model_price_date"),
+        CheckConstraint("price >= 0", name="ck_model_price_non_negative"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    product_model_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("product_models.id"), index=True)
+    price: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+    effective_from: Mapped[date] = mapped_column(Date)
+    reason: Mapped[str | None] = mapped_column(String(500))
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class Product(MasterRecord, Base):

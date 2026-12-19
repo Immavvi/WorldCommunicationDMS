@@ -24,6 +24,7 @@ from app.models.master_data import (
     Product,
     ProductCategory,
     ProductModel,
+    ProductModelPrice,
     Project,
     RailwayAuthority,
     RailwayAuthorityAddress,
@@ -157,7 +158,6 @@ RESOURCE_FIELDS = {
         "name",
         "description",
         "category_id",
-        "price",
     },
     "railway-authorities": {
         "division_id",
@@ -336,6 +336,41 @@ class MasterDataService:
             new_value={"version": version.version, "effective_from": str(effective_from)},
         )
         return version
+
+    async def change_model_price(self, model_id, price, effective_from, reason, actor_id):
+        model = await self.repository.get(ProductModel, model_id)
+        if model is None:
+            raise AppError(404, "master_record_not_found", "Product model does not exist.")
+        if await self.repository.price_on(model_id, effective_from):
+            raise AppError(
+                409,
+                "price_date_exists",
+                "A price already starts on that date; choose another effective date.",
+            )
+        record = ProductModelPrice(
+            product_model_id=model_id,
+            price=price,
+            effective_from=effective_from,
+            reason=reason,
+            created_by_user_id=actor_id,
+        )
+        await self.repository.save(record)
+        self.repository.audit(
+            actor_user_id=actor_id,
+            action="change_price",
+            entity_type="product-models",
+            entity_id=model_id,
+            old_value=None,
+            new_value={"price": price, "effective_from": effective_from, "reason": reason},
+        )
+        return record
+
+    async def model_price_history(self, model_id):
+        return await self.repository.model_prices(model_id)
+
+    async def current_model_prices(self, on_date):
+        prices = await self.repository.current_model_prices(on_date)
+        return {str(key): value.price for key, value in prices.items()}
 
     async def list(self, resource: str, offset: int, limit: int, active: bool | None):
         model = self.model_for(resource)
@@ -517,6 +552,7 @@ class MasterDataService:
             old_value=old_value,
             new_value=None,
         )
+
     async def set_primary_organization(
         self, organization_id: UUID, actor_id: UUID
     ) -> MasterDataResponse:
@@ -666,10 +702,10 @@ class MasterDataService:
                 continue
             if resource == "railway-divisions" and record.zone_id != values.get("zone_id"):
                 continue
-            if (
-                resource in {"railway-locations", "railway-authorities"}
-                and record.division_id != values.get("division_id")
-            ):
+            if resource in {
+                "railway-locations",
+                "railway-authorities",
+            } and record.division_id != values.get("division_id"):
                 continue
             existing = {
                 normalized_master(str(value))

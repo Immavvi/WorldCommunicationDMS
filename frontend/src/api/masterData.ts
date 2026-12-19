@@ -98,3 +98,8 @@ export function createTermsVersion(
     body: JSON.stringify({ content, effective_from: effectiveFrom }),
   });
 }
+
+export type ModelPrice = { id: string; price: string; effective_from: string; reason?: string | null; changed_by?: string | null; created_at: string };
+export const getCurrentModelPrices = (token: string) => apiRequest<Record<string, string>>("/master-data/product-model-prices/current", { token });
+export const getModelPriceHistory = (token: string, modelId: string) => apiRequest<ModelPrice[]>(`/master-data/product-models/${modelId}/prices`, { token });
+export const changeModelPrice = (token: string, modelId: string, data: { price: string; effective_from: string; reason?: string }) => apiRequest<ModelPrice>(`/master-data/product-models/${modelId}/prices`, { method: "POST", token, body: JSON.stringify(data) });

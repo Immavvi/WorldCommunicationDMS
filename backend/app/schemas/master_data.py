@@ -49,7 +49,6 @@ class MasterDataWrite(BaseModel):
     website: str | None = Field(default=None, max_length=255)
     notes: str | None = Field(default=None, max_length=1000)
     model_number: str | None = Field(default=None, max_length=100)
-    price: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=2)
     location_type: str | None = Field(default=None, max_length=50)
     designation: str | None = Field(default=None, max_length=255)
     effective_from: date | None = None
@@ -110,6 +109,21 @@ class MasterDataListResponse(BaseModel):
     total: int
     offset: int
     limit: int
+
+
+class ModelPriceCreate(BaseModel):
+    price: Decimal = Field(ge=0, max_digits=18, decimal_places=2)
+    effective_from: date
+    reason: str | None = Field(default=None, max_length=500)
+
+
+class ModelPriceResponse(BaseModel):
+    id: UUID
+    price: Decimal
+    effective_from: date
+    reason: str | None
+    changed_by: str | None
+    created_at: datetime
 
 
 class TermsVersionCreate(BaseModel):
