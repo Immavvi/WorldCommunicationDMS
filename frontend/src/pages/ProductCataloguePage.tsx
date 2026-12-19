@@ -109,5 +109,11 @@ export function ProductCataloguePage() {
       <form className="sc-form" onSubmit={addMake}><h2>Add make (OEM)</h2><fieldset className="sc-section" style={{ gridTemplateColumns: "1fr" }}><label className="sc-field">Code<input name="code" required maxLength={50} /></label><label className="sc-field">Make name<input name="name" required maxLength={255} placeholder="e.g. TP-Link" /></label></fieldset><div className="sc-actions"><button className="button-primary">Add make</button></div></form>
       <form className="sc-form" onSubmit={addHsn}><h2>Add HSN code</h2><fieldset className="sc-section" style={{ gridTemplateColumns: "1fr" }}><label className="sc-field">HSN code<input name="code" required maxLength={20} /></label><label className="sc-field">Description<input name="description" required maxLength={500} /></label></fieldset><div className="sc-actions"><button className="button-primary">Add HSN</button></div></form>
     </div>
+    <section className="contract-register">
+      <header><h2 className="register-title">HSN codes <span>{hsnCodes.length}</span></h2></header>
+      <div className="table-container"><table className="contract-table"><thead><tr><th>HSN code</th><th>Description</th><th>Used by categories</th><th></th></tr></thead>
+        <tbody>{hsnCodes.map((hsn) => <tr key={hsn.id} style={hsn.is_active ? undefined : { opacity: 0.5 }}><td><strong>{text(hsn, "code")}</strong></td><td className="wrap-cell">{text(hsn, "description")}</td><td>{categories.filter((c) => text(c, "hsn_code_id") === hsn.id).length}</td><td><button type="button" className="button-secondary" onClick={() => void run(() => setMasterDataActive(token!, "hsn-codes", hsn.id, !hsn.is_active))}>{hsn.is_active ? "Deactivate" : "Activate"}</button></td></tr>)}</tbody></table>
+        {hsnCodes.length === 0 && <div className="register-empty-state"><strong>No HSN codes yet</strong><span>Add one above.</span></div>}</div>
+    </section>
   </section>;
 }

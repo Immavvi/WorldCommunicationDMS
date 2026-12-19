@@ -26,7 +26,6 @@ const resources = [
   ["product-categories", "Product Categories"],
   ["products", "Products"],
   ["units", "Units"],
-  ["hsn-codes", "HSN Codes"],
   ["gst-states", "GST States"],
   ["payment-terms", "Payment Terms"],
   ["terms-condition-sets", "Terms & Conditions"],
