@@ -291,3 +291,14 @@ form.dialog-card label.cancel-reason{flex-direction:column;align-items:stretch;g
 .catalogue-table td:first-child,.catalogue-table th:first-child{width:12px;padding:0}
 .catalogue-table td:last-child{white-space:nowrap}
 .catalogue-table td button{padding:4px 8px!important;font-size:11px!important;min-height:0!important}
+
+.make-tree { display: grid; gap: 10px; }
+.make-group { border: 1px solid var(--border, #d8dee9); border-radius: 8px; background: #fff; }
+.make-group > summary { cursor: pointer; padding: 12px 14px; font-size: 1.05rem; display: flex; gap: 10px; align-items: baseline; }
+.make-group > summary span { color: #64748b; font-size: .85rem; }
+.make-type { padding: 0 14px 10px; }
+.make-type h4 { margin: 10px 0 6px; color: #1e3a8a; }
+.make-cat { border-top: 1px solid #eef1f6; padding: 8px 0; }
+.make-cat-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.make-cat-head .button-secondary { margin-left: auto; }
+.make-cat p { margin: 4px 0 0; color: #475569; font-size: .88rem; overflow-wrap: anywhere; }

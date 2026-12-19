@@ -65,6 +65,7 @@ export function MasterDataPage() {
   const [search, setSearch] = useState("");
   const [railwayZoneFilter, setRailwayZoneFilter] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [catalogue, setCatalogue] = useState<{ oems: MasterRecord[]; parties: MasterRecord[]; models: MasterRecord[] }>({ oems: [], parties: [], models: [] });
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -75,6 +76,10 @@ export function MasterDataPage() {
         const names = ["product-categories", "units", "hsn-codes"];
         const lists = await Promise.all(names.map((name) => listMasterData(token, name)));
         setLookups(Object.fromEntries(names.map((name, index) => [name, lists[index].items])));
+      }
+      if (resource === "product-categories") {
+        const [oems, parties, models] = await Promise.all(["oem-profiles", "parties", "product-models"].map((name) => listMasterData(token, name)));
+        setCatalogue({ oems: oems.items, parties: parties.items, models: models.items });
       }
       if (resource === "parties") {
         const [addresses, gst] = await Promise.all([listMasterData(token, "party-addresses"), listMasterData(token, "gst-registrations")]);
@@ -272,7 +277,7 @@ export function MasterDataPage() {
               ? <div className="rm-empty"><strong>No {label} configured{search ? " for this search" : ""}</strong><span>Add the first record using the form.</span></div>
               : divisionGroups
                 ? <div className="rm-list">{divisionGroups.map(({ division, items }) => <section key={division.id} className="rm-division-group"><h2>{displayName(division)} Division<small>{displayName(zones.find((z) => z.id === division.data.zone_id) ?? division)} · {items.length} {items.length === 1 ? "authority" : "authorities"}</small></h2>{items.length === 0 ? <div className="rm-empty"><span>No authorities for this division yet.</span></div> : <div className="rm-grid">{items.map(renderCard)}</div>}</section>)}</div>
-                : <div className="rm-grid">{filteredRecords.map(renderCard)}</div>}
+            : <div className="rm-grid">{filteredRecords.map(renderCard)}</div>}
             <p className="page-note">Deletion is possible only while no WCDMS record references the master; otherwise deactivate it.</p>
           </div>
           <aside className="rm-side">
@@ -312,6 +317,35 @@ export function MasterDataPage() {
           <div className="rm-toolbar"><label>Search<input aria-label="Search master data" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search code or name" /></label></div>
           {filteredRecords.length === 0
             ? <div className="rm-empty"><strong>No {title} configured{search ? " for this search" : ""}</strong><span>{simpleCreate || isParties || hasPanel || isStates ? "Add the first record using the form." : "Records appear here once they are created."}</span></div>
+            : resource === "product-categories" ? <div className="make-tree">{(() => {
+              const typeOf = (name: string) => name.split(" – ")[0];
+              const variantOf = (name: string) => (name.includes(" – ") ? name.split(" – ").slice(1).join(" – ") : name);
+              const makeName = (oemId: string) => { const oem = catalogue.oems.find((item) => item.id === oemId); const party = catalogue.parties.find((item) => item.id === oem?.data.party_id); return party ? String(party.data.trade_name ?? party.data.legal_name ?? party.data.name ?? "Make") : "Make"; };
+              const groups = new Map<string, Map<string, MasterRecord[]>>();
+              const modelsOf = (categoryId: string, oemId?: string) => catalogue.models.filter((model) => model.data.category_id === categoryId && model.is_active && (!oemId || model.data.oem_profile_id === oemId));
+              filteredRecords.forEach((category) => {
+                const makes = [...new Set(catalogue.models.filter((model) => model.data.category_id === category.id).map((model) => String(model.data.oem_profile_id)))];
+                (makes.length ? makes.map(makeName) : ["Not assigned to a make"]).forEach((make) => {
+                  const byType = groups.get(make) ?? new Map<string, MasterRecord[]>();
+                  const type = typeOf(displayName(category));
+                  byType.set(type, [...(byType.get(type) ?? []), category]);
+                  groups.set(make, byType);
+                });
+              });
+              return [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([make, byType]) => {
+                const oemId = catalogue.oems.find((oem) => makeName(oem.id) === make)?.id;
+                return <details key={make} className="make-group" open={groups.size === 1}>
+                  <summary><strong>{make}</strong> <span>{[...byType.values()].reduce((n, list) => n + list.length, 0)} categories</span></summary>
+                  {[...byType.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([type, list]) => <section key={type} className="make-type">
+                    <h4>{type}</h4>
+                    {list.sort((a, b) => displayName(a).localeCompare(displayName(b), undefined, { numeric: true })).map((record) => <div key={record.id} className="make-cat" style={record.is_active ? undefined : { opacity: 0.55 }}>
+                      <div className="make-cat-head"><span className="rm-code">{String(record.data.code ?? "—")}</span><strong>{variantOf(displayName(record))}</strong><span className={`rm-status${record.is_active ? " on" : ""}`}>{record.is_active ? "Active" : "Inactive"}</span><button className="button-secondary" type="button" onClick={() => void toggle(record)}>{record.is_active ? "Deactivate" : "Activate"}</button></div>
+                      <p>{modelsOf(record.id, oemId).map((model) => String(model.data.model_number)).join(", ") || "No models yet"}</p>
+                    </div>)}
+                  </section>)}
+                </details>;
+              });
+            })()}</div>
             : <div className="rm-grid">{filteredRecords.map((record) => {
               const roles = Array.isArray(record.data.roles) ? record.data.roles.map(String) : [];
               return <article key={record.id} className={`rm-card${record.is_active ? "" : " inactive"}`}>
