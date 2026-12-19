@@ -55,8 +55,8 @@ export function DispatchPage() {
     });
     form.reset(); setManualConsignee(false); setProjectId(""); await load();
   }
-  return <section className="module-page space-y-8"><PageHero eyebrow="SUPPLY CHAIN" title={"Delivery Challan & Dispatch"} description="Dispatch only verified, accepted material. Commercial purchase data is not shown." />
-    <form onSubmit={create} className="grid gap-2 rounded border p-4 md:grid-cols-3"><h2 className="text-xl md:col-span-3">Create delivery challan</h2>
+  return <section className="module-page space-y-8"><PageHero eyebrow="SUPPLY CHAIN" title={"Supply Challan & Dispatch"} description="Dispatch only verified, accepted material. Commercial purchase data is not shown." />
+    <form onSubmit={create} className="grid gap-2 rounded border p-4 md:grid-cols-3"><h2 className="text-xl md:col-span-3">Create supply challan</h2>
       <select aria-label="Project" value={projectId} onChange={(event) => setProjectId(event.target.value)} required><option value="">Select project</option>{projects.map((item) => <option key={item.id} value={item.id}>{item.code} — {item.name}</option>)}</select>
       <select name="loa" aria-label="LOA"><option value="">No LOA</option>{projectLoas.map((item) => <option key={item.id} value={item.id}>{item.loa_number}</option>)}</select>
       <input name="date" type="date" aria-label="Challan date" required />
@@ -69,5 +69,5 @@ export function DispatchPage() {
           : <><select name="consignee" aria-label="Railway consignee" required><option value="">Select consignee</option>{(masters["railway-authorities"] ?? []).map((item) => <option key={item.id} value={item.id}>{label(item)}</option>)}</select><select name="railway_address" aria-label="Railway ship-to" required><option value="">Select Railway address</option>{(masters["railway-authority-addresses"] ?? []).map((item) => <option key={item.id} value={item.id}>{label(item)}</option>)}</select></>}</> : <select name="party_address" aria-label="Customer ship-to" required><option value="">Select customer address</option>{(masters["party-addresses"] ?? []).filter((item) => item.data.party_id === project?.customer_party_id).map((item) => <option key={item.id} value={item.id}>{label(item)}</option>)}</select>}
       {project && project.business_scope !== "RAILWAY" && <input name="po_reference" placeholder="Our PO number (reference)" maxLength={100} />}
       <input name="transporter" placeholder="Transporter" /><input name="vehicle" placeholder="Vehicle number" /><button>Create draft Challan</button>
-    </form><section className="module-register"><h2>Delivery challans</h2>{challans.map((item) => <RegisterRow key={item.id} to={`/supply-challans/${item.id}`} title={item.challan_number} meta={[item.customer_snapshot.legal_name]} status={item.status} />)}</section></section>;
+    </form><section className="module-register"><h2>Supply challans</h2>{challans.map((item) => <RegisterRow key={item.id} to={`/supply-challans/${item.id}`} title={item.challan_number} meta={[item.customer_snapshot.legal_name]} status={item.status} />)}</section></section>;
 }

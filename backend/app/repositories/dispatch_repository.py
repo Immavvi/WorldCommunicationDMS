@@ -40,6 +40,15 @@ class DispatchRepository:
         await self.session.flush()
         return record
 
+    async def division_authorities(self, division_id: UUID):
+        return list(
+            await self.session.scalars(
+                select(RailwayAuthority)
+                .options(selectinload(RailwayAuthority.roles))
+                .where(RailwayAuthority.division_id == division_id)
+            )
+        )
+
     async def get_challan(self, challan_id: UUID):
         return await self.session.scalar(
             select(SupplyChallan)

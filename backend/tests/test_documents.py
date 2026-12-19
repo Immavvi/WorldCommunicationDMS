@@ -50,7 +50,7 @@ def sample_document(kind, *, draft=False, financial=True, stress=False):
             "quotation": "QUOTATION",
             "purchase_order": "PURCHASE ORDER",
             "tax_invoice": "TAX INVOICE",
-            "challan": "DELIVERY CHALLAN",
+            "challan": "SUPPLY CHALLAN",
         }[kind],
         identifier={
             "quotation": "QTN-000001-R0",
@@ -212,7 +212,7 @@ def test_pdf_and_excel_generation_for_document_family(kind, financial):
             "quotation": "Quotation",
             "purchase_order": "Purchase Order",
             "tax_invoice": "Tax Invoice",
-            "challan": "Delivery Challan",
+            "challan": "Supply Challan",
         }[kind]
     )
     assert sheet["A5"].fill.fgColor.rgb.endswith("5A2D0C")
@@ -480,6 +480,7 @@ def _challan_record(scope):
         purchase_order_reference="PO-000009",
         project_name_snapshot="Project X",
         division_snapshot={"code": "KIR", "name": "Katihar"},
+        bill_to_snapshot={"designation": "SR.DSTE/KIR"},
         consignee_snapshot={"name": "Station Master", "contact_person": "R. Kumar", "manual": True},
         delivery_address_snapshot={"address_line_1": "Yard Store", "state": "Bihar"},
         customer_snapshot={"legal_name": "Railways"},
@@ -508,10 +509,10 @@ def _challan_record(scope):
     )
 
 
-def test_delivery_challan_references_the_loa_on_railway_and_our_po_otherwise():
+def test_supply_challan_references_the_loa_on_railway_and_our_po_otherwise():
     railway = challan(_challan_record("RAILWAY"))
     identity = dict(railway.identity)
-    assert railway.title == "DELIVERY CHALLAN"
+    assert railway.title == "SUPPLY CHALLAN"
     assert identity["REFERENCE PO NO."] == "LOA-77"
     assert identity["PO DATE"] == "2026-01-05"
     assert identity["DELIVERY TERMS"] == "As per Purchase Order/LOA"

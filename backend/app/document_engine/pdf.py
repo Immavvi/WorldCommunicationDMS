@@ -286,7 +286,7 @@ def render_pdf(document, logo_path=None):
                             body,
                         ),
                         Paragraph(
-                            "<b>MATERIAL STATUS</b>: Non-Financial Delivery Challan<br/>"
+                            "<b>MATERIAL STATUS</b>: Non-Financial Supply Challan<br/>"
                             "<b>REFERENCE</b>: PO / Work Order<br/><br/>"
                             f"<b>RECEIVER'S ACKNOWLEDGEMENT</b><br/>{acknowledgement}",
                             body,

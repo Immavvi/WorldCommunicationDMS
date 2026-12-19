@@ -71,6 +71,7 @@ class SupplyChallan(Base):
     division_snapshot: Mapped[dict | None] = mapped_column(JSON)
     customer_gst_snapshot: Mapped[dict | None] = mapped_column(JSON)
     consignee_snapshot: Mapped[dict | None] = mapped_column(JSON)
+    bill_to_snapshot: Mapped[dict | None] = mapped_column(JSON)
     delivery_address_snapshot: Mapped[dict] = mapped_column(JSON)
     dispatch_from_snapshot: Mapped[dict] = mapped_column(JSON)
     organization_snapshot: Mapped[dict] = mapped_column(JSON)

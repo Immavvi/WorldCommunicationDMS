@@ -127,6 +127,7 @@ class ChallanResponse(BaseModel):
     customer_snapshot: dict
     division_snapshot: dict | None
     consignee_snapshot: dict | None
+    bill_to_snapshot: dict | None = None
     purchase_order_reference: str | None = None
     delivery_address_snapshot: dict
     dispatch_from_snapshot: dict

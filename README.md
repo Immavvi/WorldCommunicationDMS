@@ -207,7 +207,7 @@ PostgreSQL
 
 The current application includes authentication/RBAC, Master Data, Railway hierarchy,
 Project/LOA contracts and variations, procurement and Purchase Orders, receiving,
-Delivery Challans (numbered `WC/DC/<division short code>/NN`), Tax Invoices (general-customer invoices bill dispatched challan lines directly), quotations, approved PDF/Excel document
+Supply Challans (numbered `WC/DC/<division short code>/NN`), Tax Invoices (general-customer invoices bill dispatched challan lines directly), quotations, approved PDF/Excel document
 generation, and historical document snapshots.
 Railway Tax Invoices are raised from an LOA (agreement number kept per LOA in Master Data →
 LOA Agreement Nos.): billed to the division's Sr.DSTE, shipped to a consignee, with HSN/SAC from the

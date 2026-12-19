@@ -759,10 +759,10 @@ test("shows verified-material Challan workflow without commercial fields", async
   mockedGetCurrentUser.mockResolvedValue({ id: "admin-id", email: "admin@example.com",
     is_active: true, roles: [{ name: "ADMIN" }] });
   render(<App />);
-  expect(await screen.findByRole("heading", { name: "Delivery Challan & Dispatch" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Supply Challan & Dispatch" })).toBeInTheDocument();
   expect(screen.getByRole("combobox", { name: "Verified material" })).toBeInTheDocument();
   expect(screen.queryByText(/purchase rate|vendor cost|margin/i)).not.toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "Delivery Challans" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Supply Challans" })).toBeInTheDocument();
 });
 
 test("records acknowledgement from delivered Challan detail", async () => {

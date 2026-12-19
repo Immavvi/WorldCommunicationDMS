@@ -200,7 +200,7 @@ class RailwayDivision(MasterRecord, Base):
     name: Mapped[str] = mapped_column(String(255))
     aliases: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
     customer_party_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("parties.id"))
-    # Official Railway Board short code (e.g. KIR); used in Delivery Challan numbers.
+    # Official Railway Board short code (e.g. KIR); used in Supply Challan numbers.
     short_code: Mapped[str | None] = mapped_column(String(10), unique=True)
     challan_next_number: Mapped[int] = mapped_column(default=1, server_default="1")
 

@@ -80,7 +80,7 @@ def _sheet_name(kind):
         "quotation": "Quotation",
         "purchase_order": "Purchase Order",
         "tax_invoice": "Tax Invoice",
-        "challan": "Delivery Challan",
+        "challan": "Supply Challan",
     }[kind]
 
 
@@ -367,7 +367,7 @@ def _summary(sheet, document, row, max_col):
     sheet.cell(row + 1, 1).alignment = Alignment(vertical="top", wrap_text=True)
     labels = (
         ("TOTAL QUANTITY", sum(float(line.quantity) for line in document.lines)),
-        ("MATERIAL STATUS", "Non-Financial Delivery Challan"),
+        ("MATERIAL STATUS", "Non-Financial Supply Challan"),
         ("REFERENCE", "PO / Work Order"),
     )
     for offset, (label, value) in enumerate(labels):

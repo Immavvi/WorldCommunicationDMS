@@ -124,16 +124,7 @@ class DispatchService:
             loa = await self._get(Loa, payload.loa_id, "loa")
             if loa.project_id != project.id:
                 raise AppError(422, "invalid_loa", "LOA does not belong to the project.")
-        if payload.bill_to_authority_id:
-            bill_to = await self._get(
-                RailwayAuthority, payload.bill_to_authority_id, "bill_to_authority"
-            )
-            if not any(role.role == "BILL_TO" for role in bill_to.roles):
-                raise AppError(
-                    422,
-                    "invalid_bill_to_authority",
-                    "Selected Railway authority does not have the BILL_TO role.",
-                )
+        bill_to = await self._bill_to(payload, loa)
         division, consignee, delivery = await self._destination(payload)
         manual = payload.manual_consignee
         if manual is not None:
@@ -197,6 +188,9 @@ class DispatchService:
             ),
             division_snapshot=snapshot(division, ("code", "name")) if division else None,
             consignee_snapshot=self._consignee_snapshot(consignee, manual),
+            bill_to_snapshot=snapshot(bill_to, ("code", "name", "designation", "email", "phone"))
+            if bill_to
+            else None,
             delivery_address_snapshot=snapshot(delivery, ADDRESS_FIELDS),
             dispatch_from_snapshot=snapshot(dispatch_from, ADDRESS_FIELDS),
             organization_snapshot=await self._organization_snapshot(
@@ -204,7 +198,8 @@ class DispatchService:
             ),
             **contract_snapshot_values(project, loa, zone, contract_division),
             lines=lines,
-            **payload.model_dump(exclude={"lines", "manual_consignee"}),
+            **payload.model_dump(exclude={"lines", "manual_consignee", "bill_to_authority_id"}),
+            bill_to_authority_id=bill_to.id if bill_to else None,
         )
         await self.repository.save(challan)
         self.repository.audit(
@@ -495,6 +490,27 @@ class DispatchService:
                         "Dispatch exceeds current approved contract quantity.",
                     )
 
+    async def _bill_to(self, payload, loa):
+        """Railway billing authority (Sr.DSTE): chosen, else the LOA's, else the division's."""
+        if payload.business_scope != "RAILWAY":
+            return None
+        authority_id = payload.bill_to_authority_id or (loa.bill_to_authority_id if loa else None)
+        if authority_id:
+            bill_to = await self._get(RailwayAuthority, authority_id, "bill_to_authority")
+            if not any(role.role == "BILL_TO" for role in bill_to.roles):
+                raise AppError(
+                    422,
+                    "invalid_bill_to_authority",
+                    "Selected Railway authority does not have the BILL_TO role.",
+                )
+            return bill_to
+        candidates = [
+            authority
+            for authority in await self.repository.division_authorities(payload.railway_division_id)
+            if authority.is_active and any(role.role == "BILL_TO" for role in authority.roles)
+        ]
+        return candidates[0] if len(candidates) == 1 else None
+
     async def _organization_snapshot(self, dispatch_from, on_date):
         values = await with_address(
             self.repository.session,
@@ -604,5 +620,5 @@ class DispatchService:
     async def _challan(self, challan_id):
         record = await self.repository.get_challan(challan_id)
         if record is None:
-            raise AppError(404, "challan_not_found", "Delivery Challan does not exist.")
+            raise AppError(404, "challan_not_found", "Supply Challan does not exist.")
         return record

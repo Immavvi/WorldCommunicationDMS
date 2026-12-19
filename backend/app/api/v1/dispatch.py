@@ -60,7 +60,7 @@ async def get_challan(
 ):
     record = await service.repository.get_challan(challan_id)
     if record is None:
-        raise AppError(404, "challan_not_found", "Delivery Challan does not exist.")
+        raise AppError(404, "challan_not_found", "Supply Challan does not exist.")
     return record
 
 

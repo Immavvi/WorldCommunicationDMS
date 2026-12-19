@@ -10,7 +10,7 @@ const exports = [[/^\/quotations\/([^/]+)$/, "quotation"],[/^\/purchase-orders\/
 const navGroups = [
   ["Overview", [["/","Dashboard","dashboard"]]],
   ["Contracts", [["/projects","Projects & LOAs","projects"]]],
-  ["Supply Chain", [["/procurement","Procurement","cart"],["/procurement-register","Procurement Register","invoice"],["/purchase-orders","View Purchase Orders","invoice"],["/receiving","GRN / Material Receipts","receipt"],["/dispatch","Delivery Challans","truck"]]],
+  ["Supply Chain", [["/procurement","Procurement","cart"],["/procurement-register","Procurement Register","invoice"],["/purchase-orders","View Purchase Orders","invoice"],["/receiving","GRN / Material Receipts","receipt"],["/dispatch","Supply Challans","truck"]]],
   ["Sales & Finance", [["/quotations","Quotations","quote"],["/quotation-register","Quotation Register","invoice"],["/tax-invoices","Tax Invoices","taxinvoice"],["/tax-invoice-register","Tax Invoice Register","taxinvoice"],["/payments","Payments","payment"],["/receivables","Receivables","coins"]]],
   ["Insights", [["/alerts","Alerts","bell"],["/reports","Reports","report"],["/master-data","Master Data","master"]]],
 ] as const;

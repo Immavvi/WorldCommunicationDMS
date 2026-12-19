@@ -36,7 +36,7 @@ export const announceSessionExpired = () => expiryListeners.forEach((listener) =
 
 const NOUNS: Record<string, string> = {
   "tax-invoices": "Tax invoice", "purchase-orders": "Purchase order",
-  quotations: "Quotation", "supply-challans": "Delivery challan", loas: "LOA", projects: "Project", payments: "Payment",
+  quotations: "Quotation", "supply-challans": "Supply challan", loas: "LOA", projects: "Project", payments: "Payment",
   users: "User", "procurement-requirements": "Procurement requirement", "railway-loa-imports": "LOA import",
   variations: "Variation", items: "Item", lines: "Line", "railway-lines": "Line", allocations: "Allocation",
   revisions: "Revision", acknowledgement: "Acknowledgement", "material-receipts": "Material receipt",

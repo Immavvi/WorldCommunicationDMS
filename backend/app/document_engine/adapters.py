@@ -321,7 +321,7 @@ CHALLAN_TERMS = "\n".join(
         "as acknowledgement of receipt.",
         "5. Returnable Material: Returnable / non-returnable status shall be as specified in "
         "the Special Instructions / Notes or Purchase Order.",
-        "6. Nature of Document: This Delivery Challan is a non-financial document and does "
+        "6. Nature of Document: This Supply Challan is a non-financial document and does "
         "not constitute an invoice or proof of payment.",
     )
 )
@@ -349,6 +349,18 @@ def _consignee_block(record):
         lines.append(f"Email: {email}")
     if phone:
         lines.append(f"Phone: {phone}")
+    return "\n".join(lines)
+
+
+def _bill_to_block(record):
+    """BILL TO: the division's Sr.DSTE (Railway billing authority) captured on the challan."""
+    bill_to = record.bill_to_snapshot or {}
+    if not bill_to:
+        return "-"
+    lines = [f"Name / Organisation: {bill_to.get('designation') or bill_to.get('name')}"]
+    for label, key in (("Email", "email"), ("Phone", "phone")):
+        if bill_to.get(key):
+            lines.append(f"{label}: {bill_to[key]}")
     return "\n".join(lines)
 
 
@@ -406,13 +418,13 @@ def challan(record):
     )
     parties = [
         ("CONSIGNEE DETAILS", _consignee_block(record)),
-        ("DELIVER TO", _deliver_block(record)),
+        ("BILL TO", _bill_to_block(record)),
         ("SHIP TO", _deliver_block(record)),
         ("DISPATCH FROM", _address(record.dispatch_from_snapshot)),
     ]
     return RenderDocument(
         "challan",
-        "DELIVERY CHALLAN",
+        "SUPPLY CHALLAN",
         record.challan_number,
         record.status,
         record.organization_snapshot,
