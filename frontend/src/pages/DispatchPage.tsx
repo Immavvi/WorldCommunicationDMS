@@ -7,7 +7,7 @@ import { PageHero } from "../components/PageHero";
 import { RegisterRow } from "../components/RegisterRow";
 
 const label = (record: MasterRecord) => String(record.data.name ?? record.data.label ?? record.data.legal_name ?? record.id);
-const resources = ["party-addresses", "organization-addresses", "railway-divisions", "railway-authorities", "railway-authority-addresses"];
+const resources = ["parties", "party-addresses", "organization-addresses", "railway-divisions", "railway-authorities", "railway-authority-addresses"];
 
 export function DispatchPage() {
   const { token } = useAuth();
@@ -26,6 +26,8 @@ export function DispatchPage() {
   const consigneeAddress = (masters["railway-authority-addresses"] ?? []).find((item) => item.data.authority_id === consigneeId && item.is_active);
   const consigneeRecord = (masters["railway-authorities"] ?? []).find((item) => item.id === consigneeId);
   const editableConsignee = manualConsignee || (consigneeId !== "" && !consigneeAddress);
+  const customers = (masters.parties ?? []).filter((item) => item.is_active && Array.isArray(item.data.roles) && item.data.roles.includes("CUSTOMER"));
+  const [customerId, setCustomerId] = useState("");
   const project = projects.find((item) => item.id === projectId);
   const load = useCallback(async () => {
     if (!token) return;
@@ -49,7 +51,7 @@ export function DispatchPage() {
     const railway = project.business_scope === "RAILWAY";
     await createChallan(token, {
       challan_date: data.get("date"), project_id: project.id, loa_id: loaId,
-      business_scope: project.business_scope, customer_party_id: project.customer_party_id,
+      business_scope: project.business_scope, customer_party_id: project.customer_party_id ?? (customerId || (customers.length === 1 ? customers[0].id : undefined)),
       railway_division_id: railway ? data.get("division") : undefined,
       consignee_authority_id: railway && consigneeAddress ? consigneeId : undefined,
       ship_to_railway_address_id: railway && consigneeAddress ? consigneeAddress.id : undefined,
@@ -63,12 +65,13 @@ export function DispatchPage() {
       dispatch_from_address_id: company.id,
       lines,
     });
-    form.reset(); setConsigneeId(""); setProjectId(""); setLoaId(""); await load();
+    form.reset(); setConsigneeId(""); setProjectId(""); setLoaId(""); setCustomerId(""); await load();
   }
   return <section className="module-page space-y-8"><PageHero eyebrow="SUPPLY CHAIN" title={"Supply Challan & Dispatch"} description="Dispatch only verified, accepted material. Commercial purchase data is not shown." />
     <form onSubmit={create} className="grid gap-2 rounded border p-4 md:grid-cols-3"><h2 className="text-xl md:col-span-3">Create supply challan</h2>
       <select aria-label="Project" value={projectId} onChange={(event) => { setProjectId(event.target.value); setLoaId(""); }} required><option value="">Select project</option>{projects.map((item) => <option key={item.id} value={item.id}>{item.code} — {item.name}</option>)}</select>
       <select aria-label="LOA" value={loaId} onChange={(event) => setLoaId(event.target.value)} required><option value="">Select LOA</option>{projectLoas.map((item) => <option key={item.id} value={item.id}>{item.loa_number}</option>)}</select>
+      {project && !project.customer_party_id && <label className="field-block">Customer<select aria-label="Customer" value={customerId || (customers.length === 1 ? customers[0].id : "")} onChange={(event) => setCustomerId(event.target.value)} required><option value="">Select customer</option>{customers.map((item) => <option key={item.id} value={item.id}>{label(item)}</option>)}</select></label>}
       <input name="date" type="date" aria-label="Challan date" required />
       <div className="field-block" style={{ gridColumn: "span 2" }}>Dispatch from<p style={{ margin: 0, fontWeight: 400, textTransform: "none", letterSpacing: 0, fontSize: 13, color: "#20160f" }} aria-label="Dispatch from">{company ? `${String(company.data.label ?? "World Communication")} — ${addressText(company)}` : "No company address in Master Data"}</p></div>
       {project?.business_scope === "RAILWAY" ? <><label className="field-block">Railway division<select name="division" aria-label="Railway division" required><option value="">Select division</option>{(masters["railway-divisions"] ?? []).map((item) => <option key={item.id} value={item.id}>{label(item)}{item.data.short_code ? ` (${String(item.data.short_code)})` : " — no short code"}</option>)}</select></label>

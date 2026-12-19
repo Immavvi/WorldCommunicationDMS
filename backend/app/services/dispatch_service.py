@@ -122,7 +122,7 @@ class DispatchService:
         project = await self._get(Project, payload.project_id, "project")
         if (
             project.business_scope != payload.business_scope
-            or project.customer_party_id != payload.customer_party_id
+            or project.customer_party_id not in (None, payload.customer_party_id)
         ):
             raise AppError(
                 422, "invalid_project_context", "Challan scope/customer must match the project."
