@@ -257,3 +257,17 @@ form.dialog-card label.cancel-reason{flex-direction:column;align-items:stretch;g
 .module-page table.supply-lines td:last-child input{width:100%;box-sizing:border-box;border:2px solid var(--tan);background:#fff}
 .module-page form.grid{align-items:start}
 .module-page form .field-block>select,.module-page form .field-block>input{min-height:38px}
+
+/* Supply Challan form: sectioned, every field a labelled block on one grid. */
+.module-page form.sc-form{display:flex!important;flex-direction:column;gap:16px!important}
+.sc-form>h2{margin:0;padding-left:10px;border-left:4px solid var(--tan);color:#2d190d;font-size:15px;font-weight:700}
+.sc-section{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 16px;align-items:start;margin:0;padding:14px 16px 16px;border:1px solid #e3d2bb;border-radius:8px;background:#fffdf9}
+.sc-section>legend{padding:0 8px;color:#7b4c29;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.sc-field{display:flex;flex-direction:column;gap:5px;min-width:0;color:#7b4c29;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+.sc-field.sc-wide{grid-column:span 2}
+.sc-field select,.sc-field input,.sc-readonly{box-sizing:border-box;width:100%;min-height:40px;padding:9px 12px;border:1px solid #d9c4aa;border-radius:6px;background:#fff;color:#20160f;font-size:13px;font-weight:400;letter-spacing:0;text-transform:none;line-height:1.35}
+.sc-readonly{display:flex;align-items:center;background:#f6efe3;color:#3b2a1c}
+.sc-note{grid-column:1/-1;margin:0;color:#7b4c29;font-size:12px}
+.sc-table-wrap{grid-column:1/-1;overflow-x:auto}
+.sc-actions{display:flex;justify-content:flex-end}
+@media (max-width:900px){.sc-section{grid-template-columns:1fr}.sc-field.sc-wide{grid-column:auto}}
