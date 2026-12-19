@@ -12,6 +12,7 @@ import { LoaAuthoritiesPage } from "./pages/LoaAuthoritiesPage";
 import { LoaDetailPage } from "./pages/LoaDetailPage";
 import { LoaImportReviewPage } from "./pages/LoaImportReviewPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
+import { SupplyChallanRegisterPage } from "./pages/SupplyChallanRegisterPage";
 import { ProcurementRegisterPage } from "./pages/ProcurementRegisterPage";
 import { TaxInvoiceRegisterPage } from "./pages/TaxInvoiceRegisterPage";
 import { ProcurementPage } from "./pages/ProcurementPage";
@@ -56,6 +57,7 @@ export default function App() {
               <Route path="/loas/:loaId" element={<LoaDetailPage />} />
               <Route path="/loa-imports/:importId" element={<LoaImportReviewPage />} />
               <Route path="/procurement" element={<ProcurementPage />} />
+              <Route path="/supply-challan-register" element={<SupplyChallanRegisterPage />} />
               <Route path="/procurement-register" element={<ProcurementRegisterPage />} />
               <Route path="/tax-invoice-register" element={<TaxInvoiceRegisterPage />} />
               <Route path="/purchase-orders" element={<PurchaseOrdersPage />} />

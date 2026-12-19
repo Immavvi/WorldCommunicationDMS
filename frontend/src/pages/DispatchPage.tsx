@@ -1,18 +1,17 @@
+import { Link } from "react-router-dom";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { listLoas, listProjects, type Loa, type Project } from "../api/contracts";
-import { createChallan, getSupplyPosition, listChallans, type SupplyPositionLine, type SupplyChallan } from "../api/dispatch";
+import { createChallan, getSupplyPosition, type SupplyPositionLine, } from "../api/dispatch";
 import { listMasterData, type MasterRecord } from "../api/masterData";
 import { useAuth } from "../auth/AuthContext";
 import { formatQuantity } from "../utils/format";
 import { PageHero } from "../components/PageHero";
-import { RegisterRow } from "../components/RegisterRow";
 
 const label = (record: MasterRecord) => String(record.data.name ?? record.data.label ?? record.data.legal_name ?? record.id);
 const resources = ["parties", "party-addresses", "organization-addresses", "railway-divisions", "railway-authorities", "railway-authority-addresses"];
 
 export function DispatchPage() {
   const { token } = useAuth();
-  const [challans, setChallans] = useState<SupplyChallan[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [loas, setLoas] = useState<Loa[]>([]);
   const [masters, setMasters] = useState<Record<string, MasterRecord[]>>({});
@@ -34,10 +33,10 @@ export function DispatchPage() {
   const division = (masters["railway-divisions"] ?? []).find((item) => item.id === (loa?.railway_division_id ?? project?.railway_division_id));
   const load = useCallback(async () => {
     if (!token) return;
-    const [items, projectItems, loaItems, ...masterLists] = await Promise.all([
-      listChallans(token), listProjects(token), listLoas(token), ...resources.map((resource) => listMasterData(token, resource)),
+    const [projectItems, loaItems, ...masterLists] = await Promise.all([
+      listProjects(token), listLoas(token), ...resources.map((resource) => listMasterData(token, resource)),
     ]);
-    setChallans(items); setProjects(projectItems); setLoas(loaItems);
+    setProjects(projectItems); setLoas(loaItems);
     setMasters(Object.fromEntries(resources.map((resource, index) => [resource, masterLists[index].items])));
   }, [token]);
   useEffect(() => { void load(); }, [load]);
@@ -101,5 +100,5 @@ export function DispatchPage() {
         <div className="sc-table-wrap"><table className="supply-lines"><thead><tr><th style={{ width: 60 }}>Item</th><th>Description</th><th style={{ width: 84 }}>Unit</th><th style={{ width: 80 }}>LOA qty</th><th style={{ width: 90 }}>Supplied</th><th style={{ width: 80 }}>Pending</th><th style={{ width: 130 }}>This challan</th></tr></thead><tbody>{position.map((item) => <tr key={item.contractual_item_id}><td>{item.item_number}</td><td>{item.description}</td><td>{item.unit ?? "-"}</td><td>{formatQuantity(item.approved_quantity)}</td><td>{formatQuantity(item.supplied_quantity)}</td><td>{formatQuantity(item.pending_quantity)}</td><td><input type="number" step="0.0001" min="0" max={item.pending_quantity} aria-label={`Quantity ${item.item_number}`} value={quantities[item.contractual_item_id] ?? ""} onChange={(event) => setQuantities({ ...quantities, [item.contractual_item_id]: event.target.value })} /></td></tr>)}</tbody></table></div>
       </fieldset>}
       <div className="sc-actions"><button className="button-primary">Create draft Challan</button></div>
-    </form><section className="module-register"><h2>Supply challans</h2>{challans.map((item) => <RegisterRow key={item.id} to={`/supply-challans/${item.id}`} title={item.challan_number} meta={[item.customer_snapshot.legal_name]} status={item.status} />)}</section></section>;
+    </form><p className="po-list-link"><Link to="/supply-challan-register">View the Supply Challan Register →</Link></p></section>;
 }
