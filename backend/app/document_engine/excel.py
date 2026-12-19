@@ -224,14 +224,14 @@ def _lines(sheet, document, row, max_col):
     elif document.financial:
         spans = _financial_spans(max_col)
         headers = [
-                "S. No.",
-                "Description of Goods / Services",
-                "Model / Part No.",
-                "HSN/SAC",
-                "Qty",
-                "Rate (₹)",
-                "Amount (₹)",
-            ]
+            "S. No.",
+            "Description of Goods / Services",
+            "Model / Part No.",
+            "HSN/SAC",
+            "Qty",
+            "Rate (₹)",
+            "Amount (₹)",
+        ]
     else:
         spans = _challan_spans(max_col)
         headers = [
@@ -265,8 +265,7 @@ def _lines(sheet, document, row, max_col):
                 float(line.amount),
             ]
         elif document.financial:
-            values = (
-            [
+            values = [
                 line.number,
                 line.description,
                 line.model or "-",
@@ -275,7 +274,6 @@ def _lines(sheet, document, row, max_col):
                 float(line.rate),
                 float(line.amount),
             ]
-            )
         else:
             values = [
                 line.number,
@@ -287,9 +285,7 @@ def _lines(sheet, document, row, max_col):
                 line.remarks or "",
             ]
         quantity_index = 5 if document.kind == "purchase_order" else 4
-        for value_index, (value, (start, end)) in enumerate(
-            zip(values, spans, strict=True)
-        ):
+        for value_index, (value, (start, end)) in enumerate(zip(values, spans, strict=True)):
             if end > start:
                 sheet.merge_cells(start_row=row, start_column=start, end_row=row, end_column=end)
             cell = sheet.cell(row, start, value)
@@ -302,7 +298,10 @@ def _lines(sheet, document, row, max_col):
                 wrap_text=True,
             )
             if isinstance(value, float):
-                cell.number_format = "#,##0.0000" if value_index == quantity_index else RUPEE
+                if value_index == quantity_index:
+                    cell.number_format = "#,##0" if float(value).is_integer() else "#,##0.###"
+                else:
+                    cell.number_format = RUPEE
         _block(sheet, row, 1, row, max_col)
         sheet.row_dimensions[row].height = min(
             96, max(20, ((len(line.description) + 72) // 73) * 14)
@@ -380,6 +379,10 @@ def _summary(sheet, document, row, max_col):
         )
         _label(sheet.cell(current, half + 1), label)
         _value(sheet.cell(current, max_col - 1), value, bold=True)
+        if label == "TOTAL QUANTITY":
+            sheet.cell(current, max_col - 1).number_format = (
+                "#,##0" if float(value).is_integer() else "#,##0.###"
+            )
     sheet.merge_cells(start_row=row + 3, start_column=half + 1, end_row=row + 3, end_column=max_col)
     _section_band(sheet.cell(row + 3, half + 1), "RECEIVER'S ACKNOWLEDGEMENT")
     sheet.merge_cells(start_row=row + 4, start_column=half + 1, end_row=row + 5, end_column=max_col)
@@ -431,10 +434,7 @@ def _signatures(sheet, row, max_col):
     end = row + 4
     sheet.merge_cells(start_row=row, start_column=1, end_row=end, end_column=half)
     sheet.merge_cells(start_row=row, start_column=half + 1, end_row=end, end_column=max_col)
-    signature = (
-        "FOR WORLD COMMUNICATION\n\n\n"
-        "____________________________\nAuthorised Signatory"
-    )
+    signature = "FOR WORLD COMMUNICATION\n\n\n____________________________\nAuthorised Signatory"
     _value(sheet.cell(row, 1), signature, bold=True, wrap=True)
     _value(
         sheet.cell(row, half + 1),

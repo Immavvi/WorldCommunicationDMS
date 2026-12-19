@@ -26,7 +26,12 @@ from reportlab.platypus import (
     TableStyle,
 )
 
-from app.document_engine.formatting import currency, indian_number, sanitized, status_mark
+from app.document_engine.formatting import (
+    currency,
+    quantity_text,
+    sanitized,
+    status_mark,
+)
 
 BROWN = colors.HexColor("#5A2D0C")
 IVORY = colors.HexColor("#FAF7F0")
@@ -274,9 +279,7 @@ def render_pdf(document, logo_path=None):
                 [
                     [
                         Paragraph("<b>SPECIAL INSTRUCTIONS / NOTES</b>", heading),
-                        Paragraph(
-                            f"<b>TOTAL QUANTITY</b>: {indian_number(total_quantity, 4)}", body
-                        ),
+                        Paragraph(f"<b>TOTAL QUANTITY</b>: {quantity_text(total_quantity)}", body),
                     ],
                     [
                         Paragraph(
@@ -532,7 +535,6 @@ def _line_table(document, body, small):
     # into its neighbour); numbers shrink to fit instead.
     wrapped = ParagraphStyle("cell-wrap", parent=small, wordWrap="CJK")
 
-
     def quantity_with_unit(value, unit, width_mm):
         """Number shrinks to fit on its own line; the unit wraps beneath it."""
         value = str(value)
@@ -578,7 +580,7 @@ def _line_table(document, body, small):
                 text(line.oem),
                 text(line.model),
                 text(line.hsn),
-                number(indian_number(line.quantity, 4), 22),
+                number(quantity_text(line.quantity), 22),
                 Paragraph(escape(str(line.unit or "-")), small),
                 number(currency(line.rate), 27),
                 Paragraph(escape(line.gst or "-"), small),
@@ -603,7 +605,7 @@ def _line_table(document, body, small):
                 Paragraph(escape(line.description).replace("\n", "<br/>"), small),
                 text(line.model),
                 text(line.hsn),
-                quantity_with_unit(indian_number(line.quantity, 4), line.unit, 25),
+                quantity_with_unit(quantity_text(line.quantity), line.unit, 25),
                 number(currency(line.rate), 30),
                 number(currency(line.amount), 35),
             ]
@@ -618,7 +620,7 @@ def _line_table(document, body, small):
                 Paragraph(escape(line.description), small),
                 text(line.model),
                 text(line.hsn),
-                number(indian_number(line.quantity, 4), 25),
+                number(quantity_text(line.quantity), 25),
                 Paragraph(escape(str(line.unit or "-")), small),
                 Paragraph(escape(line.remarks or ""), small),
             ]

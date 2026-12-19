@@ -8,7 +8,7 @@ import { useAuth } from "../auth/AuthContext";
 import { StatusPill } from "../components/RegisterRow";
 
 const money = (value?: string | null) => `₹${Number(value ?? 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const qty = (value?: string | null) => Number(value ?? 0).toLocaleString("en-IN", { maximumFractionDigits: 4 });
+const qty = (value?: string | null) => Number(value ?? 0).toLocaleString("en-IN", { maximumFractionDigits: 3 });
 const fmtDate = (value?: string | null) => (value ? new Date(value).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—");
 const name = (record?: MasterRecord) => String(record?.data.name ?? record?.data.code ?? "—");
 // Item numbers look like "ORIGINAL_LOAA-1"; show the readable part.

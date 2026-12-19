@@ -3,6 +3,7 @@ import { listLoas, listProjects, type Loa, type Project } from "../api/contracts
 import { createChallan, getSupplyPosition, listChallans, type SupplyPositionLine, type SupplyChallan } from "../api/dispatch";
 import { listMasterData, type MasterRecord } from "../api/masterData";
 import { useAuth } from "../auth/AuthContext";
+import { formatQuantity } from "../utils/format";
 import { PageHero } from "../components/PageHero";
 import { RegisterRow } from "../components/RegisterRow";
 
@@ -57,7 +58,7 @@ export function DispatchPage() {
       consignee_authority_id: railway && consigneeAddress ? consigneeId : undefined,
       ship_to_railway_address_id: railway && consigneeAddress ? consigneeAddress.id : undefined,
       manual_consignee: railway && editableConsignee ? {
-        name: manualConsignee ? data.get("m_name") : label(consigneeRecord as MasterRecord), address: data.get("m_address"), gstin: data.get("m_gstin") || undefined,
+        name: manualConsignee ? data.get("m_name") : label(consigneeRecord as MasterRecord), address: data.get("m_address"), 
         state: data.get("m_state") || undefined, contact_person: data.get("m_contact") || undefined,
         email: data.get("m_email") || undefined, phone: data.get("m_phone") || undefined, site: data.get("m_site") || undefined,
       } : undefined,
@@ -89,7 +90,6 @@ export function DispatchPage() {
             {manualConsignee && <label className="sc-field">Consignee / company name<input name="m_name" required /></label>}
             <label className="sc-field sc-wide">Delivery address<input name="m_address" aria-label="Consignee address" required /></label>
             <label className="sc-field">Site / location<input name="m_site" /></label>
-            <label className="sc-field">GSTIN<input name="m_gstin" maxLength={15} /></label>
             <label className="sc-field">State<input name="m_state" /></label>
             <label className="sc-field">Contact person<input name="m_contact" /></label>
             <label className="sc-field">Email<input name="m_email" type="email" /></label>
@@ -98,7 +98,7 @@ export function DispatchPage() {
         </> : <label className="sc-field sc-wide">Customer ship-to address<select name="party_address" aria-label="Customer ship-to" required><option value="">Select customer address</option>{(masters["party-addresses"] ?? []).filter((item) => item.data.party_id === project.customer_party_id).map((item) => <option key={item.id} value={item.id}>{label(item)}</option>)}</select></label>}
       </fieldset>}
       {loaId && <fieldset className="sc-section"><legend>LOA material — enter the quantity supplied on this challan (leave blank to skip)</legend>
-        <div className="sc-table-wrap"><table className="supply-lines"><thead><tr><th style={{ width: 60 }}>Item</th><th>Description</th><th style={{ width: 84 }}>Unit</th><th style={{ width: 80 }}>LOA qty</th><th style={{ width: 90 }}>Supplied</th><th style={{ width: 80 }}>Pending</th><th style={{ width: 130 }}>This challan</th></tr></thead><tbody>{position.map((item) => <tr key={item.contractual_item_id}><td>{item.item_number}</td><td>{item.description}</td><td>{item.unit ?? "-"}</td><td>{item.approved_quantity}</td><td>{item.supplied_quantity}</td><td>{item.pending_quantity}</td><td><input type="number" step="0.0001" min="0" max={item.pending_quantity} aria-label={`Quantity ${item.item_number}`} value={quantities[item.contractual_item_id] ?? ""} onChange={(event) => setQuantities({ ...quantities, [item.contractual_item_id]: event.target.value })} /></td></tr>)}</tbody></table></div>
+        <div className="sc-table-wrap"><table className="supply-lines"><thead><tr><th style={{ width: 60 }}>Item</th><th>Description</th><th style={{ width: 84 }}>Unit</th><th style={{ width: 80 }}>LOA qty</th><th style={{ width: 90 }}>Supplied</th><th style={{ width: 80 }}>Pending</th><th style={{ width: 130 }}>This challan</th></tr></thead><tbody>{position.map((item) => <tr key={item.contractual_item_id}><td>{item.item_number}</td><td>{item.description}</td><td>{item.unit ?? "-"}</td><td>{formatQuantity(item.approved_quantity)}</td><td>{formatQuantity(item.supplied_quantity)}</td><td>{formatQuantity(item.pending_quantity)}</td><td><input type="number" step="0.0001" min="0" max={item.pending_quantity} aria-label={`Quantity ${item.item_number}`} value={quantities[item.contractual_item_id] ?? ""} onChange={(event) => setQuantities({ ...quantities, [item.contractual_item_id]: event.target.value })} /></td></tr>)}</tbody></table></div>
       </fieldset>}
       <div className="sc-actions"><button className="button-primary">Create draft Challan</button></div>
     </form><section className="module-register"><h2>Supply challans</h2>{challans.map((item) => <RegisterRow key={item.id} to={`/supply-challans/${item.id}`} title={item.challan_number} meta={[item.customer_snapshot.legal_name]} status={item.status} />)}</section></section>;

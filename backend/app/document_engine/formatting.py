@@ -14,6 +14,13 @@ def indian_number(value, places=2):
     return f"{sign}{grouped}.{fraction}"
 
 
+def quantity_text(value, max_places=3):
+    """Quantity without padding zeros: 9 -> '9', 72.49 -> '72.49', up to three decimals."""
+    number = Decimal(str(value)).quantize(Decimal(1).scaleb(-max_places))
+    text = indian_number(number, max_places).rstrip("0").rstrip(".")
+    return text or "0"
+
+
 def currency(value):
     return f"INR {indian_number(value)}"
 

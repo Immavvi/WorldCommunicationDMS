@@ -525,3 +525,12 @@ def test_supply_challan_references_the_loa_on_railway_and_our_po_otherwise():
     general = dict(challan(_challan_record("NON_RAILWAY")).identity)
     assert general["REFERENCE PO NO."] == "PO-000009"
     assert "PO DATE" not in general
+
+
+def test_quantities_print_without_padding_zeros_and_at_most_three_decimals():
+    from app.document_engine.formatting import quantity_text
+
+    assert quantity_text("9.0000") == "9"
+    assert quantity_text("72.4900") == "72.49"
+    assert quantity_text("1400") == "1,400"
+    assert quantity_text("2.3456") == "2.346"
