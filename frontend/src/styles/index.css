@@ -255,3 +255,5 @@ form.dialog-card label.cancel-reason{flex-direction:column;align-items:stretch;g
 .module-page table.supply-lines{table-layout:fixed;border-collapse:collapse}
 .module-page table.supply-lines td,.module-page table.supply-lines th{padding:6px 8px;text-align:left;vertical-align:top;overflow-wrap:anywhere;font-size:12px}
 .module-page table.supply-lines td:last-child input{width:100%;box-sizing:border-box;border:2px solid var(--tan);background:#fff}
+.module-page form.grid{align-items:start}
+.module-page form .field-block>select,.module-page form .field-block>input{min-height:38px}
