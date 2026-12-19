@@ -2,7 +2,8 @@ from datetime import date
 from decimal import Decimal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, File, Query, UploadFile, status
+from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import require_roles
@@ -19,6 +20,7 @@ from app.schemas.master_data import (
     TermsVersionResponse,
 )
 from app.services.bootstrap_service import ADMIN_ROLE, SUPER_ADMIN_ROLE
+from app.services.catalogue_import_service import CatalogueImportService, template_bytes
 from app.services.master_data_service import MasterDataService
 
 router = APIRouter(prefix="/master-data", tags=["master-data"])
@@ -38,6 +40,28 @@ def ensure_write_access(resource: str, current_user: User) -> None:
 
 def get_service(session: AsyncSession = DB_SESSION) -> MasterDataService:
     return MasterDataService(MasterDataRepository(session))
+
+
+@router.get("/product-catalogue/template")
+async def catalogue_template(_: User = MasterManager) -> Response:
+    return Response(
+        template_bytes(),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="product-catalogue-template.xlsx"'},
+    )
+
+
+@router.post("/product-catalogue/import")
+async def import_catalogue(
+    file: UploadFile = File(...),
+    apply: bool = Query(default=False),
+    current_user: User = MasterManager,
+    service: MasterDataService = Depends(get_service),
+) -> dict:
+    content = await file.read(5 * 1024 * 1024 + 1)
+    return await CatalogueImportService(service).run(
+        file.filename or "", content, current_user.id, apply
+    )
 
 
 @router.get("/product-model-prices/current")

@@ -3,7 +3,7 @@ import { FormEvent, Fragment, useCallback, useEffect, useMemo, useState } from "
 import { Link } from "react-router-dom";
 
 import { ApiError } from "../api/client";
-import { changeModelPrice, createMasterData, getCurrentModelPrices, getModelPriceHistory, listMasterData, setMasterDataActive, updateMasterData, type MasterRecord, type ModelPrice } from "../api/masterData";
+import { changeModelPrice, downloadCatalogueTemplate, importCatalogue, type CatalogueImportResult, createMasterData, getCurrentModelPrices, getModelPriceHistory, listMasterData, setMasterDataActive, updateMasterData, type MasterRecord, type ModelPrice } from "../api/masterData";
 import { useAuth } from "../auth/AuthContext";
 import { PageHero } from "../components/PageHero";
 
@@ -28,6 +28,23 @@ export function ProductCataloguePage() {
   const [pricing, setPricing] = useState<string | null>(null);
   const [history, setHistory] = useState<{ id: string; rows: ModelPrice[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [upload, setUpload] = useState<{ file: File; result: CatalogueImportResult } | null>(null);
+  const [uploadDone, setUploadDone] = useState<string | null>(null);
+
+  async function chooseFile(file: File | undefined) {
+    setUpload(null); setUploadDone(null); setError(null);
+    if (!file || !token) return;
+    try { setUpload({ file, result: await importCatalogue(token, file, false) }); }
+    catch (e) { setError(e instanceof ApiError ? e.message : "Unable to read that file."); }
+  }
+  async function confirmUpload() {
+    if (!upload || !token) return;
+    try {
+      const done = await importCatalogue(token, upload.file, true);
+      setUploadDone(`Imported: ${done.counts.create} new, ${done.counts.update} price updates, ${done.counts.exists} already present.`);
+      setUpload(null); await load();
+    } catch (e) { setError(e instanceof ApiError ? e.message : "Import failed."); }
+  }
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -88,6 +105,24 @@ export function ProductCataloguePage() {
     <Link className="po-back" to="/master-data">← Master Data</Link>
     {error && <p role="alert">{error}</p>}
     <form className="sc-form" onSubmit={(event) => event.preventDefault()}>
+      <fieldset className="sc-section"><legend>Upload catalogue</legend>
+<div style={{ gridColumn: "1 / -1", display: "grid", gap: 12 }}>
+        <p className="page-note">Fill the template (Make, Type, Category, Model, Description, HSN, Price) and upload it. You see a preview before anything is saved; re-uploading never duplicates.</p>
+        <div className="import-actions">
+          <button className="button-secondary" type="button" onClick={() => token && void downloadCatalogueTemplate(token)}>Download template</button>
+          <label className="button-primary" style={{ cursor: "pointer" }}>Choose Excel / CSV file<input type="file" accept=".xlsx,.csv" hidden onChange={(e) => { void chooseFile(e.target.files?.[0]); e.target.value = ""; }} /></label>
+        </div>
+        {uploadDone && <p className="settings-feedback" role="status">{uploadDone}</p>}
+        {upload && <div>
+          <p><strong>{upload.file.name}</strong>: {upload.result.counts.create} to add, {upload.result.counts.update} price changes, {upload.result.counts.exists} already present, {upload.result.counts.error} with errors.</p>
+          <div style={{ overflowX: "auto", maxHeight: 360 }}><table className="catalogue-table"><thead><tr><th>Row</th><th>Make</th><th>Category</th><th>Model</th><th>Result</th></tr></thead><tbody>
+            {upload.result.rows.map((row) => <tr key={row.row} style={row.action === "error" ? { color: "#b91c1c" } : undefined}><td>{row.row}</td><td>{row.make}</td><td>{row.category || "—"}</td><td>{row.model}</td><td className="wrap-cell">{row.action}{row.message ? ` — ${row.message}` : ""}</td></tr>)}
+          </tbody></table></div>
+          <div className="import-actions"><button className="button-primary" type="button" disabled={upload.result.counts.error > 0} onClick={() => void confirmUpload()}>Import {upload.result.counts.create + upload.result.counts.update} item(s)</button><button className="button-secondary" type="button" onClick={() => setUpload(null)}>Cancel</button></div>
+          {upload.result.counts.error > 0 && <p className="settings-feedback error">Fix the rows marked as errors in your file and choose it again.</p>}
+        </div>}
+</div>
+      </fieldset>
       <fieldset className="sc-section"><legend>Browse</legend>
         <label className="sc-field">Category<select aria-label="Category filter" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}><option value="">All categories</option>{categoryGroups(categoryOptions).map(([type, list]) => <optgroup key={type} label={type}>{list.map((item) => <option key={item.id} value={item.id}>{variantOf(text(item, "name"))}</option>)}</optgroup>)}</select></label>
         <label className="sc-field">Make<select aria-label="Make filter" value={makeId} onChange={(e) => setMakeId(e.target.value)}><option value="">All makes</option>{makeOptions.map((item) => <option key={item.id} value={item.id}>{makeName(item.id)}</option>)}</select></label>

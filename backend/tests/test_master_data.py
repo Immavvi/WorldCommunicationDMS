@@ -826,3 +826,68 @@ async def test_model_price_history_current_future_and_duplicate_date(client: Asy
         Decimal("1000.00"),
     ]
     assert history[1]["reason"] == "supplier hike"
+
+
+@pytest.mark.asyncio
+async def test_catalogue_import_preview_apply_and_reupload(client: AsyncClient) -> None:
+    headers = authorization(await login(client, "admin@example.com", "admin-user-password"))
+    csv_text = (
+        "Make,Type,Category,Model,Description,HSN,Price\n"
+        "TP-Link,Managed Switch,8-Port,SG3210,Gigabit switch,85176290,1200.50\n"
+        "TP-Link,Managed Switch,8-Port,SG3210X,10G switch,,\n"
+        "TP-Link,Access Point,Wi-Fi 6,EAP610,AX1800 AP,,\n"
+    )
+    url = "/api/v1/master-data/product-catalogue/import"
+
+    def upload(text: str, apply: bool):
+        return client.post(
+            f"{url}?apply={'true' if apply else 'false'}",
+            files={"file": ("cat.csv", text.encode(), "text/csv")},
+            headers=headers,
+        )
+
+    template = await client.get("/api/v1/master-data/product-catalogue/template", headers=headers)
+    assert template.status_code == 200 and template.content[:2] == b"PK"
+
+    preview = await upload(csv_text, False)
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["counts"]["create"] == 3
+    makes = await client.get("/api/v1/master-data/parties", headers=headers)
+    assert makes.json()["total"] == 0  # a preview writes nothing
+
+    applied = await upload(csv_text, True)
+    assert applied.status_code == 200, applied.text
+    assert applied.json()["counts"]["create"] == 3
+    cats = (await client.get("/api/v1/master-data/product-categories", headers=headers)).json()
+    names = {item["data"]["name"] for item in cats["items"]}
+    assert names == {"Managed Switch – 8-Port", "Access Point – Wi-Fi 6"}
+    assert any(item["data"]["hsn_code_id"] for item in cats["items"])
+    prices = await client.get("/api/v1/master-data/product-model-prices/current", headers=headers)
+    assert list(prices.json().values()) == ["1200.50"] or "1200.5" in str(prices.json())
+
+    again = await upload(csv_text, True)
+    assert again.json()["counts"] == {"create": 0, "exists": 3, "update": 0, "error": 0}
+    models = (await client.get("/api/v1/master-data/product-models", headers=headers)).json()
+    assert models["total"] == 3
+
+
+@pytest.mark.asyncio
+async def test_catalogue_import_refuses_bad_rows_and_files(client: AsyncClient) -> None:
+    headers = authorization(await login(client, "admin@example.com", "admin-user-password"))
+    url = "/api/v1/master-data/product-catalogue/import?apply=true"
+    bad = "Make,Type,Category,Model,Price\nTP-Link,Switch,8-Port,SG1,abc\n,Switch,,SG2,\n"
+    response = await client.post(
+        url, files={"file": ("c.csv", bad.encode(), "text/csv")}, headers=headers
+    )
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "catalogue_import_has_errors"
+    models = (await client.get("/api/v1/master-data/product-models", headers=headers)).json()
+    assert models["total"] == 0
+    wrong = await client.post(
+        url, files={"file": ("c.pdf", b"%PDF", "application/pdf")}, headers=headers
+    )
+    assert wrong.json()["error"]["code"] == "catalogue_file_type"
+    nocols = await client.post(
+        url, files={"file": ("c.csv", b"A,B\n1,2\n", "text/csv")}, headers=headers
+    )
+    assert nocols.json()["error"]["code"] == "catalogue_columns_missing"
