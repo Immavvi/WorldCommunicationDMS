@@ -6,11 +6,16 @@ from sqlalchemy.orm import selectinload
 
 from app.models.auth import AuditLog
 from app.models.dispatch import ChallanReceiptAllocation, SupplyChallan, SupplyChallanLine
-from app.models.master_data import OrganizationAddress, Party, RailwayAuthority
+from app.models.master_data import (
+    OrganizationAddress,
+    Party,
+    RailwayAuthority,
+)
 from app.models.procurement import PurchaseOrder, PurchaseOrderLine
 from app.models.receiving import MaterialReceipt, MaterialReceiptLine
 
 DISPATCHED_STATUSES = ("DISPATCHED", "DELIVERED", "ACKNOWLEDGED")
+PENDING_STATUSES = ("DRAFT", "READY")
 
 
 class DispatchRepository:
@@ -135,6 +140,19 @@ class DispatchRepository:
         if exclude_challan_id:
             statement = statement.where(SupplyChallan.id != exclude_challan_id)
         return await self.session.scalar(statement)
+
+    async def contract_quantity_by_status(self, loa_id: UUID, statuses):
+        rows = await self.session.execute(
+            select(
+                SupplyChallanLine.loa_item_id,
+                SupplyChallanLine.variation_line_id,
+                func.sum(SupplyChallanLine.dispatched_quantity),
+            )
+            .join(SupplyChallan)
+            .where(SupplyChallan.loa_id == loa_id, SupplyChallan.status.in_(statuses))
+            .group_by(SupplyChallanLine.loa_item_id, SupplyChallanLine.variation_line_id)
+        )
+        return {(variation or item): total for item, variation, total in rows}
 
     async def lock_receipt_lines(self, ids: list[UUID]):
         await self.session.scalars(

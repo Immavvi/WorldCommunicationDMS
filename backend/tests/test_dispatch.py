@@ -439,11 +439,11 @@ async def test_railway_original_contract_dispatch_uses_safe_snapshots(client: As
             "dispatch_from_address_id": addresses[1]["id"],
             "lines": [
                 {
-                    "dispatched_quantity": "5",
+                    "dispatched_quantity": "3",
                     "allocations": [
                         {
                             "material_receipt_line_id": grn.json()["lines"][0]["id"],
-                            "allocated_quantity": "5",
+                            "allocated_quantity": "3",
                         }
                     ],
                 }
@@ -462,6 +462,48 @@ async def test_railway_original_contract_dispatch_uses_safe_snapshots(client: As
     await action(client, admin, record["id"], "READY")
     dispatched = await action(client, admin, record["id"], "DISPATCH")
     assert dispatched.status_code == 200, dispatched.text
+    # Phase-wise supply straight against the LOA: description comes from the LOA item
+    position = (
+        await client.get(f"/api/v1/loas/{loa['id']}/supply-position", headers=auth(admin))
+    ).json()
+    assert Decimal(position[0]["approved_quantity"]) == Decimal("5")
+    assert Decimal(position[0]["supplied_quantity"]) == Decimal("3")
+    assert Decimal(position[0]["pending_quantity"]) == Decimal("2")
+
+    def direct(quantity):
+        return client.post(
+            "/api/v1/supply-challans",
+            json={
+                "challan_date": "2026-08-27",
+                "project_id": project["id"],
+                "loa_id": loa["id"],
+                "business_scope": "RAILWAY",
+                "customer_party_id": customer["id"],
+                "railway_division_id": division["id"],
+                "consignee_authority_id": authority["id"],
+                "ship_to_railway_address_id": railway_address["id"],
+                "dispatch_from_address_id": addresses[1]["id"],
+                "lines": [{"loa_item_id": loa_item["id"], "dispatched_quantity": quantity}],
+            },
+            headers=auth(admin),
+        )
+
+    too_much = await direct("3")
+    assert too_much.status_code == 422, too_much.text
+    assert too_much.json()["error"]["code"] == "contract_dispatch_exceeded"
+    second = await direct("2")
+    assert second.status_code == 201, second.text
+    assert second.json()["challan_number"] == "WC/DC/SDAH/02"
+    assert second.json()["lines"][0]["description_snapshot"] == loa_item["description"]
+    await action(client, admin, second.json()["id"], "READY")
+    assert (await action(client, admin, second.json()["id"], "DISPATCH")).status_code == 200
+    position = (
+        await client.get(f"/api/v1/loas/{loa['id']}/supply-position", headers=auth(admin))
+    ).json()
+    assert Decimal(position[0]["supplied_quantity"]) == Decimal("5")
+    assert Decimal(position[0]["pending_quantity"]) == Decimal("0")
+    again = await direct("1")
+    assert again.json()["error"]["code"] == "contract_dispatch_exceeded"
     available = (
         await client.get(
             "/api/v1/dispatch-availability",
@@ -534,9 +576,9 @@ async def test_partial_dispatch_workflow_availability_cancellation_and_confident
         json=payload(po, grn, customer_id, dispatch_from_id, address, "6"),
         headers=auth(admin),
     )
-    await action(client, admin, over.json()["id"], "READY")
-    denied = await action(client, admin, over.json()["id"], "DISPATCH")
-    assert denied.status_code == 422
+    # More than the verified stock is refused as soon as the Challan is drafted
+    assert over.status_code == 422, over.text
+    assert over.json()["error"]["code"] == "dispatch_quantity_exceeded"
     assert (await action(client, admin, record["id"], "CANCEL")).status_code == 403
     cancelled = await action(client, super_admin, record["id"], "CANCEL")
     assert cancelled.status_code == 200

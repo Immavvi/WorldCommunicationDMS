@@ -7,6 +7,7 @@ from uuid import UUID
 from app.core.errors import AppError
 from app.models.dispatch import ChallanReceiptAllocation, SupplyChallan, SupplyChallanLine
 from app.models.master_data import (
+    HsnCode,
     Loa,
     OrganizationAddress,
     Party,
@@ -16,11 +17,21 @@ from app.models.master_data import (
     RailwayAuthorityAddress,
     RailwayDivision,
     RailwayZone,
+    UnitOfMeasure,
 )
-from app.repositories.dispatch_repository import DispatchRepository
+from app.repositories.dispatch_repository import (
+    DISPATCHED_STATUSES,
+    PENDING_STATUSES,
+    DispatchRepository,
+)
 from app.repositories.gst_lookup import find_customer_gst
 from app.repositories.procurement_repository import ProcurementRepository
-from app.schemas.dispatch import AcknowledgementCreate, ChallanCreate, DispatchAvailability
+from app.schemas.dispatch import (
+    AcknowledgementCreate,
+    ChallanCreate,
+    DispatchAvailability,
+    SupplyPositionLine,
+)
 from app.services.contract_service import ContractService
 from app.services.organization_snapshot import with_address
 from app.services.snapshot_service import contract_snapshot_values, gst_snapshot_values
@@ -202,6 +213,7 @@ class DispatchService:
             bill_to_authority_id=bill_to.id if bill_to else None,
         )
         await self.repository.save(challan)
+        await self._validate_dispatch(challan)
         self.repository.audit(
             actor_id,
             "assign_number",
@@ -368,7 +380,70 @@ class DispatchService:
         )
         return await self.repository.get_challan(challan.id)
 
+    async def supply_position(self, loa_id: UUID):
+        """Per LOA item: approved quantity, supplied (dispatched), in draft, and pending."""
+        position = await self.contract_service.approved_position(loa_id)
+        supplied = await self.repository.contract_quantity_by_status(loa_id, DISPATCHED_STATUSES)
+        drafts = await self.repository.contract_quantity_by_status(loa_id, PENDING_STATUSES)
+        result = []
+        for item in position.lines:
+            done = Decimal(supplied.get(item.contractual_item_id, 0))
+            result.append(
+                SupplyPositionLine(
+                    contractual_item_id=item.contractual_item_id,
+                    origin=item.origin,
+                    item_number=item.item_number,
+                    description=item.description,
+                    unit=await self._unit_text(item),
+                    hsn_code=await self._hsn_text(item.hsn_code_id),
+                    approved_quantity=item.current_approved_quantity,
+                    supplied_quantity=done,
+                    in_draft_quantity=Decimal(drafts.get(item.contractual_item_id, 0)),
+                    pending_quantity=item.current_approved_quantity - done,
+                )
+            )
+        return result
+
+    async def _unit_text(self, item):
+        if item.unit_text:
+            return item.unit_text
+        unit = await self.repository.get(UnitOfMeasure, item.unit_id) if item.unit_id else None
+        return unit.name if unit else None
+
+    async def _hsn_text(self, hsn_code_id):
+        hsn = await self.repository.get(HsnCode, hsn_code_id) if hsn_code_id else None
+        return hsn.code if hsn else None
+
+    async def _build_contract_line(self, payload, number, line_payload):
+        if payload.loa_id is None:
+            raise AppError(422, "loa_required", "Select the LOA whose material is supplied.")
+        source = line_payload.variation_line_id or line_payload.loa_item_id
+        item = next(
+            (
+                line
+                for line in (await self.contract_service.approved_position(payload.loa_id)).lines
+                if line.contractual_item_id == source
+            ),
+            None,
+        )
+        if item is None:
+            raise AppError(422, "invalid_loa_item", "The item does not belong to the selected LOA.")
+        return SupplyChallanLine(
+            line_number=number,
+            loa_item_id=line_payload.loa_item_id,
+            variation_line_id=line_payload.variation_line_id,
+            product_id=item.product_id,
+            description_snapshot=item.description,
+            hsn_snapshot=await self._hsn_text(item.hsn_code_id),
+            unit_snapshot=await self._unit_text(item) or "Nos",
+            dispatched_quantity=line_payload.dispatched_quantity,
+            remarks=line_payload.remarks,
+            allocations=[],
+        )
+
     async def _build_line(self, payload, number, line_payload):
+        if not line_payload.allocations:
+            return await self._build_contract_line(payload, number, line_payload)
         contexts = []
         for allocation in line_payload.allocations:
             row = (

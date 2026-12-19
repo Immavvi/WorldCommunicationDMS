@@ -17,6 +17,7 @@ from app.schemas.dispatch import (
     ChallanLineCreate,
     ChallanResponse,
     DispatchAvailability,
+    SupplyPositionLine,
 )
 from app.services.bootstrap_service import ADMIN_ROLE, SUPER_ADMIN_ROLE
 from app.services.contract_service import ContractService
@@ -96,6 +97,15 @@ async def acknowledge_challan(
     service: DispatchService = Depends(get_service),
 ):
     return await service.acknowledge(challan_id, payload, user.id)
+
+
+@router.get("/loas/{loa_id}/supply-position", response_model=list[SupplyPositionLine])
+async def supply_position(
+    loa_id: UUID,
+    _: User = Manager,
+    service: DispatchService = Depends(get_service),
+):
+    return await service.supply_position(loa_id)
 
 
 @router.get("/dispatch-availability", response_model=list[DispatchAvailability])

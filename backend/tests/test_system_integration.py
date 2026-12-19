@@ -110,7 +110,7 @@ async def test_complete_railway_chain_reconciles_documents_payment_reports_and_a
     assert summary.status_code == 200
     assert len(summary.json()["purchase_orders"]) == 1
     assert len(summary.json()["receipts"]) == 1
-    assert len(summary.json()["challans"]) == 1
+    assert len(summary.json()["challans"]) == 2  # phase-wise supply: two challans
     assert len(summary.json()["tax_invoices"]) == 1
     assert summary.json()["receivables"][0]["outstanding"] == 0
 

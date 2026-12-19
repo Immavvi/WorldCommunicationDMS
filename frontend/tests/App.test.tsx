@@ -753,14 +753,14 @@ test("shows derived receivable position", async () => {
   expect(screen.getByText("₹680.00")).toBeInTheDocument();
 });
 
-test("shows verified-material Challan workflow without commercial fields", async () => {
+test("shows LOA-based Challan workflow without commercial fields", async () => {
   sessionStorage.setItem("wcdms.access-token", "valid-token");
   window.history.replaceState({}, "", "/dispatch");
   mockedGetCurrentUser.mockResolvedValue({ id: "admin-id", email: "admin@example.com",
     is_active: true, roles: [{ name: "ADMIN" }] });
   render(<App />);
   expect(await screen.findByRole("heading", { name: "Supply Challan & Dispatch" })).toBeInTheDocument();
-  expect(screen.getByRole("combobox", { name: "Verified material" })).toBeInTheDocument();
+  expect(screen.getByRole("combobox", { name: "LOA" })).toBeInTheDocument();
   expect(screen.queryByText(/purchase rate|vendor cost|margin/i)).not.toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Supply Challans" })).toBeInTheDocument();
 });

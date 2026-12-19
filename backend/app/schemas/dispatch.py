@@ -11,20 +11,28 @@ class AllocationCreate(BaseModel):
 
 
 class ChallanLineCreate(BaseModel):
+    """One supplied item. Either an LOA/variation item (description from the LOA, quantity typed
+    by the user) or, for legacy stock-backed lines, allocations of verified receipt lines."""
+
     dispatched_quantity: Decimal = Field(gt=0, max_digits=18, decimal_places=4)
-    allocations: list[AllocationCreate] = Field(min_length=1)
+    loa_item_id: UUID | None = None
+    variation_line_id: UUID | None = None
+    allocations: list[AllocationCreate] = Field(default_factory=list)
     remarks: str | None = Field(default=None, max_length=1000)
 
     @model_validator(mode="after")
-    def allocations_equal_dispatch(self):
-        ids = [item.material_receipt_line_id for item in self.allocations]
-        if len(ids) != len(set(ids)):
-            raise ValueError("A receipt line may only be allocated once per Challan line.")
-        if (
-            sum((item.allocated_quantity for item in self.allocations), Decimal("0"))
-            != self.dispatched_quantity
-        ):
-            raise ValueError("Receipt allocations must equal dispatched quantity.")
+    def source_and_allocations(self):
+        if self.loa_item_id and self.variation_line_id:
+            raise ValueError("A Challan line takes either an LOA item or a variation line.")
+        if self.allocations:
+            ids = [item.material_receipt_line_id for item in self.allocations]
+            if len(ids) != len(set(ids)):
+                raise ValueError("A receipt line may only be allocated once per Challan line.")
+            total = sum((item.allocated_quantity for item in self.allocations), Decimal("0"))
+            if total != self.dispatched_quantity:
+                raise ValueError("Receipt allocations must equal dispatched quantity.")
+        elif not (self.loa_item_id or self.variation_line_id):
+            raise ValueError("Select the LOA item being supplied.")
         return self
 
 
@@ -172,3 +180,16 @@ class DispatchAvailability(BaseModel):
     approved_contract_quantity: Decimal | None
     previously_dispatched_contract_quantity: Decimal
     remaining_contract_quantity: Decimal | None
+
+
+class SupplyPositionLine(BaseModel):
+    contractual_item_id: UUID
+    origin: str
+    item_number: str
+    description: str
+    unit: str | None
+    hsn_code: str | None
+    approved_quantity: Decimal
+    supplied_quantity: Decimal
+    in_draft_quantity: Decimal
+    pending_quantity: Decimal

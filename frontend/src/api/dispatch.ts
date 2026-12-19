@@ -14,8 +14,14 @@ export type DispatchAvailability = {
   remaining_contract_quantity?: string;
 };
 
+export type SupplyPositionLine = {
+  contractual_item_id: string; origin: "ORIGINAL_LOA" | "VARIATION"; item_number: string; description: string;
+  unit?: string | null; hsn_code?: string | null; approved_quantity: string; supplied_quantity: string;
+  in_draft_quantity: string; pending_quantity: string;
+};
+
 export type ChallanLine = {
-  id: string; line_number: number; description_snapshot: string; hsn_snapshot?: string;
+  id: string; line_number: number; loa_item_id?: string | null; variation_line_id?: string | null; description_snapshot: string; hsn_snapshot?: string;
   unit_snapshot: string; dispatched_quantity: string;
   allocations: Array<{ id: string; material_receipt_line_id: string; allocated_quantity: string }>;
 };
@@ -37,3 +43,5 @@ export const getDispatchAvailability = (token: string, projectId: string) => api
 export const transitionChallan = (token: string, id: string, action: string, reason: string) => apiRequest<SupplyChallan>(`/supply-challans/${id}/actions`, { method: "POST", token, body: JSON.stringify({ action, reason }) });
 export const acknowledgeChallan = (token: string, id: string, data: Record<string, unknown>) => apiRequest<SupplyChallan>(`/supply-challans/${id}/acknowledgement`, { method: "POST", token, body: JSON.stringify(data) });
 export const updateChallanLine = (token: string, challanId: string, lineId: string, data: Record<string, unknown>) => apiRequest<SupplyChallan>(`/supply-challans/${challanId}/lines/${lineId}`, { method: "PUT", token, body: JSON.stringify(data) });
+
+export const getSupplyPosition = (token: string, loaId: string) => apiRequest<SupplyPositionLine[]>(`/loas/${loaId}/supply-position`, { token });
