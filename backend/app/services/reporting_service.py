@@ -82,7 +82,6 @@ class ReportingService:
                 "unread_notifications": await r.unread(user_id),
             }
         }
-        result["project_progress"] = await self.project_progress()
         if is_super:
             result["monthly_series"] = await self.monthly_series()
             positions = await self.receivables({})
@@ -103,49 +102,6 @@ class ReportingService:
                 ),
             }
         return result
-
-    async def project_progress(self, limit=4):
-        """Per active project: share of the approved LOA quantity that is ordered, received,
-        dispatched and invoiced. Built from the same LOA reconciliation as the LOA report."""
-        projects = (
-            await self.session.scalars(
-                select(Project)
-                .where(Project.is_active.is_(True), Project.status == "ACTIVE")
-                .order_by(Project.created_at.desc())
-                .limit(limit)
-            )
-        ).all()
-        rows = []
-        for project in projects:
-            loas = (
-                await self.session.scalars(
-                    select(Loa).where(Loa.project_id == project.id, Loa.status == "ACTIVE")
-                )
-            ).all()
-            totals = dict.fromkeys(
-                ("approved", "po_committed", "received", "dispatched", "invoiced_quantity"),
-                Decimal(0),
-            )
-            for loa in loas:
-                for line in await self.loa_reconciliation(loa.id, False):
-                    totals["approved"] += line["current_approved_quantity"]
-                    for key in ("po_committed", "received", "dispatched", "invoiced_quantity"):
-                        totals[key] += line[key]
-
-            def percent(value, total=totals["approved"]):
-                return None if total <= 0 else min(round(value * 100 / total), 100)
-
-            rows.append(
-                {
-                    "project_id": project.id,
-                    "loa_number": loas[0].loa_number if loas else None,
-                    "po_progress": percent(totals["po_committed"]),
-                    "received": percent(totals["received"]),
-                    "dispatch": percent(totals["dispatched"]),
-                    "billing": percent(totals["invoiced_quantity"]),
-                }
-            )
-        return rows
 
     async def monthly_series(self, months=6):
         """Issued tax-invoice value against confirmed receipts, per calendar month."""
