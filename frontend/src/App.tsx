@@ -12,6 +12,9 @@ import { LoaAuthoritiesPage } from "./pages/LoaAuthoritiesPage";
 import { LoaDetailPage } from "./pages/LoaDetailPage";
 import { LoaImportReviewPage } from "./pages/LoaImportReviewPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
+import { ProcurementRegisterPage } from "./pages/ProcurementRegisterPage";
+import { ProformaInvoiceRegisterPage } from "./pages/ProformaInvoiceRegisterPage";
+import { TaxInvoiceRegisterPage } from "./pages/TaxInvoiceRegisterPage";
 import { ProcurementPage } from "./pages/ProcurementPage";
 import { PurchaseOrdersPage } from "./pages/PurchaseOrdersPage";
 import { PurchaseOrderDetailPage } from "./pages/PurchaseOrderDetailPage";
@@ -56,6 +59,9 @@ export default function App() {
               <Route path="/loas/:loaId" element={<LoaDetailPage />} />
               <Route path="/loa-imports/:importId" element={<LoaImportReviewPage />} />
               <Route path="/procurement" element={<ProcurementPage />} />
+              <Route path="/procurement-register" element={<ProcurementRegisterPage />} />
+              <Route path="/proforma-invoice-register" element={<ProformaInvoiceRegisterPage />} />
+              <Route path="/tax-invoice-register" element={<TaxInvoiceRegisterPage />} />
               <Route path="/purchase-orders" element={<PurchaseOrdersPage />} />
               <Route path="/purchase-orders/:poId" element={<PurchaseOrderDetailPage />} />
               <Route path="/procurement-requirements/:requirementId" element={<RequirementDetailPage />} />

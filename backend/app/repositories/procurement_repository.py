@@ -160,6 +160,18 @@ class ProcurementRepository:
             )
         )
 
+    async def requirement_has_live_po(self, requirement_id: UUID) -> bool:
+        return (
+            await self.session.scalar(
+                select(func.count())
+                .select_from(PurchaseOrder)
+                .where(
+                    PurchaseOrder.procurement_requirement_id == requirement_id,
+                    PurchaseOrder.status.notin_(("REJECTED", "CANCELLED")),
+                )
+            )
+        ) > 0
+
     async def requirement_ordered_quantity(
         self, requirement_id: UUID, *, loa_item_id, variation_line_id
     ):

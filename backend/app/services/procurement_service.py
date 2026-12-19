@@ -228,11 +228,22 @@ class ProcurementService:
             ("SUBMITTED", "REJECT"): "REJECTED",
             ("DRAFT", "CANCEL"): "CANCELLED",
             ("SUBMITTED", "CANCEL"): "CANCELLED",
+            ("APPROVED", "CANCEL"): "CANCELLED",
         }
         new_status = transitions.get((record.status, action))
         if not new_status:
             raise AppError(
                 409, "invalid_requirement_transition", "Requirement action is not allowed."
+            )
+        if (
+            action == "CANCEL"
+            and record.status == "APPROVED"
+            and await self.repository.requirement_has_live_po(record.id)
+        ):
+            raise AppError(
+                409,
+                "requirement_in_use",
+                "A purchase order is raised against this requirement; cancel that PO first.",
             )
         self_approved = action == "APPROVE" and record.requested_by_user_id == actor_id
         if self_approved and not is_super_admin:
