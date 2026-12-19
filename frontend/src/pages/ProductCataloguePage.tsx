@@ -1,0 +1,99 @@
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+
+import { ApiError } from "../api/client";
+import { createMasterData, listMasterData, setMasterDataActive, updateMasterData, type MasterRecord } from "../api/masterData";
+import { useAuth } from "../auth/AuthContext";
+import { PageHero } from "../components/PageHero";
+
+const text = (record: MasterRecord | undefined, key: string) => String(record?.data[key] ?? "");
+const money = (value: unknown) => (value === null || value === undefined || value === "" ? "—" : Number(value).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+
+/** Category (one HSN each) → Make (OEM) → Models with a reference price. */
+export function ProductCataloguePage() {
+  const { token } = useAuth();
+  const [categories, setCategories] = useState<MasterRecord[]>([]);
+  const [makes, setMakes] = useState<MasterRecord[]>([]);
+  const [parties, setParties] = useState<MasterRecord[]>([]);
+  const [models, setModels] = useState<MasterRecord[]>([]);
+  const [hsnCodes, setHsnCodes] = useState<MasterRecord[]>([]);
+  const [categoryId, setCategoryId] = useState("");
+  const [makeId, setMakeId] = useState("");
+  const [editing, setEditing] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!token) return;
+    try {
+      const [c, m, p, mo, h] = await Promise.all(["product-categories", "oem-profiles", "parties", "product-models", "hsn-codes"].map((resource) => listMasterData(token, resource)));
+      setCategories(c.items); setMakes(m.items); setParties(p.items); setModels(mo.items); setHsnCodes(h.items); setError(null);
+    } catch (e) { setError(e instanceof ApiError ? e.message : "Unable to load the catalogue."); }
+  }, [token]);
+  useEffect(() => { void load(); }, [load]);
+
+  const makeName = (id: string) => text(parties.find((party) => party.id === text(makes.find((make) => make.id === id), "party_id")), "legal_name") || "—";
+  const categoryName = (id: string) => text(categories.find((item) => item.id === id), "name") || "—";
+  const hsnOf = (id: string) => { const category = categories.find((item) => item.id === id); return text(hsnCodes.find((hsn) => hsn.id === text(category, "hsn_code_id")), "code"); };
+  const activeModels = models.filter((model) => model.is_active);
+  // Cascading: the Make list only offers makes that have models in the chosen category, and vice versa.
+  const makeOptions = makes.filter((make) => make.is_active && (!categoryId || activeModels.some((model) => text(model, "oem_profile_id") === make.id && text(model, "category_id") === categoryId)));
+  const categoryOptions = categories.filter((item) => item.is_active && (!makeId || activeModels.some((model) => text(model, "category_id") === item.id && text(model, "oem_profile_id") === makeId)));
+  const visible = useMemo(() => models.filter((model) => (!categoryId || text(model, "category_id") === categoryId) && (!makeId || text(model, "oem_profile_id") === makeId)), [models, categoryId, makeId]);
+  const selectedCategory = categories.find((item) => item.id === categoryId);
+
+  async function run(action: () => Promise<unknown>, done?: () => void) {
+    try { await action(); done?.(); await load(); setError(null); }
+    catch (e) { setError(e instanceof ApiError ? e.message : "Unable to save."); }
+  }
+  const submit = (handler: (data: FormData) => Promise<unknown>) => (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); const form = event.currentTarget; const data = new FormData(form);
+    void run(() => handler(data), () => form.reset());
+  };
+
+  const addCategory = submit((d) => createMasterData(token!, "product-categories", { code: String(d.get("code")).toUpperCase(), name: d.get("name"), hsn_code_id: d.get("hsn") || null }));
+  const addHsn = submit((d) => createMasterData(token!, "hsn-codes", { code: d.get("code"), description: d.get("description") }));
+  const addMake = submit(async (d) => {
+    const party = await createMasterData(token!, "parties", { code: String(d.get("code")).toUpperCase(), legal_name: d.get("name"), roles: ["OEM"] });
+    await createMasterData(token!, "oem-profiles", { party_id: party.id });
+  });
+  const addModel = submit((d) => createMasterData(token!, "product-models", { category_id: d.get("category"), oem_profile_id: d.get("make"), model_number: d.get("model"), name: d.get("name") || null, price: d.get("price") || null }));
+  const saveModel = submit((d) => updateMasterData(token!, "product-models", editing!, { name: d.get("name") || null, price: d.get("price") || null }).then(() => setEditing(null)));
+
+  return <section className="module-page">
+    <PageHero eyebrow="MASTER DATA" title="Product Catalogue" description="Category (one HSN each) → Make → Models with a reference price. Challans and invoices take Make, Model and HSN from here." />
+    {error && <p role="alert">{error}</p>}
+    <form className="sc-form" onSubmit={(event) => event.preventDefault()}>
+      <fieldset className="sc-section"><legend>Browse</legend>
+        <label className="sc-field">Category<select aria-label="Category filter" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}><option value="">All categories</option>{categoryOptions.map((item) => <option key={item.id} value={item.id}>{text(item, "name")}</option>)}</select></label>
+        <label className="sc-field">Make<select aria-label="Make filter" value={makeId} onChange={(e) => setMakeId(e.target.value)}><option value="">All makes</option>{makeOptions.map((item) => <option key={item.id} value={item.id}>{makeName(item.id)}</option>)}</select></label>
+        <div className="sc-field">HSN code of the category<div className="sc-readonly">{selectedCategory ? (hsnOf(selectedCategory.id) || "Not set — choose one below") : "Select a category"}</div></div>
+        {selectedCategory && <label className="sc-field">Set HSN for {text(selectedCategory, "name")}<select aria-label="Category HSN" value={text(selectedCategory, "hsn_code_id")} onChange={(e) => void run(() => updateMasterData(token!, "product-categories", selectedCategory.id, { hsn_code_id: e.target.value || null }))}><option value="">No HSN</option>{hsnCodes.filter((item) => item.is_active).map((item) => <option key={item.id} value={item.id}>{text(item, "code")} — {text(item, "description")}</option>)}</select></label>}
+      </fieldset>
+    </form>
+    <section className="contract-register">
+      <header><h2 className="register-title">Models <span>{visible.length}</span></h2></header>
+      <div className="table-container"><table className="contract-table"><thead><tr><th>Make</th><th>Category</th><th>Model</th><th>Description</th><th>HSN</th><th>Price (₹)</th><th></th></tr></thead>
+        <tbody>{visible.map((model) => editing === model.id
+          ? <tr key={model.id}><td>{makeName(text(model, "oem_profile_id"))}</td><td>{categoryName(text(model, "category_id"))}</td><td>{text(model, "model_number")}</td>
+            <td colSpan={3}><form className="sc-inline" onSubmit={saveModel}><input name="name" aria-label="Description" defaultValue={text(model, "name")} /><input name="price" aria-label="Price" type="number" step="0.01" min="0" defaultValue={text(model, "price")} /><button className="button-primary">Save</button><button type="button" className="button-secondary" onClick={() => setEditing(null)}>Cancel</button></form></td><td></td></tr>
+          : <tr key={model.id} style={model.is_active ? undefined : { opacity: 0.5 }}><td>{makeName(text(model, "oem_profile_id"))}</td><td>{categoryName(text(model, "category_id"))}</td><td><strong>{text(model, "model_number")}</strong></td><td className="wrap-cell">{text(model, "name") || "—"}</td><td>{hsnOf(text(model, "category_id")) || "—"}</td><td>{money(model.data.price)}</td>
+            <td><button type="button" className="button-secondary" onClick={() => setEditing(model.id)}>Edit</button> <button type="button" className="button-secondary" onClick={() => void run(() => setMasterDataActive(token!, "product-models", model.id, !model.is_active))}>{model.is_active ? "Deactivate" : "Activate"}</button></td></tr>)}</tbody></table>
+        {visible.length === 0 && <div className="register-empty-state"><strong>No models yet</strong><span>Add a category and a make, then add models below.</span></div>}</div>
+    </section>
+    <form className="sc-form" onSubmit={addModel}>
+      <h2>Add model</h2>
+      <fieldset className="sc-section"><legend>New model</legend>
+        <label className="sc-field">Category<select name="category" required defaultValue=""><option value="" disabled>Select category</option>{categories.filter((i) => i.is_active).map((item) => <option key={item.id} value={item.id}>{text(item, "name")}</option>)}</select></label>
+        <label className="sc-field">Make<select name="make" required defaultValue=""><option value="" disabled>Select make</option>{makes.filter((i) => i.is_active).map((item) => <option key={item.id} value={item.id}>{makeName(item.id)}</option>)}</select></label>
+        <label className="sc-field">Model / part number<input name="model" required maxLength={100} /></label>
+        <label className="sc-field sc-wide">Description<input name="name" maxLength={255} placeholder="e.g. 8-Port Gigabit Switch" /></label>
+        <label className="sc-field">Price (₹)<input name="price" type="number" step="0.01" min="0" /></label>
+      </fieldset>
+      <div className="sc-actions"><button className="button-primary">Add model</button></div>
+    </form>
+    <div className="sc-triple">
+      <form className="sc-form" onSubmit={addCategory}><h2>Add category</h2><fieldset className="sc-section" style={{ gridTemplateColumns: "1fr" }}><label className="sc-field">Code<input name="code" required maxLength={30} /></label><label className="sc-field">Name<input name="name" required maxLength={255} /></label><label className="sc-field">HSN<select name="hsn" defaultValue=""><option value="">No HSN yet</option>{hsnCodes.filter((i) => i.is_active).map((item) => <option key={item.id} value={item.id}>{text(item, "code")}</option>)}</select></label></fieldset><div className="sc-actions"><button className="button-primary">Add category</button></div></form>
+      <form className="sc-form" onSubmit={addMake}><h2>Add make (OEM)</h2><fieldset className="sc-section" style={{ gridTemplateColumns: "1fr" }}><label className="sc-field">Code<input name="code" required maxLength={50} /></label><label className="sc-field">Make name<input name="name" required maxLength={255} placeholder="e.g. TP-Link" /></label></fieldset><div className="sc-actions"><button className="button-primary">Add make</button></div></form>
+      <form className="sc-form" onSubmit={addHsn}><h2>Add HSN code</h2><fieldset className="sc-section" style={{ gridTemplateColumns: "1fr" }}><label className="sc-field">HSN code<input name="code" required maxLength={20} /></label><label className="sc-field">Description<input name="description" required maxLength={500} /></label></fieldset><div className="sc-actions"><button className="button-primary">Add HSN</button></div></form>
+    </div>
+  </section>;
+}

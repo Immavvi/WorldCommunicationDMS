@@ -317,6 +317,8 @@ class ProductCategory(MasterRecord, Base):
     code: Mapped[str] = mapped_column(String(30), unique=True)
     name: Mapped[str] = mapped_column(String(255), unique=True)
     description: Mapped[str | None] = mapped_column(String(500))
+    # One HSN code per category; challans and invoices take it from here.
+    hsn_code_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("hsn_codes.id"))
 
 
 class OemProfile(MasterRecord, Base):
@@ -336,6 +338,9 @@ class ProductModel(MasterRecord, Base):
     model_number: Mapped[str] = mapped_column(String(100))
     name: Mapped[str | None] = mapped_column(String(255))
     description: Mapped[str | None] = mapped_column(String(1000))
+    category_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("product_categories.id"))
+    # Reference purchase price (one per model for now); never printed on Railway challans.
+    price: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
 
 
 class Product(MasterRecord, Base):

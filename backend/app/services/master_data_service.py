@@ -121,7 +121,7 @@ RESOURCE_FIELDS = {
         "short_code",
     },
     "railway-locations": {"code", "name", "aliases", "division_id", "location_type"},
-    "product-categories": {"code", "name", "description"},
+    "product-categories": {"code", "name", "description", "hsn_code_id"},
     "products": {
         "code",
         "name",
@@ -151,7 +151,14 @@ RESOURCE_FIELDS = {
         "status",
     },
     "oem-profiles": {"party_id", "manufacturer_code", "website", "notes"},
-    "product-models": {"oem_profile_id", "model_number", "name", "description"},
+    "product-models": {
+        "oem_profile_id",
+        "model_number",
+        "name",
+        "description",
+        "category_id",
+        "price",
+    },
     "railway-authorities": {
         "division_id",
         "location_id",
@@ -245,7 +252,7 @@ REQUIRED_FIELDS = {
     "terms-condition-sets": {"code", "name", "context"},
     "projects": {"code", "name", "customer_party_id", "business_scope"},
     "oem-profiles": {"party_id"},
-    "product-models": {"oem_profile_id", "model_number"},
+    "product-models": {"oem_profile_id", "model_number", "category_id"},
     "railway-authorities": {"division_id", "code", "name", "roles"},
     "railway-authority-addresses": {
         "authority_id",

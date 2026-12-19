@@ -271,3 +271,7 @@ form.dialog-card label.cancel-reason{flex-direction:column;align-items:stretch;g
 .sc-table-wrap{grid-column:1/-1;overflow-x:auto}
 .sc-actions{display:flex;justify-content:flex-end}
 @media (max-width:900px){.sc-section{grid-template-columns:1fr}.sc-field.sc-wide{grid-column:auto}}
+.sc-triple{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:start}
+@media (max-width:1100px){.sc-triple{grid-template-columns:1fr}}
+.module-page form.sc-form .sc-inline,.sc-inline{display:flex!important;gap:8px;align-items:center;padding:0!important;border:0!important;background:none!important;box-shadow:none!important}
+.sc-inline input{min-height:34px;padding:6px 10px;border:1px solid #d9c4aa;border-radius:6px}

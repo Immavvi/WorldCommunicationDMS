@@ -6,6 +6,7 @@ import { ProtectedRoute } from "./auth/ProtectedRoute";
 import { AppLayout } from "./layouts/AppLayout";
 import { ForbiddenPage } from "./pages/ForbiddenPage";
 import { LoginPage } from "./pages/LoginPage";
+import { ProductCataloguePage } from "./pages/ProductCataloguePage";
 import { MasterDataPage } from "./pages/MasterDataPage";
 import { LoaAgreementsPage } from "./pages/LoaAgreementsPage";
 import { LoaAuthoritiesPage } from "./pages/LoaAuthoritiesPage";
@@ -50,6 +51,7 @@ export default function App() {
             <Route element={<ProtectedRoute />}>
               <Route path="/" element={<DashboardPage />} />
               <Route path="/reports" element={<ReportsPage />} />
+              <Route path="/product-catalogue" element={<ProductCataloguePage />} />
               <Route path="/master-data" element={<MasterDataPage />} />
               <Route path="/master-data/loa-authorities" element={<LoaAuthoritiesPage />} />
               <Route path="/master-data/loa-agreements" element={<LoaAgreementsPage />} />

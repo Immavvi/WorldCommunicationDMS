@@ -12,7 +12,7 @@ const navGroups = [
   ["Contracts", [["/projects","Projects & LOAs","projects"]]],
   ["Supply Chain", [["/procurement","Procurement","cart"],["/procurement-register","Procurement Register","invoice"],["/purchase-orders","View Purchase Orders","invoice"],["/receiving","GRN / Material Receipts","receipt"],["/dispatch","Supply Challans","truck"],["/supply-challan-register","Supply Challan Register","invoice"]]],
   ["Sales & Finance", [["/quotations","Quotations","quote"],["/quotation-register","Quotation Register","invoice"],["/tax-invoices","Tax Invoices","taxinvoice"],["/tax-invoice-register","Tax Invoice Register","taxinvoice"],["/payments","Payments","payment"],["/receivables","Receivables","coins"]]],
-  ["Insights", [["/alerts","Alerts","bell"],["/reports","Reports","report"],["/master-data","Master Data","master"]]],
+  ["Insights", [["/alerts","Alerts","bell"],["/reports","Reports","report"],["/master-data","Master Data","master"],["/product-catalogue","Product Catalogue","master"]]],
 ] as const;
 
 export function AppLayout({children}:{children:ReactNode}) {

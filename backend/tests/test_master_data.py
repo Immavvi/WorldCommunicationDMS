@@ -252,9 +252,7 @@ async def test_railway_master_delete_is_restricted_and_reference_safe(
         assert response.status_code == 201, response.text
         return response.json()
 
-    unused_zone = await create(
-        "railway-zones", {"code": "DEL-Z", "name": "Deletable Railway"}
-    )
+    unused_zone = await create("railway-zones", {"code": "DEL-Z", "name": "Deletable Railway"})
     deleted = await client.delete(
         f"/api/v1/master-data/railway-zones/{unused_zone['id']}", headers=headers
     )
@@ -382,9 +380,7 @@ async def test_railway_master_delete_is_restricted_and_reference_safe(
     party = await create(
         "parties", {"code": "NO-DELETE", "legal_name": "Protected Party", "roles": ["OEM"]}
     )
-    denied = await client.delete(
-        f"/api/v1/master-data/parties/{party['id']}", headers=headers
-    )
+    denied = await client.delete(f"/api/v1/master-data/parties/{party['id']}", headers=headers)
     assert denied.status_code == 405
     assert denied.json()["error"]["code"] == "master_delete_not_allowed"
 
@@ -397,8 +393,11 @@ async def test_party_with_registered_address_contact_and_gstin(client: AsyncClie
         await client.post(
             "/api/v1/master-data/parties",
             json={
-                "code": "ACME", "legal_name": "Acme Telecom Pvt Ltd", "pan": "ABCDE1234F",
-                "email": "accounts@acme.example", "phone": "9000000000",
+                "code": "ACME",
+                "legal_name": "Acme Telecom Pvt Ltd",
+                "pan": "ABCDE1234F",
+                "email": "accounts@acme.example",
+                "phone": "9000000000",
                 "roles": ["VENDOR", "OEM"],
             },
             headers=authorization(admin),
@@ -407,18 +406,28 @@ async def test_party_with_registered_address_contact_and_gstin(client: AsyncClie
     address = await client.post(
         "/api/v1/master-data/party-addresses",
         json={
-            "party_id": party["id"], "address_type": "REGISTERED", "label": "Registered Office",
-            "address_line_1": "12 Park Street", "city": "Kolkata", "state": "West Bengal",
-            "state_code": "19", "postal_code": "700016", "contact_name": "A. Buyer",
+            "party_id": party["id"],
+            "address_type": "REGISTERED",
+            "label": "Registered Office",
+            "address_line_1": "12 Park Street",
+            "city": "Kolkata",
+            "state": "West Bengal",
+            "state_code": "19",
+            "postal_code": "700016",
+            "contact_name": "A. Buyer",
             "is_default": True,
         },
         headers=authorization(admin),
     )
     assert address.status_code == 201, address.text
     gst = {
-        "party_id": party["id"], "gstin": "19ABCDE1234F1Z5",
-        "registered_name": "Acme Telecom Pvt Ltd", "state": "West Bengal", "state_code": "19",
-        "effective_from": "2026-12-17", "is_default": True,
+        "party_id": party["id"],
+        "gstin": "19ABCDE1234F1Z5",
+        "registered_name": "Acme Telecom Pvt Ltd",
+        "state": "West Bengal",
+        "state_code": "19",
+        "effective_from": "2026-12-17",
+        "is_default": True,
     }
     assert (
         await client.post(
@@ -465,8 +474,12 @@ async def test_units_hsn_payment_terms_terms_sets_and_products_can_be_created(
     product = await create(
         "products",
         {
-            "code": "OFC-24", "name": "24 core OFC", "description": "24 core optical fibre cable",
-            "category_id": category["id"], "unit_id": unit["id"], "hsn_code_id": hsn["id"],
+            "code": "OFC-24",
+            "name": "24 core OFC",
+            "description": "24 core optical fibre cable",
+            "category_id": category["id"],
+            "unit_id": unit["id"],
+            "hsn_code_id": hsn["id"],
             "tracking_class": "QUANTITY_TRACKED",
         },
     )
@@ -719,3 +732,49 @@ async def test_only_one_default_address_per_type_and_no_inactive_primary(client:
     )
     assert primary.status_code == 422
     assert primary.json()["error"]["code"] == "inactive_organization"
+
+
+@pytest.mark.asyncio
+async def test_product_catalogue_category_hsn_make_model_and_price(client: AsyncClient) -> None:
+    headers = authorization(await login(client, "admin@example.com", "admin-user-password"))
+
+    async def create(resource: str, body: dict):
+        response = await client.post(f"/api/v1/master-data/{resource}", json=body, headers=headers)
+        assert response.status_code == 201, response.text
+        return response.json()
+
+    hsn = await create("hsn-codes", {"code": "85176290", "description": "Switches"})
+    category = await create(
+        "product-categories", {"code": "SW8", "name": "8 port switch", "hsn_code_id": hsn["id"]}
+    )
+    assert category["data"]["hsn_code_id"] == hsn["id"]
+    party = await create("parties", {"code": "TPL", "legal_name": "TP-Link", "roles": ["OEM"]})
+    make = await create("oem-profiles", {"party_id": party["id"]})
+    model = await create(
+        "product-models",
+        {
+            "oem_profile_id": make["id"],
+            "category_id": category["id"],
+            "model_number": "TL-SG108",
+            "name": "8-Port Gigabit Switch",
+            "price": "1499.50",
+        },
+    )
+    assert model["data"]["category_id"] == category["id"]
+    assert str(model["data"]["price"]) in {"1499.50", "1499.5"}
+    missing_category = await client.post(
+        "/api/v1/master-data/product-models",
+        json={"oem_profile_id": make["id"], "model_number": "X1"},
+        headers=headers,
+    )
+    assert missing_category.status_code == 422
+    duplicate = await client.post(
+        "/api/v1/master-data/product-models",
+        json={
+            "oem_profile_id": make["id"],
+            "category_id": category["id"],
+            "model_number": "TL-SG108",
+        },
+        headers=headers,
+    )
+    assert duplicate.status_code in {409, 422}
