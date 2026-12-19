@@ -762,12 +762,6 @@ async def test_product_catalogue_category_hsn_make_model_and_price(client: Async
     )
     assert model["data"]["category_id"] == category["id"]
     assert str(model["data"]["price"]) in {"1499.50", "1499.5"}
-    missing_category = await client.post(
-        "/api/v1/master-data/product-models",
-        json={"oem_profile_id": make["id"], "model_number": "X1"},
-        headers=headers,
-    )
-    assert missing_category.status_code == 422
     duplicate = await client.post(
         "/api/v1/master-data/product-models",
         json={

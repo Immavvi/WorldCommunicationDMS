@@ -252,7 +252,7 @@ REQUIRED_FIELDS = {
     "terms-condition-sets": {"code", "name", "context"},
     "projects": {"code", "name", "customer_party_id", "business_scope"},
     "oem-profiles": {"party_id"},
-    "product-models": {"oem_profile_id", "model_number", "category_id"},
+    "product-models": {"oem_profile_id", "model_number"},
     "railway-authorities": {"division_id", "code", "name", "roles"},
     "railway-authority-addresses": {
         "authority_id",
