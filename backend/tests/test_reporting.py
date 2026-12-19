@@ -30,15 +30,32 @@ async def test_role_aware_dashboard_and_financial_report_restriction(client: Asy
 
 
 @pytest.mark.asyncio
-async def test_dashboard_project_progress_follows_loa_quantities(client: AsyncClient):
+async def test_rough_internal_progress_feeds_the_dashboard(client: AsyncClient):
     admin = await login(client, "admin@example.com", "admin-user-password")
     data = await foundation(client, admin)
-    progress = (await client.get("/api/v1/dashboard", headers=auth(admin))).json()[
-        "project_progress"
-    ]
-    mine = [row for row in progress if row["project_id"] == data["project"]["id"]]
-    if mine:  # only active projects with an active LOA are listed
-        assert mine[0]["po_progress"] in (None, 0) or 0 < mine[0]["po_progress"] <= 100
+    project_id = data["project"]["id"]
+    url = f"/api/v1/projects/{project_id}/internal-progress"
+
+    def row(body):
+        return next(x for x in body["project_progress"] if x["project_id"] == project_id)
+
+    before = (await client.get("/api/v1/dashboard", headers=auth(admin))).json()
+    assert row(before)["billing"] is None or row(before)["billing"] == 0
+    saved = await client.put(
+        url,
+        headers=auth(admin),
+        json={"manual_procurement_percent": 60, "manual_billing_percent": 25},
+    )
+    assert saved.status_code == 200 and saved.json()["manual_procurement_percent"] == 60
+    after = row((await client.get("/api/v1/dashboard", headers=auth(admin))).json())
+    assert after["po_progress"] == 60 and after["billing"] == 25
+    assert after["received"] in (None, 0) and after["dispatch"] in (None, 0)
+    # values are whole percent, 0-100, and an update is audited
+    assert (
+        await client.put(url, headers=auth(admin), json={"manual_billing_percent": 101})
+    ).status_code == 422
+    cleared = await client.put(url, headers=auth(admin), json={})
+    assert cleared.json()["manual_procurement_percent"] is None
 
 
 @pytest.mark.asyncio

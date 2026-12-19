@@ -15,6 +15,7 @@ from app.schemas.contracts import (
     LoaResponse,
     LoaUpdate,
     ProjectCreate,
+    ProjectProgressUpdate,
     ProjectResponse,
     ProjectUpdate,
     VariationAction,
@@ -57,6 +58,18 @@ async def update_project(
 ) -> ProjectResponse:
     return ProjectResponse.model_validate(
         await service.update_project(project_id, payload, user.id)
+    )
+
+
+@router.put("/projects/{project_id}/internal-progress", response_model=ProjectResponse)
+async def update_project_progress(
+    project_id: UUID,
+    payload: ProjectProgressUpdate,
+    user: User = ContractManager,
+    service: ContractService = Depends(get_service),
+) -> ProjectResponse:
+    return ProjectResponse.model_validate(
+        await service.update_project_progress(project_id, payload, user.id)
     )
 
 

@@ -132,17 +132,23 @@ class ReportingService:
                     for key in ("po_committed", "received", "dispatched", "invoiced_quantity"):
                         totals[key] += line[key]
 
-            def percent(value, total=totals["approved"]):
-                return None if total <= 0 else min(round(value * 100 / total), 100)
+            def percent(value, manual, total=totals["approved"]):
+                # the higher of the rough internal figure and the real transaction progress
+                real = None if total <= 0 else min(round(value * 100 / total), 100)
+                if manual is None:
+                    return real
+                return manual if real is None else max(manual, real)
 
             rows.append(
                 {
                     "project_id": project.id,
                     "loa_number": loas[0].loa_number if loas else None,
-                    "po_progress": percent(totals["po_committed"]),
-                    "received": percent(totals["received"]),
-                    "dispatch": percent(totals["dispatched"]),
-                    "billing": percent(totals["invoiced_quantity"]),
+                    "po_progress": percent(
+                        totals["po_committed"], project.manual_procurement_percent
+                    ),
+                    "received": percent(totals["received"], project.manual_received_percent),
+                    "dispatch": percent(totals["dispatched"], project.manual_dispatch_percent),
+                    "billing": percent(totals["invoiced_quantity"], project.manual_billing_percent),
                 }
             )
         return rows

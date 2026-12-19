@@ -4,6 +4,8 @@ export type Project = {
   id: string; code: string; name: string; work_reference?: string; customer_party_id: string;
   business_scope: "RAILWAY" | "NON_RAILWAY"; railway_zone_id?: string;
   railway_division_id?: string; status: string; is_active: boolean;
+  manual_procurement_percent?: number | null; manual_received_percent?: number | null;
+  manual_dispatch_percent?: number | null; manual_billing_percent?: number | null;
 };
 export type Loa = {
   id: string; project_id: string; loa_number: string; loa_date: string; description?: string;
@@ -34,6 +36,12 @@ export type ApprovedPosition = {
 };
 
 export const listProjects = (token: string) => apiRequest<Project[]>("/projects", { token });
+export type InternalProgress = {
+  manual_procurement_percent: number | null; manual_received_percent: number | null;
+  manual_dispatch_percent: number | null; manual_billing_percent: number | null;
+};
+export const saveInternalProgress = (token: string, projectId: string, data: InternalProgress) =>
+  apiRequest<Project>(`/projects/${projectId}/internal-progress`, { method: "PUT", token, body: JSON.stringify(data) });
 export const createProject = (token: string, data: Record<string, unknown>) =>
   apiRequest<Project>("/projects", { method: "POST", token, body: JSON.stringify(data) });
 export const listLoas = (token: string, projectId?: string) =>

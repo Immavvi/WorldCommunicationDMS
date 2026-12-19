@@ -12,6 +12,7 @@ from sqlalchemy import (
     Index,
     Integer,
     Numeric,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -396,6 +397,13 @@ class TermsConditionVersion(Base):
 
 class Project(MasterRecord, Base):
     __tablename__ = "projects"
+    __table_args__ = tuple(
+        CheckConstraint(
+            f"manual_{name}_percent IS NULL OR manual_{name}_percent BETWEEN 0 AND 100",
+            name=f"ck_projects_manual_{name}_percent",
+        )
+        for name in ("procurement", "received", "dispatch", "billing")
+    )
 
     code: Mapped[str] = mapped_column(String(50), unique=True)
     name: Mapped[str] = mapped_column(String(255))
@@ -411,6 +419,13 @@ class Project(MasterRecord, Base):
     start_date: Mapped[date | None] = mapped_column(Date)
     end_date: Mapped[date | None] = mapped_column(Date)
     status: Mapped[str] = mapped_column(String(30), default="ACTIVE", server_default="ACTIVE")
+    # Internal rough progress (0-100) for projects that pre-date WCDMS and are not fully
+    # entered as transactions. Never printed on documents; the dashboard shows the higher of
+    # these and the progress derived from real transactions.
+    manual_procurement_percent: Mapped[int | None] = mapped_column(SmallInteger)
+    manual_received_percent: Mapped[int | None] = mapped_column(SmallInteger)
+    manual_dispatch_percent: Mapped[int | None] = mapped_column(SmallInteger)
+    manual_billing_percent: Mapped[int | None] = mapped_column(SmallInteger)
 
 
 class Loa(MasterRecord, Base):
