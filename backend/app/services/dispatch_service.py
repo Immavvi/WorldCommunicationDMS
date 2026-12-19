@@ -120,9 +120,11 @@ class DispatchService:
 
     async def create(self, payload: ChallanCreate, actor_id: UUID):
         project = await self._get(Project, payload.project_id, "project")
-        if (
-            project.business_scope != payload.business_scope
-            or project.customer_party_id not in (None, payload.customer_party_id)
+        if payload.customer_party_id is None:
+            payload.customer_party_id = await self._default_customer(project, payload)
+        if project.business_scope != payload.business_scope or project.customer_party_id not in (
+            None,
+            payload.customer_party_id,
         ):
             raise AppError(
                 422, "invalid_project_context", "Challan scope/customer must match the project."
@@ -575,6 +577,23 @@ class DispatchService:
                         "contract_dispatch_exceeded",
                         "Dispatch exceeds current approved contract quantity.",
                     )
+
+    async def _default_customer(self, project, payload):
+        """The project's customer; Railway work with none set goes to the one customer on file."""
+        if project.customer_party_id:
+            return project.customer_party_id
+        customers = [
+            party
+            for party in await self.repository.active_customers()
+            if any(role.role == "CUSTOMER" for role in party.roles)
+        ]
+        if payload.business_scope == "RAILWAY" and len(customers) == 1:
+            return customers[0].id
+        raise AppError(
+            422,
+            "customer_unknown",
+            "Set the customer on the project before creating its challans.",
+        )
 
     async def _bill_to(self, payload, loa):
         """Railway billing authority (Sr.DSTE): chosen, else the LOA's, else the division's."""

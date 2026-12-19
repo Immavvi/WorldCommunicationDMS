@@ -45,6 +45,13 @@ class DispatchRepository:
         await self.session.flush()
         return record
 
+    async def active_customers(self):
+        return list(
+            await self.session.scalars(
+                select(Party).options(selectinload(Party.roles)).where(Party.is_active.is_(True))
+            )
+        )
+
     async def division_authorities(self, division_id: UUID):
         return list(
             await self.session.scalars(

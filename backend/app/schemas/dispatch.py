@@ -54,7 +54,7 @@ class ChallanCreate(BaseModel):
     project_id: UUID
     loa_id: UUID | None = None
     business_scope: str = Field(pattern="^(RAILWAY|NON_RAILWAY)$")
-    customer_party_id: UUID
+    customer_party_id: UUID | None = None
     railway_division_id: UUID | None = None
     consignee_authority_id: UUID | None = None
     bill_to_authority_id: UUID | None = None

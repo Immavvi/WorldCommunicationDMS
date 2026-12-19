@@ -54,7 +54,7 @@ export function DispatchPage() {
     if (!lines.length || !company) return;
     await createChallan(token, {
       challan_date: data.get("date"), project_id: project.id, loa_id: loaId,
-      business_scope: project.business_scope, customer_party_id: project.customer_party_id ?? (customerId || (customers.length === 1 ? customers[0].id : undefined)),
+      business_scope: project.business_scope, customer_party_id: project.customer_party_id ?? (customerId || undefined),
       consignee_authority_id: railway && consigneeAddress ? consigneeId : undefined,
       ship_to_railway_address_id: railway && consigneeAddress ? consigneeAddress.id : undefined,
       manual_consignee: railway && editableConsignee ? {
@@ -76,7 +76,7 @@ export function DispatchPage() {
         <label className="sc-field">Project<select aria-label="Project" value={projectId} onChange={(event) => { setProjectId(event.target.value); setLoaId(""); setConsigneeId(""); }} required><option value="">Select project</option>{projects.map((item) => <option key={item.id} value={item.id}>{item.code} — {item.name}</option>)}</select></label>
         <label className="sc-field">LOA<select aria-label="LOA" value={loaId} onChange={(event) => { setLoaId(event.target.value); setConsigneeId(""); }} required><option value="">Select LOA</option>{projectLoas.map((item) => <option key={item.id} value={item.id}>{item.loa_number}</option>)}</select></label>
         <label className="sc-field">Challan date<input name="date" type="date" aria-label="Challan date" required /></label>
-        {project && !project.customer_party_id && <label className="sc-field">Customer<select aria-label="Customer" value={customerId || (customers.length === 1 ? customers[0].id : "")} onChange={(event) => setCustomerId(event.target.value)} required><option value="">Select customer</option>{customers.map((item) => <option key={item.id} value={item.id}>{label(item)}</option>)}</select></label>}
+        {project && !railway && !project.customer_party_id && <label className="sc-field">Customer<select aria-label="Customer" value={customerId} onChange={(event) => setCustomerId(event.target.value)} required><option value="">Select customer</option>{customers.map((item) => <option key={item.id} value={item.id}>{label(item)}</option>)}</select></label>}
         {railway && <div className="sc-field">Railway division<div className="sc-readonly" aria-label="Railway division">{division ? `${label(division)}${division.data.short_code ? ` (${String(division.data.short_code)})` : " — no short code set"}` : loaId ? "The LOA / project has no division" : "Follows the selected LOA"}</div></div>}
         {project && !railway && <label className="sc-field">Our PO number (reference)<input name="po_reference" maxLength={100} /></label>}
         <div className="sc-field sc-wide">Dispatch from<div className="sc-readonly" aria-label="Dispatch from">{company ? `${String(company.data.label ?? "World Communication")} — ${addressText(company)}` : "No company address in Master Data"}</div></div>
