@@ -10,6 +10,9 @@ import { PageHero } from "../components/PageHero";
 const text = (record: MasterRecord | undefined, key: string) => String(record?.data[key] ?? "");
 const money = (value: unknown) => (value === null || value === undefined || value === "" ? "—" : Number(value).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 
+const typeOf = (name: string) => name.split(" – ")[0];
+const variantOf = (name: string) => (name.includes(" – ") ? name.split(" – ").slice(1).join(" – ") : name);
+
 /** Category (one HSN each) → Make (OEM) → Models with a reference price. */
 export function ProductCataloguePage() {
   const { token } = useAuth();
@@ -44,6 +47,17 @@ export function ProductCataloguePage() {
   const makeOptions = makes.filter((make) => make.is_active && (!categoryId || activeModels.some((model) => text(model, "oem_profile_id") === make.id && text(model, "category_id") === categoryId)));
   const categoryOptions = categories.filter((item) => item.is_active && (!makeId || activeModels.some((model) => text(model, "category_id") === item.id && text(model, "oem_profile_id") === makeId)));
   const visible = useMemo(() => models.filter((model) => (!categoryId || text(model, "category_id") === categoryId) && (!makeId || text(model, "oem_profile_id") === makeId)), [models, categoryId, makeId]);
+  const grouped = useMemo(() => {
+    const byMake = new Map<string, Map<string, MasterRecord[]>>();
+    for (const model of visible) {
+      const make = makeName(text(model, "oem_profile_id")); const type = typeOf(categoryName(text(model, "category_id")));
+      if (!byMake.has(make)) byMake.set(make, new Map());
+      const types = byMake.get(make)!; if (!types.has(type)) types.set(type, []); types.get(type)!.push(model);
+    }
+    return [...byMake.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([make, types]) => [make, [...types.entries()].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true })).map(([type, list]) => [type, [...list].sort((a, b) => categoryName(text(a, "category_id")).localeCompare(categoryName(text(b, "category_id")), undefined, { numeric: true }) || text(a, "model_number").localeCompare(text(b, "model_number"), undefined, { numeric: true }))] as const)] as const);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, makes, parties, categories]);
+  const categoryGroups = (list: MasterRecord[]) => [...new Set(list.map((item) => typeOf(text(item, "name"))))].sort((a, b) => a.localeCompare(b)).map((type) => [type, list.filter((item) => typeOf(text(item, "name")) === type).sort((a, b) => text(a, "name").localeCompare(text(b, "name"), undefined, { numeric: true }))] as const);
   const selectedCategory = categories.find((item) => item.id === categoryId);
 
   async function run(action: () => Promise<unknown>, done?: () => void) {
@@ -70,12 +84,12 @@ export function ProductCataloguePage() {
   const saveModel = submit((d) => updateMasterData(token!, "product-models", editing!, { name: d.get("name") || null }).then(() => setEditing(null)));
 
   return <section className="module-page">
-    <PageHero eyebrow="MASTER DATA" title="Product Catalogue" description="Category (one HSN each) → Make → Models with a reference price. Challans and invoices take Make, Model and HSN from here." />
+    <PageHero eyebrow="MASTER DATA" title="Product Catalogue" description="Make → Type → Category (one HSN each) → Models with price history. Challans and invoices take Make, Model and HSN from here." />
     <Link className="po-back" to="/master-data">← Master Data</Link>
     {error && <p role="alert">{error}</p>}
     <form className="sc-form" onSubmit={(event) => event.preventDefault()}>
       <fieldset className="sc-section"><legend>Browse</legend>
-        <label className="sc-field">Category<select aria-label="Category filter" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}><option value="">All categories</option>{categoryOptions.map((item) => <option key={item.id} value={item.id}>{text(item, "name")}</option>)}</select></label>
+        <label className="sc-field">Category<select aria-label="Category filter" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}><option value="">All categories</option>{categoryGroups(categoryOptions).map(([type, list]) => <optgroup key={type} label={type}>{list.map((item) => <option key={item.id} value={item.id}>{variantOf(text(item, "name"))}</option>)}</optgroup>)}</select></label>
         <label className="sc-field">Make<select aria-label="Make filter" value={makeId} onChange={(e) => setMakeId(e.target.value)}><option value="">All makes</option>{makeOptions.map((item) => <option key={item.id} value={item.id}>{makeName(item.id)}</option>)}</select></label>
         <div className="sc-field">HSN code of the category<div className="sc-readonly">{selectedCategory ? (hsnOf(selectedCategory.id) || "Not set — choose one below") : "Select a category"}</div></div>
         {selectedCategory && <label className="sc-field">Set HSN for {text(selectedCategory, "name")}<select aria-label="Category HSN" value={text(selectedCategory, "hsn_code_id")} onChange={(e) => void run(() => updateMasterData(token!, "product-categories", selectedCategory.id, { hsn_code_id: e.target.value || null }))}><option value="">No HSN</option>{hsnCodes.filter((item) => item.is_active).map((item) => <option key={item.id} value={item.id}>{text(item, "code")} — {text(item, "description")}</option>)}</select></label>}
@@ -83,20 +97,20 @@ export function ProductCataloguePage() {
     </form>
     <section className="contract-register">
       <header><h2 className="register-title">Models <span>{visible.length}</span></h2></header>
-      <div className="table-container"><table className="contract-table"><thead><tr><th>Make</th><th>Category</th><th>Model</th><th>Description</th><th>HSN</th><th>Price (₹)</th><th></th></tr></thead>
-        <tbody>{visible.map((model) => editing === model.id
-          ? <tr key={model.id}><td>{makeName(text(model, "oem_profile_id"))}</td><td>{categoryName(text(model, "category_id"))}</td><td>{text(model, "model_number")}</td>
+      <div className="table-container"><table className="contract-table catalogue-table"><thead><tr><th></th><th>Category / variant</th><th>Model</th><th>Description</th><th>HSN</th><th>Price (₹)</th><th></th></tr></thead>
+        <tbody>{grouped.map(([make, types]) => <Fragment key={make}><tr className="cat-make"><td colSpan={7}>{make}</td></tr>{types.map(([type, list]) => <Fragment key={type}><tr className="cat-type"><td colSpan={7}>{type}</td></tr>{list.map((model) => editing === model.id
+          ? <tr key={model.id}><td></td><td>{variantOf(categoryName(text(model, "category_id")))}</td><td>{text(model, "model_number")}</td>
             <td colSpan={3}><form className="sc-inline" onSubmit={saveModel}><input name="name" aria-label="Description" defaultValue={text(model, "name")} /><button className="button-primary">Save</button><button type="button" className="button-secondary" onClick={() => setEditing(null)}>Cancel</button></form></td><td></td></tr>
-          : <Fragment key={model.id}><tr style={model.is_active ? undefined : { opacity: 0.5 }}><td>{makeName(text(model, "oem_profile_id"))}</td><td>{categoryName(text(model, "category_id"))}</td><td><strong>{text(model, "model_number")}</strong></td><td className="wrap-cell">{text(model, "name") || "—"}</td><td>{hsnOf(text(model, "category_id")) || "—"}</td><td>{money(prices[model.id])}</td>
+          : <Fragment key={model.id}><tr style={model.is_active ? undefined : { opacity: 0.5 }}><td></td><td>{variantOf(categoryName(text(model, "category_id")))}</td><td><strong>{text(model, "model_number")}</strong></td><td className="wrap-cell">{text(model, "name") || "—"}</td><td>{hsnOf(text(model, "category_id")) || "—"}</td><td>{money(prices[model.id])}</td>
             <td><button type="button" className="button-secondary" onClick={() => setEditing(model.id)}>Edit</button> <button type="button" className="button-secondary" onClick={() => setPricing(model.id)}>Change price</button> <button type="button" className="button-secondary" onClick={() => void showHistory(model.id)}>{history?.id === model.id ? "Hide history" : "History"}</button> <button type="button" className="button-secondary" onClick={() => void run(() => setMasterDataActive(token!, "product-models", model.id, !model.is_active))}>{model.is_active ? "Deactivate" : "Activate"}</button></td></tr>
             {pricing === model.id && <tr><td colSpan={7}><form className="sc-inline" onSubmit={savePrice}><strong>New price for {text(model, "model_number")}:</strong><input name="price" aria-label="New price" type="number" step="0.01" min="0" required placeholder="Price ₹" /><input name="effective_from" aria-label="Effective from" type="date" required defaultValue={new Date().toISOString().slice(0, 10)} /><input name="reason" aria-label="Reason" placeholder="Reason (optional)" maxLength={500} /><button className="button-primary">Save price</button><button type="button" className="button-secondary" onClick={() => setPricing(null)}>Cancel</button></form></td></tr>}
-            {history?.id === model.id && <tr><td colSpan={7}><div className="sc-history"><strong>Price history</strong>{history.rows.length === 0 ? <span>No price set yet.</span> : <table><thead><tr><th>From</th><th>Price (₹)</th><th>Reason</th><th>Changed by</th></tr></thead><tbody>{history.rows.map((row) => <tr key={row.id}><td>{new Date(row.effective_from).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</td><td>{money(row.price)}</td><td>{row.reason ?? "—"}</td><td>{row.changed_by ?? "—"}</td></tr>)}</tbody></table>}</div></td></tr>}</Fragment>)}</tbody></table>
+            {history?.id === model.id && <tr><td colSpan={7}><div className="sc-history"><strong>Price history</strong>{history.rows.length === 0 ? <span>No price set yet.</span> : <table><thead><tr><th>From</th><th>Price (₹)</th><th>Reason</th><th>Changed by</th></tr></thead><tbody>{history.rows.map((row) => <tr key={row.id}><td>{new Date(row.effective_from).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</td><td>{money(row.price)}</td><td>{row.reason ?? "—"}</td><td>{row.changed_by ?? "—"}</td></tr>)}</tbody></table>}</div></td></tr>}</Fragment>)}</Fragment>)}</Fragment>)}</tbody></table>
         {visible.length === 0 && <div className="register-empty-state"><strong>No models yet</strong><span>Add a category and a make, then add models below.</span></div>}</div>
     </section>
     <form className="sc-form" onSubmit={addModel}>
       <h2>Add model</h2>
       <fieldset className="sc-section"><legend>New model</legend>
-        <label className="sc-field">Category<select name="category" required defaultValue=""><option value="" disabled>Select category</option>{categories.filter((i) => i.is_active).map((item) => <option key={item.id} value={item.id}>{text(item, "name")}</option>)}</select></label>
+        <label className="sc-field">Category<select name="category" required defaultValue=""><option value="" disabled>Select category</option>{categoryGroups(categories.filter((i) => i.is_active)).map(([type, list]) => <optgroup key={type} label={type}>{list.map((item) => <option key={item.id} value={item.id}>{variantOf(text(item, "name"))}</option>)}</optgroup>)}</select></label>
         <label className="sc-field">Make<select name="make" required defaultValue=""><option value="" disabled>Select make</option>{makes.filter((i) => i.is_active).map((item) => <option key={item.id} value={item.id}>{makeName(item.id)}</option>)}</select></label>
         <label className="sc-field">Model / part number<input name="model" required maxLength={100} /></label>
         <label className="sc-field sc-wide">Description<input name="name" maxLength={255} placeholder="e.g. 8-Port Gigabit Switch" /></label>
