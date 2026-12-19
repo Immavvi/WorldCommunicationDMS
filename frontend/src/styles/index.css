@@ -250,3 +250,6 @@ form.internal-progress-card{display:flex;grid-template-columns:none;flex-directi
 .project-panel .progress-cell{min-width:56px}.project-panel td:nth-child(n+4),.project-panel th:nth-child(n+4){padding-left:8px;padding-right:8px}
 form.internal-progress-card input{width:90px!important;flex:none}form.internal-progress-card label{white-space:nowrap}
 .contract-table .quiet-progress{border:0!important;background:none!important;box-shadow:none!important}
+
+.contract-table .quiet-progress{opacity:1;width:28px;height:28px;min-height:28px;padding:0;border-radius:50%;font-size:14px;font-weight:700;line-height:1;color:var(--espresso)!important;background:#f1e6d4!important;border:1px solid #c9b08a!important}
+.contract-table tr:hover .quiet-progress,.contract-table .quiet-progress:focus{background:var(--espresso)!important;color:#fff!important}
