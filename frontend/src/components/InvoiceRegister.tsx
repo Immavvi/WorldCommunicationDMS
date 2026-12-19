@@ -4,6 +4,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { listProjects, type Project } from "../api/contracts";
 import { useAuth } from "../auth/AuthContext";
+import { CancelDialog } from "./CancelDialog";
 import { PageHero } from "./PageHero";
 import { StatusPill } from "./RegisterRow";
 
@@ -16,8 +17,11 @@ const money = (value: string) => `₹${Number(value).toLocaleString("en-IN", { m
 const date = (value?: string | null) => (value ? new Date(value).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—");
 
 /** One register for a billing document, split into Railway and General-customer categories. */
-export function InvoiceRegister({ title, noun, detailPath, referenceLabel, load }: { title: string; noun: string; detailPath: string; referenceLabel: string; load: (token: string) => Promise<Row[]> }) {
-  const { token } = useAuth();
+export function InvoiceRegister({ title, noun, detailPath, referenceLabel, load, cancel }: { title: string; noun: string; detailPath: string; referenceLabel: string; load: (token: string) => Promise<Row[]>; cancel?: { statuses: string[]; run: (token: string, id: string, reason: string) => Promise<unknown> } }) {
+  const { token, user } = useAuth();
+  const [cancelling, setCancelling] = useState<Row | null>(null);
+  const [reloads, setReloads] = useState(0);
+  const superAdmin = Boolean(user?.roles.some((r) => r.name === "SUPER-ADMIN"));
   const [rows, setRows] = useState<Row[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -29,7 +33,7 @@ export function InvoiceRegister({ title, noun, detailPath, referenceLabel, load 
     if (!token) return;
     void Promise.all([load(token), listProjects(token)]).then(([r, p]) => { setRows(r); setProjects(p); setError(null); })
       .catch((e) => setError(e instanceof ApiError ? e.message : `Unable to load ${noun}s.`));
-  }, [token, load, noun]);
+  }, [token, load, noun, reloads]);
   const projectOf = (id: string) => projects.find((p) => p.id === id);
   const inCategory = useMemo(() => rows.filter((r) => r.scope === category), [rows, category]);
   const needle = search.trim().toLowerCase();
@@ -38,6 +42,7 @@ export function InvoiceRegister({ title, noun, detailPath, referenceLabel, load 
   return <section className="module-page">
     <PageHero eyebrow="SALES & FINANCE" title={title} description={`Every ${noun} prepared, newest first.`} />
     {error && <p role="alert">{error}</p>}
+    {cancelling && cancel && token && <CancelDialog title={cancelling.number} onClose={() => setCancelling(null)} onConfirm={async (reason) => { await cancel.run(token, cancelling.id, reason); setReloads((n) => n + 1); }} />}
     <div className="register-category" role="tablist" aria-label="Customer category">
       <button type="button" role="tab" aria-selected={category === "RAILWAY"} className={category === "RAILWAY" ? "active" : ""} onClick={() => setParams({})}>Railways<span>{rows.filter((r) => r.scope === "RAILWAY").length}</span></button>
       <button type="button" role="tab" aria-selected={category === "NON_RAILWAY"} className={category === "NON_RAILWAY" ? "active" : ""} onClick={() => setParams({ category: "general" })}>General customers<span>{rows.filter((r) => r.scope === "NON_RAILWAY").length}</span></button>
@@ -48,8 +53,8 @@ export function InvoiceRegister({ title, noun, detailPath, referenceLabel, load 
     </nav>
     <section className="contract-register">
       <header><h2 className="register-title">{category === "RAILWAY" ? "Railway" : "General customer"} {noun}s <span>{inCategory.length}</span></h2><input aria-label={`Search ${noun}s`} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search number, customer, project, LOA or status" /></header>
-      <div className="table-container"><table className="contract-table"><thead><tr><th>{title.replace(" Register", "")} No.</th><th>Date</th><th>Customer</th><th>Project</th><th>{referenceLabel}</th><th className="num">Total</th><th>Status</th></tr></thead>
-        <tbody>{visible.map((r) => { const project = projectOf(r.project_id); return <tr key={r.id}><td><Link className="loa-link" to={`${detailPath}/${r.id}`}>{r.number}</Link></td><td>{date(r.date)}</td><td>{r.customer || "—"}</td><td className="po-project-cell"><strong>{project?.code ?? "—"}</strong>{project?.name && <small>{project.name}</small>}</td><td className="wrap-cell">{r.reference || r.loa || "—"}</td><td className="num">{money(r.total)}</td><td><StatusPill status={r.status} /></td></tr>; })}</tbody></table>
+      <div className="table-container"><table className="contract-table"><thead><tr><th>{title.replace(" Register", "")} No.</th><th>Date</th><th>Customer</th><th>Project</th><th>{referenceLabel}</th><th className="num">Total</th><th>Status</th>{cancel && superAdmin && <th></th>}</tr></thead>
+        <tbody>{visible.map((r) => { const project = projectOf(r.project_id); return <tr key={r.id}><td><Link className="loa-link" to={`${detailPath}/${r.id}`}>{r.number}</Link></td><td>{date(r.date)}</td><td>{r.customer || "—"}</td><td className="po-project-cell"><strong>{project?.code ?? "—"}</strong>{project?.name && <small>{project.name}</small>}</td><td className="wrap-cell">{r.reference || r.loa || "—"}</td><td className="num">{money(r.total)}</td><td><StatusPill status={r.status} /></td>{cancel && superAdmin && <td>{cancel.statuses.includes(r.status) && <button type="button" className="row-cancel" onClick={() => setCancelling(r)}>Cancel</button>}</td>}</tr>; })}</tbody></table>
         {visible.length === 0 && <div className="register-empty-state"><strong>{needle || status ? `No ${noun}s match` : `No ${category === "RAILWAY" ? "Railway" : "general-customer"} ${noun}s yet`}</strong><span>{needle || status ? "Try a different filter." : `Create one from ${title.replace(" Register", "s")} in the left panel.`}</span></div>}</div>
     </section>
   </section>;

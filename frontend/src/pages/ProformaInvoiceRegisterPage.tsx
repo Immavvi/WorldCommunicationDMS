@@ -1,4 +1,4 @@
-import { listPis } from "../api/billing";
+import { listPis, transitionPi } from "../api/billing";
 import { InvoiceRegister, type InvoiceRegisterRow } from "../components/InvoiceRegister";
 
 const load = async (token: string): Promise<InvoiceRegisterRow[]> => (await listPis(token)).map((x) => ({
@@ -7,5 +7,5 @@ const load = async (token: string): Promise<InvoiceRegisterRow[]> => (await list
 }));
 
 export function ProformaInvoiceRegisterPage() {
-  return <InvoiceRegister title="Proforma Invoice Register" noun="proforma invoice" detailPath="/proforma-invoices" referenceLabel="LOA / reference" load={load} />;
+  return <InvoiceRegister title="Proforma Invoice Register" noun="proforma invoice" detailPath="/proforma-invoices" referenceLabel="LOA / reference" load={load} cancel={{ statuses: ["DRAFT", "SUBMITTED", "APPROVED", "ISSUED"], run: (token, id, reason) => transitionPi(token, id, "CANCEL", reason) }} />;
 }
