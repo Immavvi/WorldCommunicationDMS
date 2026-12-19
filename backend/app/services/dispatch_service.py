@@ -135,6 +135,17 @@ class DispatchService:
             loa = await self._get(Loa, payload.loa_id, "loa")
             if loa.project_id != project.id:
                 raise AppError(422, "invalid_loa", "LOA does not belong to the project.")
+        if payload.business_scope == "RAILWAY" and payload.railway_division_id is None:
+            # The division follows the LOA (else the project) - never typed in.
+            payload.railway_division_id = (
+                loa.railway_division_id if loa else None
+            ) or project.railway_division_id
+            if payload.railway_division_id is None:
+                raise AppError(
+                    422,
+                    "division_unknown",
+                    "The LOA / project has no Railway division; set it first.",
+                )
         bill_to = await self._bill_to(payload, loa)
         division, consignee, delivery = await self._destination(payload)
         manual = payload.manual_consignee

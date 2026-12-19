@@ -479,7 +479,6 @@ async def test_railway_original_contract_dispatch_uses_safe_snapshots(client: As
                 "loa_id": loa["id"],
                 "business_scope": "RAILWAY",
                 "customer_party_id": customer["id"],
-                "railway_division_id": division["id"],
                 "consignee_authority_id": authority["id"],
                 "ship_to_railway_address_id": railway_address["id"],
                 "dispatch_from_address_id": addresses[1]["id"],

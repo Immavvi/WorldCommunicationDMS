@@ -75,8 +75,6 @@ class ChallanCreate(BaseModel):
     @model_validator(mode="after")
     def validate_destination(self):
         if self.business_scope == "RAILWAY":
-            if not self.railway_division_id:
-                raise ValueError("Railway challans require the Railway division.")
             from_master = self.consignee_authority_id and self.ship_to_railway_address_id
             if not from_master and not self.manual_consignee:
                 raise ValueError(

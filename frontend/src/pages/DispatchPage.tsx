@@ -29,6 +29,8 @@ export function DispatchPage() {
   const customers = (masters.parties ?? []).filter((item) => item.is_active && Array.isArray(item.data.roles) && item.data.roles.includes("CUSTOMER"));
   const [customerId, setCustomerId] = useState("");
   const project = projects.find((item) => item.id === projectId);
+  const loa = loas.find((item) => item.id === loaId);
+  const division = (masters["railway-divisions"] ?? []).find((item) => item.id === (loa?.railway_division_id ?? project?.railway_division_id));
   const load = useCallback(async () => {
     if (!token) return;
     const [items, projectItems, loaItems, ...masterLists] = await Promise.all([
@@ -52,8 +54,7 @@ export function DispatchPage() {
     await createChallan(token, {
       challan_date: data.get("date"), project_id: project.id, loa_id: loaId,
       business_scope: project.business_scope, customer_party_id: project.customer_party_id ?? (customerId || (customers.length === 1 ? customers[0].id : undefined)),
-      railway_division_id: railway ? data.get("division") : undefined,
-      consignee_authority_id: railway && consigneeAddress ? consigneeId : undefined,
+            consignee_authority_id: railway && consigneeAddress ? consigneeId : undefined,
       ship_to_railway_address_id: railway && consigneeAddress ? consigneeAddress.id : undefined,
       manual_consignee: railway && editableConsignee ? {
         name: manualConsignee ? data.get("m_name") : label(consigneeRecord as MasterRecord), address: data.get("m_address"), gstin: data.get("m_gstin") || undefined,
@@ -74,8 +75,8 @@ export function DispatchPage() {
       {project && !project.customer_party_id && <label className="field-block">Customer<select aria-label="Customer" value={customerId || (customers.length === 1 ? customers[0].id : "")} onChange={(event) => setCustomerId(event.target.value)} required><option value="">Select customer</option>{customers.map((item) => <option key={item.id} value={item.id}>{label(item)}</option>)}</select></label>}
       <input name="date" type="date" aria-label="Challan date" required />
       <div className="field-block" style={{ gridColumn: "span 2" }}>Dispatch from<p style={{ margin: 0, fontWeight: 400, textTransform: "none", letterSpacing: 0, fontSize: 13, color: "#20160f" }} aria-label="Dispatch from">{company ? `${String(company.data.label ?? "World Communication")} — ${addressText(company)}` : "No company address in Master Data"}</p></div>
-      {project?.business_scope === "RAILWAY" ? <><label className="field-block">Railway division<select name="division" aria-label="Railway division" required><option value="">Select division</option>{(masters["railway-divisions"] ?? []).map((item) => <option key={item.id} value={item.id}>{label(item)}{item.data.short_code ? ` (${String(item.data.short_code)})` : " — no short code"}</option>)}</select></label>
-        <label className="field-block">Consignee<select name="consignee" aria-label="Railway consignee" value={consigneeId} onChange={(event) => setConsigneeId(event.target.value)} required><option value="">Select consignee</option>{(masters["railway-authorities"] ?? []).map((item) => <option key={item.id} value={item.id}>{label(item)}</option>)}<option value="__manual__">Other — not in masters (enter manually)</option></select></label>
+      {project?.business_scope === "RAILWAY" ? <><div className="field-block">Railway division<p style={{ margin: 0, fontWeight: 400, textTransform: "none", letterSpacing: 0, fontSize: 13, color: "#20160f" }} aria-label="Railway division">{division ? `${label(division)}${division.data.short_code ? ` (${String(division.data.short_code)})` : " — no short code set"}` : loaId ? "The LOA / project has no division" : "Follows the selected LOA"}</p></div>
+        <label className="field-block">Consignee<select name="consignee" aria-label="Railway consignee" value={consigneeId} onChange={(event) => setConsigneeId(event.target.value)} required><option value="">Select consignee</option>{(masters["railway-authorities"] ?? []).filter((item) => !division || item.data.division_id === division.id).map((item) => <option key={item.id} value={item.id}>{label(item)}</option>)}<option value="__manual__">Other — not in masters (enter manually)</option></select></label>
         {consigneeId !== "" && <div className="consignee-details" style={{ gridColumn: "1 / -1", display: "grid", gap: 8, gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}>
           {manualConsignee && <input name="m_name" placeholder="Consignee / company name" aria-label="Consignee name" required />}
           {consigneeAddress ? <p style={{ gridColumn: "1 / -1" }}><strong>Consignee address:</strong> {addressText(consigneeAddress)}</p>
