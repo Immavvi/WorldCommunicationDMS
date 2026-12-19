@@ -126,6 +126,7 @@ class SupplyChallanLine(Base):
     unit_snapshot: Mapped[str] = mapped_column(String(100))
     oem_snapshot: Mapped[str | None] = mapped_column(String(255))
     model_snapshot: Mapped[str | None] = mapped_column(String(255))
+    product_model_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("product_models.id"))
     dispatched_quantity: Mapped[Decimal] = mapped_column(Numeric(18, 4))
     remarks: Mapped[str | None] = mapped_column(String(1000))
     challan: Mapped[SupplyChallan] = relationship(back_populates="lines")

@@ -38,6 +38,7 @@ const masterMenu: ReadonlyArray<readonly [string, string]> = [
   ...resources.filter(([value]) => !value.startsWith("railway-")).slice(2),
   ["loa-authorities", "Consignee & Bill-to Authority"],
   ["loa-agreements", "LOA Agreement Nos."],
+  ["product-catalogue", "Product Catalogue"],
 ];
 const menuValue = (resource: string) => (resource.startsWith("railway-") ? "railways" : resource);
 
@@ -181,7 +182,7 @@ export function MasterDataPage() {
 
   const masterNavigation = (
     <nav className="rm-tabs rm-masters" aria-label="Master data type">
-      {masterMenu.map(([value, title]) => <button key={value} type="button" className={value === menuValue(resource) ? "active" : ""} aria-pressed={value === menuValue(resource)} onClick={() => (value === "loa-agreements" || value === "loa-authorities" ? navigate(`/master-data/${value}`) : setResource(value === "railways" ? "railway-zones" : value))}>{title}</button>)}
+      {masterMenu.map(([value, title]) => <button key={value} type="button" className={value === menuValue(resource) ? "active" : ""} aria-pressed={value === menuValue(resource)} onClick={() => (value === "loa-agreements" || value === "loa-authorities" || value === "product-catalogue" ? navigate(`/master-data/${value}`) : setResource(value === "railways" ? "railway-zones" : value))}>{title}</button>)}
     </nav>
   );
   const masterNotes: Record<string, string> = {

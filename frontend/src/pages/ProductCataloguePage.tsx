@@ -1,5 +1,7 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 
+import { Link } from "react-router-dom";
+
 import { ApiError } from "../api/client";
 import { createMasterData, listMasterData, setMasterDataActive, updateMasterData, type MasterRecord } from "../api/masterData";
 import { useAuth } from "../auth/AuthContext";
@@ -60,6 +62,7 @@ export function ProductCataloguePage() {
 
   return <section className="module-page">
     <PageHero eyebrow="MASTER DATA" title="Product Catalogue" description="Category (one HSN each) → Make → Models with a reference price. Challans and invoices take Make, Model and HSN from here." />
+    <Link className="po-back" to="/master-data">← Master Data</Link>
     {error && <p role="alert">{error}</p>}
     <form className="sc-form" onSubmit={(event) => event.preventDefault()}>
       <fieldset className="sc-section"><legend>Browse</legend>

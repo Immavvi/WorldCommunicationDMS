@@ -17,6 +17,10 @@ class ChallanLineCreate(BaseModel):
     dispatched_quantity: Decimal = Field(gt=0, max_digits=18, decimal_places=4)
     loa_item_id: UUID | None = None
     variation_line_id: UUID | None = None
+    # Make / Model from the Product Catalogue, or typed when the product is not catalogued.
+    product_model_id: UUID | None = None
+    make_text: str | None = Field(default=None, max_length=255)
+    model_text: str | None = Field(default=None, max_length=255)
     allocations: list[AllocationCreate] = Field(default_factory=list)
     remarks: str | None = Field(default=None, max_length=1000)
 
@@ -105,6 +109,7 @@ class ChallanLineResponse(BaseModel):
     unit_snapshot: str
     oem_snapshot: str | None
     model_snapshot: str | None
+    product_model_id: UUID | None = None
     dispatched_quantity: Decimal
     remarks: str | None
     allocations: list[AllocationResponse]

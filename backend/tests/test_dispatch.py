@@ -470,7 +470,7 @@ async def test_railway_original_contract_dispatch_uses_safe_snapshots(client: As
     assert Decimal(position[0]["supplied_quantity"]) == Decimal("3")
     assert Decimal(position[0]["pending_quantity"]) == Decimal("2")
 
-    def direct(quantity):
+    def direct(quantity, **extra):
         return client.post(
             "/api/v1/supply-challans",
             json={
@@ -482,7 +482,9 @@ async def test_railway_original_contract_dispatch_uses_safe_snapshots(client: As
                 "consignee_authority_id": authority["id"],
                 "ship_to_railway_address_id": railway_address["id"],
                 "dispatch_from_address_id": addresses[1]["id"],
-                "lines": [{"loa_item_id": loa_item["id"], "dispatched_quantity": quantity}],
+                "lines": [
+                    {"loa_item_id": loa_item["id"], "dispatched_quantity": quantity, **extra}
+                ],
             },
             headers=auth(admin),
         )
@@ -490,10 +492,34 @@ async def test_railway_original_contract_dispatch_uses_safe_snapshots(client: As
     too_much = await direct("3")
     assert too_much.status_code == 422, too_much.text
     assert too_much.json()["error"]["code"] == "contract_dispatch_exceeded"
-    second = await direct("2")
+    hsn = await master(client, admin, "hsn-codes", {"code": "85176290", "description": "Switch"})
+    category = await master(
+        client,
+        admin,
+        "product-categories",
+        {"code": "SW8", "name": "8 port", "hsn_code_id": hsn["id"]},
+    )
+    oem_party = await master(
+        client, admin, "parties", {"code": "TPL", "legal_name": "TP-Link", "roles": ["OEM"]}
+    )
+    make = await master(client, admin, "oem-profiles", {"party_id": oem_party["id"]})
+    catalogue_model = await master(
+        client,
+        admin,
+        "product-models",
+        {"oem_profile_id": make["id"], "category_id": category["id"], "model_number": "TL-SG108"},
+    )
+    second = await direct("2", product_model_id=catalogue_model["id"])
     assert second.status_code == 201, second.text
     assert second.json()["challan_number"] == "WC/DC/SDAH/02"
-    assert second.json()["lines"][0]["description_snapshot"] == loa_item["description"]
+    line = second.json()["lines"][0]
+    assert line["description_snapshot"] == loa_item["description"]
+    # Make, model and the category's HSN come from the Product Catalogue
+    assert (line["oem_snapshot"], line["model_snapshot"], line["hsn_snapshot"]) == (
+        "TP-Link",
+        "TL-SG108",
+        "85176290",
+    )
     await action(client, admin, second.json()["id"], "READY")
     assert (await action(client, admin, second.json()["id"], "DISPATCH")).status_code == 200
     position = (

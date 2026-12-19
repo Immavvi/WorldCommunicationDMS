@@ -51,7 +51,8 @@ export default function App() {
             <Route element={<ProtectedRoute />}>
               <Route path="/" element={<DashboardPage />} />
               <Route path="/reports" element={<ReportsPage />} />
-              <Route path="/product-catalogue" element={<ProductCataloguePage />} />
+              <Route path="/master-data/product-catalogue" element={<ProductCataloguePage />} />
+              <Route path="/product-catalogue" element={<Navigate to="/master-data/product-catalogue" replace />} />
               <Route path="/master-data" element={<MasterDataPage />} />
               <Route path="/master-data/loa-authorities" element={<LoaAuthoritiesPage />} />
               <Route path="/master-data/loa-agreements" element={<LoaAgreementsPage />} />

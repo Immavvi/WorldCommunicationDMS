@@ -9,9 +9,12 @@ from app.models.dispatch import ChallanReceiptAllocation, SupplyChallan, SupplyC
 from app.models.master_data import (
     HsnCode,
     Loa,
+    OemProfile,
     OrganizationAddress,
     Party,
     PartyAddress,
+    ProductCategory,
+    ProductModel,
     Project,
     RailwayAuthority,
     RailwayAuthorityAddress,
@@ -337,6 +340,7 @@ class DispatchService:
             "unit_snapshot",
             "oem_snapshot",
             "model_snapshot",
+            "product_model_id",
             "dispatched_quantity",
             "remarks",
         ):
@@ -427,6 +431,24 @@ class DispatchService:
         hsn = await self.repository.get(HsnCode, hsn_code_id) if hsn_code_id else None
         return hsn.code if hsn else None
 
+    async def _catalogue_values(self, product_model_id):
+        """Make, model number and the category's HSN, read from the Product Catalogue."""
+        model = await self.repository.get(ProductModel, product_model_id)
+        if model is None or not model.is_active:
+            raise AppError(422, "invalid_product_model", "The selected model is not available.")
+        make = await self.repository.get(OemProfile, model.oem_profile_id)
+        party = await self.repository.get(Party, make.party_id)
+        category = (
+            await self.repository.get(ProductCategory, model.category_id)
+            if model.category_id
+            else None
+        )
+        return (
+            party.legal_name,
+            model.model_number,
+            await self._hsn_text(category.hsn_code_id if category else None),
+        )
+
     async def _build_contract_line(self, payload, number, line_payload):
         if payload.loa_id is None:
             raise AppError(422, "loa_required", "Select the LOA whose material is supplied.")
@@ -441,13 +463,19 @@ class DispatchService:
         )
         if item is None:
             raise AppError(422, "invalid_loa_item", "The item does not belong to the selected LOA.")
+        make, model, hsn = line_payload.make_text, line_payload.model_text, None
+        if line_payload.product_model_id:
+            make, model, hsn = await self._catalogue_values(line_payload.product_model_id)
         return SupplyChallanLine(
             line_number=number,
             loa_item_id=line_payload.loa_item_id,
             variation_line_id=line_payload.variation_line_id,
             product_id=item.product_id,
+            product_model_id=line_payload.product_model_id,
+            oem_snapshot=make,
+            model_snapshot=model,
             description_snapshot=item.description,
-            hsn_snapshot=await self._hsn_text(item.hsn_code_id),
+            hsn_snapshot=hsn or await self._hsn_text(item.hsn_code_id),
             unit_snapshot=await self._unit_text(item) or "Nos",
             dispatched_quantity=line_payload.dispatched_quantity,
             remarks=line_payload.remarks,
