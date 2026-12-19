@@ -2,8 +2,8 @@ import { apiRequest } from "./client";
 
 export type Requirement = {
   id: string; requirement_number: string; project_id: string; loa_id?: string;
-  requirement_date: string; status: string;
-  lines: Array<{ id: string; description: string; required_quantity: string }>;
+  requirement_date: string; required_by_date?: string | null; remarks?: string | null; status: string;
+  lines: Array<{ id: string; line_number?: number; description: string; required_quantity: string; unit_id?: string; loa_item_id?: string | null; variation_line_id?: string | null }>;
 };
 export type PurchaseOrder = {
   id: string; po_number: string; po_date: string; vendor_party_id: string; project_id: string;
