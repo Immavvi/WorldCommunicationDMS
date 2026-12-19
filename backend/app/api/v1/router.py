@@ -3,7 +3,6 @@ from fastapi import APIRouter
 from app.api.v1.administration import router as administration_router
 from app.api.v1.attention import router as attention_router
 from app.api.v1.auth import router as auth_router
-from app.api.v1.billing import router as billing_router
 from app.api.v1.contracts import router as contracts_router
 from app.api.v1.dispatch import router as dispatch_router
 from app.api.v1.documents import router as documents_router
@@ -26,7 +25,6 @@ api_router.include_router(attention_router)
 api_router.include_router(payments_router)
 api_router.include_router(invoicing_router)
 api_router.include_router(auth_router)
-api_router.include_router(billing_router)
 api_router.include_router(users_router)
 api_router.include_router(master_data_router)
 api_router.include_router(loa_imports_router)

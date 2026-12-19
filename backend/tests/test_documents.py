@@ -49,14 +49,12 @@ def sample_document(kind, *, draft=False, financial=True, stress=False):
         title={
             "quotation": "QUOTATION",
             "purchase_order": "PURCHASE ORDER",
-            "proforma_invoice": "PROFORMA INVOICE",
             "tax_invoice": "TAX INVOICE",
             "challan": "SUPPLY CHALLAN",
         }[kind],
         identifier={
             "quotation": "QTN-000001-R0",
             "purchase_order": "PO-000001",
-            "proforma_invoice": "PI-000001",
             "tax_invoice": "INV-000001",
             "challan": "CH-000001",
         }[kind],
@@ -80,7 +78,7 @@ def sample_document(kind, *, draft=False, financial=True, stress=False):
         else [],
         amount_in_words="Indian Rupees Thirteen Kharab Sixty Six Arab Only" if financial else None,
         bank={"bank_name": "WCDMS Bank", "account_number": "1234567890", "ifsc": "WCDM0000001"}
-        if kind in {"proforma_invoice", "tax_invoice"}
+        if kind == "tax_invoice"
         else None,
         terms=("1. Delivery is subject to inspection.\n2. Warranty terms apply.\n" * 80)
         if stress
@@ -88,7 +86,6 @@ def sample_document(kind, *, draft=False, financial=True, stress=False):
         continuation_reference={
             "quotation": "REVISION 0",
             "purchase_order": "LOA: ER/LOA/2026/004",
-            "proforma_invoice": "LOA: ER/LOA/2026/004",
             "tax_invoice": "LOA: ER/LOA/2026/004",
             "challan": "LOA: ER/LOA/2026/004",
         }[kind],
@@ -110,20 +107,13 @@ def _sample_identity(kind):
             ("RAILWAY DIVISION", "Howrah"),
             ("PROCUREMENT REQUIREMENT REFERENCE", "PR-000014"),
         ],
-        "proforma_invoice": [
-            (
-                "PROJECT NAME / LOA NUMBER",
-                "Eastern Railway Network Upgrade / ER/LOA/2026/004",
-            ),
-            ("RAILWAY DIVISION", "Howrah"),
-        ],
         "tax_invoice": [
             (
                 "PROJECT NAME / LOA NUMBER",
                 "Eastern Railway Network Upgrade / ER/LOA/2026/004",
             ),
             ("PLACE OF SUPPLY", "West Bengal (19)"),
-            ("PI / CHALLAN REFERENCES", "PI-000001 / CH-000001"),
+            ("CHALLAN REFERENCE", "CH-000001"),
             ("DUE DATE", "2026-09-27"),
         ],
         "challan": [
@@ -164,8 +154,6 @@ def _sample_parties(kind):
         ("Bill To", "Indian Railways, Fairlie Place, Kolkata"),
         ("Ship To", delivery),
     ]
-    if kind == "proforma_invoice":
-        parties.append(("Railway Authority", "Senior Divisional Signal Engineer, Howrah"))
     return parties
 
 
@@ -174,7 +162,6 @@ def _sample_parties(kind):
     [
         ("quotation", True),
         ("purchase_order", True),
-        ("proforma_invoice", True),
         ("tax_invoice", True),
         ("challan", False),
     ],
@@ -195,8 +182,6 @@ def test_pdf_and_excel_generation_for_document_family(kind, financial):
         assert "DRAFT - NOT AN OFFICIAL ISSUED DOCUMENT" in values
     if kind == "challan":
         assert "DISPATCH FROM:" in values and "CONSIGNEE:" in values  # BUG-069
-    if kind == "proforma_invoice":
-        assert "RAILWAY AUTHORITY:" in values
     if financial:
         assert "AMOUNT IN WORDS" in values and "Grand Total" in values
         assert "₹" in sheet["F10"].number_format or any(
@@ -226,7 +211,6 @@ def test_pdf_and_excel_generation_for_document_family(kind, financial):
         == {
             "quotation": "Quotation",
             "purchase_order": "Purchase Order",
-            "proforma_invoice": "Performa Invoice",
             "tax_invoice": "Tax Invoice",
             "challan": "Delivery Challan",
         }[kind]
@@ -266,7 +250,7 @@ def test_long_terms_are_limited_in_main_document_and_preserved_in_annexure():
 
 
 @pytest.mark.parametrize(
-    "kind", ["quotation", "proforma_invoice", "purchase_order", "tax_invoice", "challan"]
+    "kind", ["quotation", "purchase_order", "tax_invoice", "challan"]
 )
 def test_normal_and_stress_documents_share_presentation_metadata(kind):
     normal = sample_document(kind, financial=kind != "challan")
@@ -278,7 +262,7 @@ def test_normal_and_stress_documents_share_presentation_metadata(kind):
     assert render_pdf(stress).startswith(b"%PDF-")
 
 
-@pytest.mark.parametrize("kind", ["quotation", "proforma_invoice"])
+@pytest.mark.parametrize("kind", ["quotation", "tax_invoice"])
 def test_stress_documents_keep_final_page_one_metadata(kind):
     document = sample_document(kind, financial=True, stress=True)
     labels = {label.upper() for label, _ in document.identity}
@@ -288,13 +272,12 @@ def test_stress_documents_keep_final_page_one_metadata(kind):
     if kind == "quotation":
         assert {"ENQUIRY / TENDER", "VALIDITY"}.issubset(labels)
     else:
-        assert {"PROJECT NAME / LOA NUMBER", "RAILWAY DIVISION"}.issubset(labels)
-        assert "RAILWAY AUTHORITY" in party_labels
+        assert "PROJECT NAME / LOA NUMBER" in labels
 
 
 def test_continuation_header_preserves_full_document_and_loa_references():
-    document = sample_document("proforma_invoice", financial=True, stress=True)
-    document.identifier = "PI-2026-VERY-LONG-BUT-AUTHORITATIVE-000001"
+    document = sample_document("tax_invoice", financial=True, stress=True)
+    document.identifier = "INV-2026-VERY-LONG-BUT-AUTHORITATIVE-000001"
     document.continuation_reference = "LOA: ER/LOA/2026/004-LONG-AUTHORITATIVE-REFERENCE"
     document.identity = [
         (

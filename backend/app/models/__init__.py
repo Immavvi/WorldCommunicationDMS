@@ -1,6 +1,5 @@
 from app.models.attention import Alert, AlertRule, Notification
 from app.models.auth import AuditLog, Permission, Role, User
-from app.models.billing import ProformaInvoice, ProformaInvoiceLine
 from app.models.contracts import LoaItem, LoaVariation, LoaVariationLine
 from app.models.dispatch import ChallanReceiptAllocation, SupplyChallan, SupplyChallanLine
 from app.models.invoicing import TaxInvoice, TaxInvoiceLine
@@ -79,8 +78,6 @@ __all__ = [
     "PaymentTerm",
     "PaymentAllocation",
     "Permission",
-    "ProformaInvoice",
-    "ProformaInvoiceLine",
     "Product",
     "ProductCategory",
     "ProductModel",

@@ -35,7 +35,7 @@ export const onSessionExpired = (listener: () => void) => {
 export const announceSessionExpired = () => expiryListeners.forEach((listener) => listener());
 
 const NOUNS: Record<string, string> = {
-  "tax-invoices": "Tax invoice", "proforma-invoices": "Proforma invoice", "purchase-orders": "Purchase order",
+  "tax-invoices": "Tax invoice", "purchase-orders": "Purchase order",
   quotations: "Quotation", "supply-challans": "Supply challan", loas: "LOA", projects: "Project", payments: "Payment",
   users: "User", "procurement-requirements": "Procurement requirement", "railway-loa-imports": "LOA import",
   variations: "Variation", items: "Item", lines: "Line", "railway-lines": "Line", allocations: "Allocation",
@@ -64,7 +64,7 @@ export function describeWrite(method: string, path: string, response: unknown): 
   const sub = named[named.length - 1];
   const body = (response && typeof response === "object" ? response : {}) as Record<string, unknown>;
   const status = typeof body.status === "string" ? body.status : "";
-  const number = String(body.invoice_number ?? body.po_number ?? body.quotation_number ?? body.challan_number ?? body.pi_number ?? body.loa_number ?? "");
+  const number = String(body.invoice_number ?? body.po_number ?? body.quotation_number ?? body.challan_number ?? body.loa_number ?? "");
   const label = (text: string) => (number ? `${text} ${number}` : text);
 
   if (method === "DELETE") return `${noun || sentence(sub)} deleted`;

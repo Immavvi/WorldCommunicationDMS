@@ -20,7 +20,6 @@ LOGO_PATH = Path(__file__).parent / "assets" / "world_communication_logo.png"
 RUPEE = "[$₹-en-IN] #,##0.00"
 TERM_LIMITS = {
     "tax_invoice": 5,
-    "proforma_invoice": 7,
     "quotation": 8,
     "purchase_order": 12,
     "challan": 5,
@@ -80,7 +79,6 @@ def _sheet_name(kind):
     return {
         "quotation": "Quotation",
         "purchase_order": "Purchase Order",
-        "proforma_invoice": "Performa Invoice",
         "tax_invoice": "Tax Invoice",
         "challan": "Delivery Challan",
     }[kind]
@@ -398,7 +396,7 @@ def _summary(sheet, document, row, max_col):
 
 
 def _bank(sheet, document, row, max_col):
-    if document.kind not in {"proforma_invoice", "tax_invoice"} or not document.bank:
+    if document.kind not in {"tax_invoice"} or not document.bank:
         return row
     end = row + 2
     bank = document.bank or {}

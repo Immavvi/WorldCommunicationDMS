@@ -149,16 +149,6 @@ vi.mock("../src/api/dispatch", () => ({
     ] }),
 }));
 
-vi.mock("../src/api/billing", () => ({
-  listPis: vi.fn().mockResolvedValue([]), getBillablePosition: vi.fn().mockResolvedValue([]),
-  createPi: vi.fn(), transitionPi: vi.fn(), updatePiLine: vi.fn(),
-  getPi: vi.fn().mockResolvedValue({ id: "pi-1", pi_number: "PI-000001", status: "SUBMITTED",
-    customer_snapshot: { legal_name: "Railway Customer" }, organization_snapshot: {},
-    bill_to_snapshot: {}, ship_to_snapshot: {}, bank_snapshot: {}, lines: [],
-    taxable_amount: "100.00", cgst_amount: "9.00", sgst_amount: "9.00", igst_amount: "0.00",
-    grand_total: "118.00", amount_in_words: "Indian Rupees One Hundred Eighteen Only" }),
-}));
-
 vi.mock("../src/api/invoicing", () => ({
   listInvoices: vi.fn().mockResolvedValue([]), getInvoiceablePosition: vi.fn().mockResolvedValue([]),
   createInvoice: vi.fn(), updateInvoiceLine: vi.fn(), transitionInvoice: vi.fn(),
@@ -787,31 +777,12 @@ test("records acknowledgement from delivered Challan detail", async () => {
   expect(screen.queryByText(/purchase rate|vendor cost|margin/i)).not.toBeInTheDocument();
 });
 
-test("shows PI creation from eligible dispatched material without procurement costs", async () => {
-  sessionStorage.setItem("wcdms.access-token", "valid-token"); window.history.replaceState({}, "", "/proforma-invoices");
-  mockedGetCurrentUser.mockResolvedValue({ id: "admin-id", email: "admin@example.com", is_active: true, roles: [{ name: "ADMIN" }] });
-  render(<App />);
-  expect(await screen.findByRole("heading", { name: "Proforma Invoices" })).toBeInTheDocument();
-  expect(screen.getByRole("combobox", { name: "Billable dispatch" })).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "Proforma Invoices" })).toBeInTheDocument();
-  expect(screen.queryByText(/vendor rate|purchase cost|margin/i)).not.toBeInTheDocument();
-});
-
-test("shows backend-calculated PI totals and SUPER-ADMIN approval", async () => {
-  sessionStorage.setItem("wcdms.access-token", "valid-token"); window.history.replaceState({}, "", "/proforma-invoices/pi-1");
-  mockedGetCurrentUser.mockResolvedValue({ id: "super-id", email: "super@example.com", is_active: true, roles: [{ name: "SUPER-ADMIN" }] });
-  render(<App />);
-  expect(await screen.findByRole("heading", { name: "PI-000001" })).toBeInTheDocument();
-  expect(screen.getByText("Indian Rupees One Hundred Eighteen Only")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument();
-});
-
-test("shows Tax Invoice creation from invoiceable PI quantity", async () => {
+test("shows Tax Invoice creation from dispatched challan material", async () => {
   sessionStorage.setItem("wcdms.access-token", "valid-token"); window.history.replaceState({}, "", "/tax-invoices");
   mockedGetCurrentUser.mockResolvedValue({ id: "admin-id", email: "admin@example.com", is_active: true, roles: [{ name: "ADMIN" }] });
   render(<App />);
   expect(await screen.findByRole("heading", { name: "Tax Invoices & Billing" })).toBeInTheDocument();
-  expect(screen.getByRole("combobox", { name: "Invoiceable PI line" })).toBeInTheDocument();
+  expect(screen.getByRole("combobox", { name: "Dispatched challan line" })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Tax Invoices" })).toBeInTheDocument();
   expect(screen.queryByText(/vendor rate|purchase cost|margin/i)).not.toBeInTheDocument();
 });

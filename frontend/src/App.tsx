@@ -13,7 +13,6 @@ import { LoaDetailPage } from "./pages/LoaDetailPage";
 import { LoaImportReviewPage } from "./pages/LoaImportReviewPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
 import { ProcurementRegisterPage } from "./pages/ProcurementRegisterPage";
-import { ProformaInvoiceRegisterPage } from "./pages/ProformaInvoiceRegisterPage";
 import { TaxInvoiceRegisterPage } from "./pages/TaxInvoiceRegisterPage";
 import { ProcurementPage } from "./pages/ProcurementPage";
 import { PurchaseOrdersPage } from "./pages/PurchaseOrdersPage";
@@ -29,8 +28,6 @@ import { OrganizationSettingsPage } from "./pages/OrganizationSettingsPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { TaxInvoicesPage } from "./pages/TaxInvoicesPage";
 import { TaxInvoiceDetailPage } from "./pages/TaxInvoiceDetailPage";
-import { ProformaInvoicesPage } from "./pages/ProformaInvoicesPage";
-import { ProformaInvoiceDetailPage } from "./pages/ProformaInvoiceDetailPage";
 import { DispatchPage } from "./pages/DispatchPage";
 import { ChallanDetailPage } from "./pages/ChallanDetailPage";
 import { QuotationsPage } from "./pages/QuotationsPage";
@@ -60,7 +57,6 @@ export default function App() {
               <Route path="/loa-imports/:importId" element={<LoaImportReviewPage />} />
               <Route path="/procurement" element={<ProcurementPage />} />
               <Route path="/procurement-register" element={<ProcurementRegisterPage />} />
-              <Route path="/proforma-invoice-register" element={<ProformaInvoiceRegisterPage />} />
               <Route path="/tax-invoice-register" element={<TaxInvoiceRegisterPage />} />
               <Route path="/purchase-orders" element={<PurchaseOrdersPage />} />
               <Route path="/purchase-orders/:poId" element={<PurchaseOrderDetailPage />} />
@@ -72,8 +68,6 @@ export default function App() {
               <Route path="/material-receipts/:receiptId" element={<ReceiptDetailPage />} />
               <Route path="/dispatch" element={<DispatchPage />} />
               <Route path="/supply-challans/:challanId" element={<ChallanDetailPage />} />
-              <Route path="/proforma-invoices" element={<ProformaInvoicesPage />} />
-              <Route path="/proforma-invoices/:piId" element={<ProformaInvoiceDetailPage />} />
               <Route path="/tax-invoices" element={<TaxInvoicesPage />} />
               <Route path="/tax-invoices/:invoiceId" element={<TaxInvoiceDetailPage />} />
               <Route path="/quotations" element={<QuotationsPage />} />

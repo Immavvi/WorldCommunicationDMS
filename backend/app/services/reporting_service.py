@@ -6,7 +6,6 @@ from openpyxl import Workbook
 from sqlalchemy import func, select
 
 from app.models.attention import Alert
-from app.models.billing import ProformaInvoice, ProformaInvoiceLine
 from app.models.contracts import LoaVariation
 from app.models.dispatch import SupplyChallan, SupplyChallanLine
 from app.models.invoicing import TaxInvoice, TaxInvoiceLine
@@ -18,7 +17,7 @@ from app.repositories.contract_repository import ContractRepository
 from app.repositories.payment_repository import PaymentRepository
 from app.services.contract_service import ContractService
 
-FINANCE = {"proforma-invoices", "tax-invoices", "receivables", "payments"}
+FINANCE = {"tax-invoices", "receivables", "payments"}
 
 
 class ReportingService:
@@ -87,9 +86,6 @@ class ReportingService:
             positions = await self.receivables({})
             payments = await self.report("payments", {}, True, 0, 100000)
             result["financial"] = {
-                "pi_value": await r.sum(
-                    ProformaInvoice.grand_total, ProformaInvoice.status.in_(("APPROVED", "ISSUED"))
-                ),
                 "invoice_value": sum((x["invoice_total"] for x in positions), Decimal(0)),
                 "received": sum((x["received"] for x in positions), Decimal(0)),
                 "outstanding": sum((x["outstanding"] for x in positions), Decimal(0)),
@@ -316,21 +312,6 @@ class ReportingService:
                 "acknowledged_date": x.acknowledged_date,
                 "transport_reference": x.transport_reference,
             }
-        if name == "proforma-invoices":
-            return {
-                "id": x.id,
-                "number": x.pi_number,
-                "date": x.pi_date,
-                "customer": x.customer_snapshot.get("trade_name")
-                or x.customer_snapshot.get("legal_name"),
-                "project": x.project_name_snapshot,
-                "loa": x.loa_number_snapshot,
-                "status": x.status,
-                "quantity": sum((line.billable_quantity for line in x.lines), Decimal(0)),
-                "taxable": x.taxable_amount,
-                "tax": x.cgst_amount + x.sgst_amount + x.igst_amount,
-                "grand_total": x.grand_total,
-            }
         if name == "tax-invoices":
             return {
                 "id": x.id,
@@ -427,7 +408,6 @@ class ReportingService:
         result = []
         status_po = ("APPROVED", "ISSUED", "PARTIALLY_FULFILLED", "FULFILLED")
         status_ch = ("DISPATCHED", "DELIVERED", "ACKNOWLEDGED")
-        status_pi = ("APPROVED", "ISSUED")
         for p in position.lines:
 
             def conditions(model):
@@ -454,11 +434,6 @@ class ReportingService:
                 .join(SupplyChallan)
                 .where(SupplyChallan.status.in_(status_ch), conditions(SupplyChallanLine))
             )
-            pi = await self.session.scalar(
-                select(func.coalesce(func.sum(ProformaInvoiceLine.billable_quantity), 0))
-                .join(ProformaInvoice)
-                .where(ProformaInvoice.status.in_(status_pi), conditions(ProformaInvoiceLine))
-            )
             invoiced = await self.session.scalar(
                 select(func.coalesce(func.sum(TaxInvoiceLine.invoiced_quantity), 0))
                 .join(TaxInvoice)
@@ -476,7 +451,6 @@ class ReportingService:
                 "po_committed": po,
                 "received": received,
                 "dispatched": dispatched,
-                "pi_quantity": pi,
                 "invoiced_quantity": invoiced,
                 "remaining_procurement": p.current_approved_quantity - po,
                 "remaining_dispatch": p.current_approved_quantity - dispatched,
@@ -497,7 +471,7 @@ class ReportingService:
             .where(
                 TaxInvoice.loa_id == loa_id,
                 TaxInvoice.status.in_(("APPROVED", "ISSUED")),
-                TaxInvoiceLine.proforma_invoice_line_id.is_(None),
+                TaxInvoiceLine.supply_challan_line_id.is_(None),
             )
         )
         if railway_value:
@@ -514,7 +488,6 @@ class ReportingService:
                 "po_committed": zero,
                 "received": zero,
                 "dispatched": zero,
-                "pi_quantity": zero,
                 "invoiced_quantity": zero,
                 "remaining_procurement": zero,
                 "remaining_dispatch": zero,

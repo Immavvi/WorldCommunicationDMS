@@ -9,7 +9,6 @@ from app.document_engine import adapters
 from app.document_engine.excel import render_excel
 from app.document_engine.formatting import safe_filename
 from app.document_engine.pdf import render_pdf
-from app.models.billing import ProformaInvoice
 from app.models.dispatch import SupplyChallan
 from app.models.invoicing import TaxInvoice
 from app.models.procurement import PurchaseOrder
@@ -18,7 +17,6 @@ from app.models.quotations import Quotation
 DOCUMENTS = {
     "quotation": (Quotation, Quotation.lines, adapters.quotation),
     "purchase-order": (PurchaseOrder, PurchaseOrder.lines, adapters.purchase_order),
-    "proforma-invoice": (ProformaInvoice, ProformaInvoice.lines, adapters.proforma_invoice),
     "tax-invoice": (TaxInvoice, TaxInvoice.lines, adapters.tax_invoice),
     "supply-challan": (SupplyChallan, SupplyChallan.lines, adapters.challan),
 }

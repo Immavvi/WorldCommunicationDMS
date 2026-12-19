@@ -124,9 +124,6 @@ async def project_summary(
     }
     if sees_finance(user):
         result.update(
-            proforma_invoices=await reports.report(
-                "proforma-invoices", {"project_id": project_id}, True, 0, 1000
-            ),
             tax_invoices=await reports.report(
                 "tax-invoices", {"project_id": project_id}, True, 0, 1000
             ),

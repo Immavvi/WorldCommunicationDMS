@@ -5,7 +5,6 @@ from sqlalchemy.orm import selectinload
 
 from app.core.errors import AppError
 from app.models.attention import Alert, Notification
-from app.models.billing import ProformaInvoice
 from app.models.contracts import LoaVariation
 from app.models.dispatch import SupplyChallan
 from app.models.invoicing import TaxInvoice
@@ -21,7 +20,6 @@ MODELS = {
     "purchase-orders": PurchaseOrder,
     "receipts": MaterialReceipt,
     "challans": SupplyChallan,
-    "proforma-invoices": ProformaInvoice,
     "tax-invoices": TaxInvoice,
     "payments": CustomerPayment,
     "alerts": Alert,
@@ -33,7 +31,6 @@ DATE_FIELDS = {
     "purchase-orders": PurchaseOrder.po_date,
     "receipts": MaterialReceipt.receipt_date,
     "challans": SupplyChallan.challan_date,
-    "proforma-invoices": ProformaInvoice.pi_date,
     "tax-invoices": TaxInvoice.invoice_date,
     "payments": CustomerPayment.receipt_date,
     "alerts": Alert.triggered_at,

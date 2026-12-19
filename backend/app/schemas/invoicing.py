@@ -4,10 +4,19 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+PERCENT = {"ge": 0, "le": 100, "max_digits": 7, "decimal_places": 4}
+
 
 class InvoiceLineCreate(BaseModel):
-    proforma_invoice_line_id: UUID
+    """A general-customer invoice line bills dispatched (challan) material directly."""
+
+    supply_challan_line_id: UUID
     invoiced_quantity: Decimal = Field(gt=0, max_digits=18, decimal_places=4)
+    sales_rate: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=2)
+    discount_percent: Decimal = Field(default=Decimal("0"), **PERCENT)
+    cgst_percent: Decimal = Field(default=Decimal("0"), **PERCENT)
+    sgst_percent: Decimal = Field(default=Decimal("0"), **PERCENT)
+    igst_percent: Decimal = Field(default=Decimal("0"), **PERCENT)
     remarks: str | None = Field(default=None, max_length=1000)
 
 
@@ -83,7 +92,6 @@ class InvoiceLineResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
     line_number: int
-    proforma_invoice_line_id: UUID | None
     supply_challan_line_id: UUID | None
     loa_item_id: UUID | None
     variation_line_id: UUID | None
@@ -93,8 +101,6 @@ class InvoiceLineResponse(BaseModel):
     unit_snapshot: str
     oem_snapshot: str | None
     model_snapshot: str | None
-    pi_number_snapshot: str | None
-    pi_date_snapshot: date | None
     challan_number_snapshot: str | None
     challan_date_snapshot: date | None
     invoiced_quantity: Decimal
@@ -170,14 +176,13 @@ class InvoiceAction(BaseModel):
 
 
 class InvoiceablePosition(BaseModel):
-    proforma_invoice_line_id: UUID
-    pi_number: str
+    supply_challan_line_id: UUID
+    challan_number: str
     description: str
     unit: str
     contract_origin: str | None
     contractual_item_id: UUID | None
-    challan_line_id: UUID | None
-    eligible_pi_quantity: Decimal
+    dispatched_quantity: Decimal
     previously_invoiced_quantity: Decimal
     remaining_invoiceable_quantity: Decimal
-    sales_rate: Decimal
+    sales_rate: Decimal | None

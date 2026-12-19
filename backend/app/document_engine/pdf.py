@@ -35,7 +35,6 @@ INK = colors.HexColor("#211A15")
 LOGO_PATH = Path(__file__).parent / "assets" / "world_communication_logo.png"
 TERM_LIMITS = {
     "tax_invoice": 5,
-    "proforma_invoice": 7,
     "quotation": 8,
     "purchase_order": 12,
     "challan": 5,

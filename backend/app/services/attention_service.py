@@ -6,7 +6,6 @@ from sqlalchemy.orm import selectinload
 
 from app.core.errors import AppError
 from app.models.attention import Alert, Notification
-from app.models.billing import ProformaInvoice
 from app.models.contracts import LoaVariation
 from app.models.invoicing import TaxInvoice
 from app.models.master_data import Loa, Project
@@ -19,7 +18,6 @@ from app.repositories.payment_repository import PaymentRepository
 ROUTES = {
     "purchase_order": "/procurement",
     "loa_variation": "/projects",
-    "proforma_invoice": "/proforma-invoices",
     "tax_invoice": "/tax-invoices",
     "quotation": "/quotations",
     "customer_payment": "/payments",
@@ -92,15 +90,6 @@ class AttentionService:
                 "po_number",
                 "loa_id",
                 "vendor_party_id",
-            ),
-            (
-                ProformaInvoice,
-                "proforma_invoice",
-                "SUBMITTED",
-                "Proforma Invoice",
-                "pi_number",
-                "loa_id",
-                "customer_party_id",
             ),
             (
                 TaxInvoice,

@@ -225,58 +225,6 @@ def purchase_order(record):
     )
 
 
-def proforma_invoice(record):
-    return RenderDocument(
-        "proforma_invoice",
-        "PROFORMA INVOICE",
-        record.pi_number,
-        record.status,
-        record.organization_snapshot
-        | {"gstin": (getattr(record, "organization_gst_snapshot", None) or {}).get("gstin")},
-        _clean_identity(
-            [
-                ("WORLD COMMUNICATION DOCUMENT NUMBER", record.pi_number),
-                ("DATE", str(record.pi_date)),
-                ("REFERENCE", getattr(record, "custom_reference", None)),
-                ("LOA NUMBER", _project_loa_parts(record)[1]),
-                ("PROJECT NAME", _project_loa_parts(record)[0]),
-                ("LOA DATE", getattr(record, "loa_date_snapshot", None)),
-                ("RAILWAY DIVISION", _reference(record.division_snapshot)),
-                _railway_gstin_cell(record, "customer_gst_snapshot"),
-                (
-                    "CHALLAN / DISPATCH REFERENCES",
-                    _line_references(record.lines, "challan_number_snapshot"),
-                ),
-            ]
-        ),
-        [
-            ("CUSTOMER DETAILS", _party(record.customer_snapshot)),
-            ("BILL TO", _address(record.bill_to_snapshot)),
-            ("SHIP TO", _address(record.ship_to_snapshot)),
-            ("CONSIGNEE / RAILWAY AUTHORITY", _party(record.authority_snapshot)),
-        ]
-        if record.business_scope == "RAILWAY"
-        else [
-            (
-                "CUSTOMER DETAILS",
-                _party(record.customer_snapshot, getattr(record, "customer_gst_snapshot", None)),
-            ),
-            ("BILL TO", _address(record.bill_to_snapshot)),
-            ("SHIP TO", _address(record.ship_to_snapshot)),
-        ],
-        _commercial_lines(record, "billable_quantity", "sales_rate", before_tax=True),
-        True,
-        _totals(record),
-        record.amount_in_words,
-        record.bank_snapshot,
-        record.payment_terms_snapshot,
-        (record.terms_snapshot or {}).get("content"),
-        record.notes,
-        record.special_instructions,
-        _loa_reference(record),
-    )
-
-
 def _tax_invoice_identity(record):
     payment = (getattr(record, "payment_terms_snapshot", None) or {}).get("name")
     place = f"{record.place_of_supply_state} ({record.place_of_supply_state_code})"
@@ -289,7 +237,6 @@ def _tax_invoice_identity(record):
             ("LOA DATE", getattr(record, "loa_date_snapshot", None)),
             ("Place of Supply", place),
             ("RAILWAY DIVISION / AUTHORITY", _reference(record.division_snapshot)),
-            ("PI REFERENCE", _line_references(record.lines, "pi_number_snapshot")),
             ("CHALLAN REFERENCE", _line_references(record.lines, "challan_number_snapshot")),
         ]
     project_name, loa_number = _project_loa_parts(record)
@@ -306,7 +253,6 @@ def _tax_invoice_identity(record):
         ("PAYMENT TERMS", payment),
         ("DUE DATE", str(record.due_date) if record.due_date else None),
         ("CURRENCY", "INR"),
-        ("PI REFERENCE", _line_references(record.lines, "pi_number_snapshot")),
         ("CHALLAN REFERENCE", _line_references(record.lines, "challan_number_snapshot")),
     ]
 

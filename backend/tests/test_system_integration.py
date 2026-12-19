@@ -65,7 +65,7 @@ async def test_complete_railway_chain_reconciles_documents_payment_reports_and_a
     client: AsyncClient,
 ) -> None:
     # This established Railway setup traverses Master Data -> Project/LOA -> PO ->
-    # GRN -> Challan -> PI -> Tax Invoice using one isolated database transaction graph.
+    # GRN -> Challan -> Tax Invoice using one isolated database transaction graph.
     await build_railway_chain(client)
     admin = await login(client, "admin@example.com", "admin-user-password")
     super_admin = await login(client, "superadmin@example.com", "super-admin-password")

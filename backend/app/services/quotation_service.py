@@ -25,11 +25,10 @@ from app.models.master_data import (
 from app.models.quotations import Quotation, QuotationLine
 from app.repositories.procurement_repository import ProcurementRepository
 from app.repositories.quotation_repository import QuotationRepository
-from app.services.billing_service import ADDRESS_FIELDS, money, snapshot
 from app.services.invoicing_service import gst_snapshot
 from app.services.organization_snapshot import with_address
 from app.services.rounding import rupee_round_off
-from app.services.snapshot_service import contract_snapshot_values
+from app.services.snapshot_service import ADDRESS_FIELDS, contract_snapshot_values, money, snapshot
 
 
 class QuotationService:

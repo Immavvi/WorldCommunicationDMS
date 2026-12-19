@@ -3,11 +3,11 @@ from datetime import date
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
-from test_invoicing import invoice_foundation, setup_railway_pi
+from support_billing import billing_context, setup_railway_billing
+from test_invoicing import invoice_foundation
 from test_receiving import auth, login, master
 
 from app.models.auth import AuditLog
-from app.models.billing import ProformaInvoice
 from app.models.master_data import (
     GstRegistration,
     Organization,
@@ -190,11 +190,11 @@ async def test_interstate_quotation_tax_validation_and_number_uniqueness(client:
 
 @pytest.mark.asyncio
 async def test_railway_pre_contract_quotation_without_project_or_loa(client: AsyncClient):
-    await setup_railway_pi(client)
+    await setup_railway_billing(client)
     admin = await login(client, "admin@example.com", "admin-user-password")
     super_admin = await login(client, "superadmin@example.com", "super-admin-password")
     async with client._session_factory() as session:  # type: ignore[attr-defined]
-        pi = await session.scalar(select(ProformaInvoice))
+        ctx = await billing_context(session, "RAILWAY")
         organization = await session.scalar(
             select(Organization).where(Organization.code == "WC-RLY-D")
         )
@@ -215,12 +215,12 @@ async def test_railway_pre_contract_quotation_without_project_or_loa(client: Asy
         "/api/v1/quotations",
         json={
             "quotation_date": "2026-08-28",
-            "customer_party_id": str(pi.customer_party_id),
+            "customer_party_id": str(ctx.customer_party_id),
             "business_scope": "RAILWAY",
-            "railway_division_id": str(pi.railway_division_id),
-            "railway_authority_id": str(pi.railway_authority_id),
-            "bill_to_railway_address_id": str(pi.bill_to_railway_address_id),
-            "ship_to_railway_address_id": str(pi.ship_to_railway_address_id),
+            "railway_division_id": str(ctx.railway_division_id),
+            "railway_authority_id": str(ctx.railway_authority_id),
+            "bill_to_railway_address_id": str(ctx.bill_to_railway_address_id),
+            "ship_to_railway_address_id": str(ctx.ship_to_railway_address_id),
             "organization_id": str(organization.id),
             "gst_registration_id": gst["id"],
             "place_of_supply_state": "West Bengal",
@@ -260,7 +260,7 @@ async def test_railway_pre_contract_quotation_without_project_or_loa(client: Asy
     async with client._session_factory.begin() as session:  # type: ignore[attr-defined]
         session.add(
             GstRegistration(
-                railway_division_id=pi.railway_division_id,
+                railway_division_id=ctx.railway_division_id,
                 gstin="19AAAGM0289C1ZX",
                 registered_name="Railway Body",
                 state="West Bengal",

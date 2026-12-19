@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models.auth import AuditLog
-from app.models.billing import ProformaInvoice, ProformaInvoiceLine
+from app.models.dispatch import SupplyChallan, SupplyChallanLine
 from app.models.invoicing import TaxInvoice, TaxInvoiceLine
 from app.models.master_data import (
     BankAccount,
@@ -59,22 +59,25 @@ class InvoicingRepository:
         )
         return list(result.unique())
 
-    async def eligible_pi_lines(self, project_id: UUID | None = None):
+    async def eligible_challan_lines(self, project_id: UUID | None = None):
         statement = (
-            select(ProformaInvoiceLine, ProformaInvoice)
-            .join(ProformaInvoice)
-            .where(ProformaInvoice.status.in_(("APPROVED", "ISSUED")))
+            select(SupplyChallanLine, SupplyChallan)
+            .join(SupplyChallan)
+            .where(SupplyChallan.status.in_(("DISPATCHED", "DELIVERED", "ACKNOWLEDGED")))
+            .order_by(SupplyChallan.challan_date.desc(), SupplyChallanLine.line_number)
         )
         if project_id:
-            statement = statement.where(ProformaInvoice.project_id == project_id)
+            statement = statement.where(SupplyChallan.project_id == project_id)
         return (await self.session.execute(statement)).all()
 
-    async def invoiced_quantity(self, pi_line_id: UUID, exclude_invoice_id: UUID | None = None):
+    async def invoiced_quantity(
+        self, challan_line_id: UUID, exclude_invoice_id: UUID | None = None
+    ):
         statement = (
             select(func.coalesce(func.sum(TaxInvoiceLine.invoiced_quantity), 0))
             .join(TaxInvoice)
             .where(
-                TaxInvoiceLine.proforma_invoice_line_id == pi_line_id,
+                TaxInvoiceLine.supply_challan_line_id == challan_line_id,
                 TaxInvoice.status.in_(COMMITTED_INVOICE_STATUSES),
             )
         )
@@ -102,9 +105,9 @@ class InvoicingRepository:
             )
         )
 
-    async def lock_pi_lines(self, ids: list[UUID]):
+    async def lock_challan_lines(self, ids: list[UUID]):
         await self.session.scalars(
-            select(ProformaInvoiceLine.id).where(ProformaInvoiceLine.id.in_(ids)).with_for_update()
+            select(SupplyChallanLine.id).where(SupplyChallanLine.id.in_(ids)).with_for_update()
         )
 
     async def customer_gst(

@@ -1,17 +1,15 @@
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
-from sqlalchemy.orm import selectinload
-from test_billing import action as pi_action
-from test_billing import pi_foundation, pi_payload
-from test_billing import (
-    test_railway_pi_uses_original_contract_rate_without_procurement_exposure as setup_railway_pi,
+from support_billing import (
+    billing_context,
+    billing_foundation,
+    setup_railway_billing,
+    setup_variation_billing,
 )
-from test_billing import test_variation_origin_pi_uses_variation_contract_rate as setup_variation_pi
 from test_receiving import auth, login, master
 
 from app.models.auth import AuditLog
-from app.models.billing import ProformaInvoice
 from app.models.master_data import (
     BankAccount,
     Organization,
@@ -23,7 +21,7 @@ from app.models.master_data import (
 
 
 async def invoice_foundation(client, admin, super_admin, tax_mode="INTRA_STATE"):
-    data = await pi_foundation(client, admin, super_admin)
+    data = await billing_foundation(client, admin, super_admin)
     await client.patch(
         f"/api/v1/master-data/party-addresses/{data['address']['id']}",
         json={"state_code": "19" if tax_mode == "INTRA_STATE" else "20"},
@@ -57,17 +55,27 @@ async def invoice_foundation(client, admin, super_admin, tax_mode="INTRA_STATE")
             "is_default": True,
         },
     )
-    pi = (
-        await client.post(
-            "/api/v1/proforma-invoices",
-            json=pi_payload(data, "10", tax_mode),
-            headers=auth(admin),
-        )
-    ).json()
-    await pi_action(client, admin, pi["id"], "SUBMIT")
-    await pi_action(client, super_admin, pi["id"], "APPROVE")
-    data.update({"pi": pi, "organization_gst": organization_gst, "customer_gst": customer_gst})
+    data.update(
+        {
+            "organization_gst": organization_gst,
+            "customer_gst": customer_gst,
+            "tax_mode": tax_mode,
+        }
+    )
     return data
+
+
+def line_payload(data, quantity="4"):
+    inter = data.get("tax_mode") == "INTER_STATE"
+    return {
+        "supply_challan_line_id": data["challan"]["lines"][0]["id"],
+        "invoiced_quantity": quantity,
+        "sales_rate": "100",
+        "discount_percent": "10",
+        "cgst_percent": "0" if inter else "9",
+        "sgst_percent": "0" if inter else "9",
+        "igst_percent": "18" if inter else "0",
+    }
 
 
 def invoice_payload(data, quantity="4", tax_mode=None):
@@ -84,10 +92,7 @@ def invoice_payload(data, quantity="4", tax_mode=None):
         "payment_term_id": data["payment"]["id"],
         "terms_version_id": data["terms"]["id"],
         "lines": [
-            {
-                "proforma_invoice_line_id": data["pi"]["lines"][0]["id"],
-                "invoiced_quantity": quantity,
-            }
+            line_payload(data, quantity)
         ],
     }
     if tax_mode:
@@ -124,7 +129,6 @@ async def test_invoice_snapshots_auto_tax_due_date_workflow_and_traceability(cli
         invoice["amount_in_words"] == "Indian Rupees Four Hundred Twenty Five Only"
     )
     line = invoice["lines"][0]
-    assert line["proforma_invoice_line_id"] == data["pi"]["lines"][0]["id"]
     assert line["supply_challan_line_id"] == data["challan"]["lines"][0]["id"]
     assert invoice["organization_gst_snapshot"]["gstin"] == "19ABCDE1234F1Z5"
     assert invoice["customer_gst_snapshot"]["gstin"] == "19ABCDE1234F2Z4"
@@ -140,10 +144,7 @@ async def test_invoice_snapshots_auto_tax_due_date_workflow_and_traceability(cli
     )
     edited = await client.put(
         f"/api/v1/tax-invoices/{invoice['id']}/lines/{line['id']}",
-        json={
-            "proforma_invoice_line_id": line["proforma_invoice_line_id"],
-            "invoiced_quantity": "4",
-        },
+        json=line_payload(data, "4"),
         headers=auth(admin),
     )
     assert edited.status_code == 200
@@ -211,21 +212,17 @@ async def test_interstate_explicit_validation_overinvoice_and_cancel_release(cli
 
 @pytest.mark.asyncio
 async def test_railway_invoice_preserves_contract_and_confidentiality(client: AsyncClient):
-    await setup_railway_pi(client)
+    await setup_railway_billing(client)
     admin = await login(client, "admin@example.com", "admin-user-password")
     super_admin = await login(client, "superadmin@example.com", "super-admin-password")
     async with client._session_factory() as session:  # type: ignore[attr-defined]
-        pi = await session.scalar(
-            select(ProformaInvoice).options(selectinload(ProformaInvoice.lines))
-        )
+        ctx = await billing_context(session, "RAILWAY")
         organization = await session.scalar(
             select(Organization).where(Organization.code == "WC-RLY-D")
         )
         bank = await session.scalar(
             select(BankAccount).where(BankAccount.organization_id == organization.id)
         )
-    await pi_action(client, admin, pi.id, "SUBMIT")
-    await pi_action(client, super_admin, pi.id, "APPROVE")
     gst = await master(
         client,
         super_admin,
@@ -243,20 +240,27 @@ async def test_railway_invoice_preserves_contract_and_confidentiality(client: As
         "/api/v1/tax-invoices",
         json={
             "invoice_date": "2026-08-28",
-            "project_id": str(pi.project_id),
-            "loa_id": str(pi.loa_id),
-            "customer_party_id": str(pi.customer_party_id),
+            "project_id": str(ctx.project_id),
+            "loa_id": str(ctx.loa_id),
+            "customer_party_id": str(ctx.customer_party_id),
             "business_scope": "RAILWAY",
-            "railway_division_id": str(pi.railway_division_id),
-            "railway_authority_id": str(pi.railway_authority_id),
-            "bill_to_railway_address_id": str(pi.bill_to_railway_address_id),
-            "ship_to_railway_address_id": str(pi.ship_to_railway_address_id),
+            "railway_division_id": str(ctx.railway_division_id),
+            "railway_authority_id": str(ctx.railway_authority_id),
+            "bill_to_railway_address_id": str(ctx.bill_to_railway_address_id),
+            "ship_to_railway_address_id": str(ctx.ship_to_railway_address_id),
             "organization_id": str(organization.id),
             "gst_registration_id": gst["id"],
             "bank_account_id": str(bank.id),
             "place_of_supply_state": "West Bengal",
             "place_of_supply_state_code": "19",
-            "lines": [{"proforma_invoice_line_id": str(pi.lines[0].id), "invoiced_quantity": "1"}],
+            "lines": [
+                {
+                    "supply_challan_line_id": str(ctx.lines[0].id),
+                    "invoiced_quantity": "1",
+                    "cgst_percent": "9",
+                    "sgst_percent": "9",
+                }
+            ],
         },
         headers=auth(admin),
     )
@@ -272,23 +276,19 @@ async def test_railway_invoice_preserves_contract_and_confidentiality(client: As
 
 @pytest.mark.asyncio
 async def test_variation_origin_invoice_traceability(client: AsyncClient):
-    await setup_variation_pi(client)
+    await setup_variation_billing(client)
     admin = await login(client, "admin@example.com", "admin-user-password")
     super_admin = await login(client, "superadmin@example.com", "super-admin-password")
     async with client._session_factory() as session:  # type: ignore[attr-defined]
-        pi = await session.scalar(
-            select(ProformaInvoice).options(selectinload(ProformaInvoice.lines))
-        )
+        ctx = await billing_context(session, "NON_RAILWAY")
         organization = await session.scalar(
             select(Organization).where(Organization.code == "WC-P5")
         )
         bank = await session.scalar(
             select(BankAccount).where(BankAccount.organization_id == organization.id)
         )
-    await pi_action(client, admin, pi.id, "SUBMIT")
-    await pi_action(client, super_admin, pi.id, "APPROVE")
     await client.patch(
-        f"/api/v1/master-data/party-addresses/{pi.ship_to_party_address_id}",
+        f"/api/v1/master-data/party-addresses/{ctx.ship_to_party_address_id}",
         json={"state_code": "20"},
         headers=auth(admin),
     )
@@ -309,16 +309,22 @@ async def test_variation_origin_invoice_traceability(client: AsyncClient):
         "/api/v1/tax-invoices",
         json={
             "invoice_date": "2026-08-28",
-            "project_id": str(pi.project_id),
-            "loa_id": str(pi.loa_id),
-            "customer_party_id": str(pi.customer_party_id),
+            "project_id": str(ctx.project_id),
+            "loa_id": str(ctx.loa_id),
+            "customer_party_id": str(ctx.customer_party_id),
             "business_scope": "NON_RAILWAY",
-            "bill_to_party_address_id": str(pi.bill_to_party_address_id),
-            "ship_to_party_address_id": str(pi.ship_to_party_address_id),
+            "bill_to_party_address_id": str(ctx.bill_to_party_address_id),
+            "ship_to_party_address_id": str(ctx.ship_to_party_address_id),
             "organization_id": str(organization.id),
             "gst_registration_id": gst["id"],
             "bank_account_id": str(bank.id),
-            "lines": [{"proforma_invoice_line_id": str(pi.lines[0].id), "invoiced_quantity": "1"}],
+            "lines": [
+                {
+                    "supply_challan_line_id": str(ctx.lines[0].id),
+                    "invoiced_quantity": "1",
+                    "igst_percent": "18",
+                }
+            ],
         },
         headers=auth(admin),
     )
@@ -330,11 +336,11 @@ async def test_variation_origin_invoice_traceability(client: AsyncClient):
 
 @pytest.mark.asyncio
 async def test_railway_invoice_from_loa_with_manual_lines(client: AsyncClient):
-    await setup_railway_pi(client)
+    await setup_railway_billing(client)
     admin = await login(client, "admin@example.com", "admin-user-password")
     super_admin = await login(client, "superadmin@example.com", "super-admin-password")
     async with client._session_factory() as session:  # type: ignore[attr-defined]
-        pi = await session.scalar(select(ProformaInvoice))
+        ctx = await billing_context(session, "RAILWAY")
         organization = await session.scalar(
             select(Organization).where(Organization.code == "WC-RLY-D")
         )
@@ -355,7 +361,7 @@ async def test_railway_invoice_from_loa_with_manual_lines(client: AsyncClient):
         client, super_admin, "hsn-codes", {"code": "995421", "description": "Works contract"}
     )
     loa = await client.patch(
-        f"/api/v1/loas/{pi.loa_id}",
+        f"/api/v1/loas/{ctx.loa_id}",
         json={"agreement_number": "SER/CKP/S&T/2023/0016", "description": "Supply of CCTV works"},
         headers=auth(admin),
     )
@@ -364,9 +370,9 @@ async def test_railway_invoice_from_loa_with_manual_lines(client: AsyncClient):
     def payload(code="995421", state_code="19"):
         return {
             "invoice_date": "2026-08-28",
-            "loa_id": str(pi.loa_id),
-            "bill_to_railway_address_id": str(pi.bill_to_railway_address_id),
-            "ship_to_railway_address_id": str(pi.ship_to_railway_address_id),
+            "loa_id": str(ctx.loa_id),
+            "bill_to_railway_address_id": str(ctx.bill_to_railway_address_id),
+            "ship_to_railway_address_id": str(ctx.ship_to_railway_address_id),
             "place_of_supply_state": "West Bengal",
             "place_of_supply_state_code": state_code,
             "lines": [{"hsn_code": code, "quantity": "2", "rate": "1000.50", "gst_percent": "18"}],
@@ -381,7 +387,7 @@ async def test_railway_invoice_from_loa_with_manual_lines(client: AsyncClient):
     line = invoice["lines"][0]
     assert invoice["agreement_number_snapshot"] == "SER/CKP/S&T/2023/0016"
     assert line["description_snapshot"] == "Supply of CCTV works"
-    assert line["hsn_snapshot"] == "995421" and line["proforma_invoice_line_id"] is None
+    assert line["hsn_snapshot"] == "995421" and line["supply_challan_line_id"] is None
     assert invoice["tax_mode"] == "INTRA_STATE"
     assert invoice["taxable_amount"] == "2001.00"
     assert invoice["cgst_amount"] == "180.09" and invoice["sgst_amount"] == "180.09"
@@ -421,11 +427,11 @@ async def test_railway_invoice_from_loa_with_manual_lines(client: AsyncClient):
 
 @pytest.mark.asyncio
 async def test_loa_bill_to_and_consignee_must_belong_to_the_loa_division(client: AsyncClient):
-    await setup_railway_pi(client)
+    await setup_railway_billing(client)
     admin = await login(client, "admin@example.com", "admin-user-password")
     async with client._session_factory() as session:  # type: ignore[attr-defined]
-        pi = await session.scalar(select(ProformaInvoice))
-        authority_id = pi.railway_authority_id
+        ctx = await billing_context(session, "RAILWAY")
+        authority_id = ctx.railway_authority_id
         other = RailwayDivision(
             zone_id=(await session.scalar(select(RailwayDivision))).zone_id,
             code="OTHERDIV",
@@ -437,7 +443,7 @@ async def test_loa_bill_to_and_consignee_must_belong_to_the_loa_division(client:
         session.add(stranger)
         await session.commit()
         stranger_id = stranger.id
-    url = f"/api/v1/loas/{pi.loa_id}"
+    url = f"/api/v1/loas/{ctx.loa_id}"
     ok = await client.patch(
         url,
         json={
@@ -459,16 +465,16 @@ async def test_loa_bill_to_and_consignee_must_belong_to_the_loa_division(client:
 async def test_railway_invoice_bills_the_railway_customer_when_project_has_none(
     client: AsyncClient,
 ):
-    await setup_railway_pi(client)
+    await setup_railway_billing(client)
     admin = await login(client, "admin@example.com", "admin-user-password")
     super_admin = await login(client, "superadmin@example.com", "super-admin-password")
     async with client._session_factory() as session:  # type: ignore[attr-defined]
-        pi = await session.scalar(select(ProformaInvoice))
+        ctx = await billing_context(session, "RAILWAY")
         organization = await session.scalar(
             select(Organization).where(Organization.code == "WC-RLY-D")
         )
-        project = await session.get(Project, pi.project_id)
-        (await session.get(Party, pi.customer_party_id)).business_scope = "RAILWAY"
+        project = await session.get(Project, ctx.project_id)
+        (await session.get(Party, ctx.customer_party_id)).business_scope = "RAILWAY"
         project.customer_party_id = None  # as for a project created from an uploaded LOA
         await session.commit()
     await master(
@@ -489,9 +495,9 @@ async def test_railway_invoice_bills_the_railway_customer_when_project_has_none(
         "/api/v1/tax-invoices/railway",
         json={
             "invoice_date": "2026-08-28",
-            "loa_id": str(pi.loa_id),
-            "bill_to_railway_address_id": str(pi.bill_to_railway_address_id),
-            "ship_to_railway_address_id": str(pi.ship_to_railway_address_id),
+            "loa_id": str(ctx.loa_id),
+            "bill_to_railway_address_id": str(ctx.bill_to_railway_address_id),
+            "ship_to_railway_address_id": str(ctx.ship_to_railway_address_id),
             "place_of_supply_state": "West Bengal",
             "place_of_supply_state_code": "19",
             "lines": [
@@ -501,7 +507,7 @@ async def test_railway_invoice_bills_the_railway_customer_when_project_has_none(
         headers=auth(admin),
     )
     assert created.status_code == 201, created.text
-    assert created.json()["customer_party_id"] == str(pi.customer_party_id)
+    assert created.json()["customer_party_id"] == str(ctx.customer_party_id)
 
 
 async def challan_action_as(client, token, challan_id, name):
@@ -513,10 +519,10 @@ async def challan_action_as(client, token, challan_id, name):
 
 
 @pytest.mark.asyncio
-async def test_pi_and_challan_cannot_be_cancelled_while_billing_depends_on_them(
+async def test_challan_cannot_be_cancelled_while_an_invoice_bills_it(
     client: AsyncClient,
 ):
-    """BUG-003 / BUG-004: cancelling upstream documents must not free billed goods."""
+    """BUG-003 / BUG-004: cancelling the challan must not free billed goods."""
     admin = await login(client, "admin@example.com", "admin-user-password")
     super_admin = await login(client, "superadmin@example.com", "super-admin-password")
     data = await invoice_foundation(client, admin, super_admin)
@@ -525,17 +531,13 @@ async def test_pi_and_challan_cannot_be_cancelled_while_billing_depends_on_them(
             "/api/v1/tax-invoices", json=invoice_payload(data, "4"), headers=auth(admin)
         )
     ).json()
-    blocked_pi = await pi_action(client, super_admin, data["pi"]["id"], "CANCEL")
-    assert blocked_pi.status_code == 409
-    assert blocked_pi.json()["error"]["code"] == "pi_has_invoices"
     blocked_challan = await challan_action_as(
         client, super_admin, data["challan"]["id"], "CANCEL"
     )
     assert blocked_challan.status_code == 409
     assert blocked_challan.json()["error"]["code"] == "challan_has_billing"
-    # Once the invoice is cancelled the PI may be cancelled, then the challan.
+    # Once the invoice is cancelled the challan may be cancelled.
     assert (await action(client, super_admin, invoice["id"], "CANCEL")).status_code == 200
-    assert (await pi_action(client, super_admin, data["pi"]["id"], "CANCEL")).status_code == 200
     freed = await challan_action_as(client, super_admin, data["challan"]["id"], "CANCEL")
     assert freed.status_code == 200, freed.text
 
@@ -543,11 +545,11 @@ async def test_pi_and_challan_cannot_be_cancelled_while_billing_depends_on_them(
 @pytest.mark.asyncio
 async def test_railway_invoice_cannot_exceed_loa_value_or_bill_a_closed_loa(client: AsyncClient):
     """BUG-005: the LOA's approved value is a hard ceiling for billing."""
-    await setup_railway_pi(client)
+    await setup_railway_billing(client)
     admin = await login(client, "admin@example.com", "admin-user-password")
     super_admin = await login(client, "superadmin@example.com", "super-admin-password")
     async with client._session_factory() as session:  # type: ignore[attr-defined]
-        pi = await session.scalar(select(ProformaInvoice))
+        ctx = await billing_context(session, "RAILWAY")
         organization = await session.scalar(
             select(Organization).where(Organization.code == "WC-RLY-D")
         )
@@ -569,15 +571,15 @@ async def test_railway_invoice_cannot_exceed_loa_value_or_bill_a_closed_loa(clie
     )
 
     await client.patch(
-        f"/api/v1/loas/{pi.loa_id}", json={"description": "Supply of works"}, headers=auth(admin)
+        f"/api/v1/loas/{ctx.loa_id}", json={"description": "Supply of works"}, headers=auth(admin)
     )
 
     def payload(quantity):
         return {
             "invoice_date": "2026-08-28",
-            "loa_id": str(pi.loa_id),
-            "bill_to_railway_address_id": str(pi.bill_to_railway_address_id),
-            "ship_to_railway_address_id": str(pi.ship_to_railway_address_id),
+            "loa_id": str(ctx.loa_id),
+            "bill_to_railway_address_id": str(ctx.bill_to_railway_address_id),
+            "ship_to_railway_address_id": str(ctx.ship_to_railway_address_id),
             "place_of_supply_state": "West Bengal",
             "place_of_supply_state_code": "19",
             "lines": [{"hsn_code": "995421", "quantity": quantity, "rate": "1000"}],
@@ -593,12 +595,12 @@ async def test_railway_invoice_cannot_exceed_loa_value_or_bill_a_closed_loa(clie
     await action(client, admin, ok.json()["id"], "SUBMIT")
     assert (await action(client, super_admin, ok.json()["id"], "APPROVE")).status_code == 200
     reconciliation = await client.get(
-        f"/api/v1/reports/loas/{pi.loa_id}/reconciliation", headers=auth(super_admin)
+        f"/api/v1/reports/loas/{ctx.loa_id}/reconciliation", headers=auth(super_admin)
     )
     assert reconciliation.status_code == 200, reconciliation.text
     assert any(r["item_number"] == "RAILWAY INVOICES" for r in reconciliation.json())
     closed = await client.patch(
-        f"/api/v1/loas/{pi.loa_id}", json={"status": "CLOSED"}, headers=auth(admin)
+        f"/api/v1/loas/{ctx.loa_id}", json={"status": "CLOSED"}, headers=auth(admin)
     )
     assert closed.status_code == 200, closed.text
     refused = await client.post(
@@ -691,3 +693,18 @@ async def test_printed_line_amount_is_before_tax_and_gst_rate_is_shown(client: A
     cells = [cell.value for row in sheet.iter_rows() for cell in row if cell.value is not None]
     assert float(invoice["taxable_amount"]) in cells
     assert any(isinstance(value, str) and "GST: " in value for value in cells)
+
+
+@pytest.mark.asyncio
+async def test_invoice_line_gst_split_must_be_equal_and_proforma_is_gone(client: AsyncClient):
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
+    data = await invoice_foundation(client, admin, super_admin)
+    unequal = invoice_payload(data, "1")
+    unequal["lines"][0]["sgst_percent"] = "5"
+    refused = await client.post("/api/v1/tax-invoices", json=unequal, headers=auth(admin))
+    assert refused.status_code == 422
+    assert refused.json()["error"]["code"] == "unequal_gst_split"
+    # general invoices bill dispatched challan lines directly; there is no proforma step
+    assert (await client.get("/api/v1/proforma-invoices", headers=auth(admin))).status_code == 404
+    assert (await client.get("/api/v1/billable-position", headers=auth(admin))).status_code == 404

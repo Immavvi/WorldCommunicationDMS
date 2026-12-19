@@ -5,8 +5,8 @@ from uuid import UUID
 
 from app.core.errors import AppError
 from app.core.number_words import inr_amount_in_words
-from app.models.billing import ProformaInvoice, ProformaInvoiceLine
-from app.models.dispatch import SupplyChallan
+from app.models.contracts import LoaItem, LoaVariationLine
+from app.models.dispatch import SupplyChallan, SupplyChallanLine
 from app.models.invoicing import TaxInvoice, TaxInvoiceLine
 from app.models.master_data import (
     BankAccount,
@@ -32,10 +32,14 @@ from app.schemas.invoicing import (
     RailwayInvoiceCreate,
     RailwayInvoiceLine,
 )
-from app.services.billing_service import ADDRESS_FIELDS, money, snapshot
 from app.services.organization_snapshot import with_address
 from app.services.rounding import rupee_round_off
-from app.services.snapshot_service import contract_snapshot_values
+from app.services.snapshot_service import (
+    ADDRESS_FIELDS,
+    contract_snapshot_values,
+    money,
+    snapshot,
+)
 
 
 def gst_snapshot(record):
@@ -56,12 +60,12 @@ class InvoicingService:
 
     async def invoiceable_position(self, project_id: UUID | None = None):
         result = []
-        for line, pi in await self.repository.eligible_pi_lines(project_id):
+        for line, challan in await self.repository.eligible_challan_lines(project_id):
             previous = Decimal(await self.repository.invoiced_quantity(line.id))
             result.append(
                 InvoiceablePosition(
-                    proforma_invoice_line_id=line.id,
-                    pi_number=pi.pi_number,
+                    supply_challan_line_id=line.id,
+                    challan_number=challan.challan_number,
                     description=line.description_snapshot,
                     unit=line.unit_snapshot,
                     contract_origin="VARIATION"
@@ -70,14 +74,20 @@ class InvoicingService:
                     if line.loa_item_id
                     else None,
                     contractual_item_id=line.variation_line_id or line.loa_item_id,
-                    challan_line_id=line.supply_challan_line_id,
-                    eligible_pi_quantity=line.billable_quantity,
+                    dispatched_quantity=line.dispatched_quantity,
                     previously_invoiced_quantity=previous,
-                    remaining_invoiceable_quantity=line.billable_quantity - previous,
-                    sales_rate=line.sales_rate,
+                    remaining_invoiceable_quantity=line.dispatched_quantity - previous,
+                    sales_rate=await self._contract_rate(line.loa_item_id, line.variation_line_id),
                 )
             )
         return result
+
+    async def _contract_rate(self, loa_item_id, variation_line_id):
+        if loa_item_id:
+            return (await self._get(LoaItem, loa_item_id, "loa_item")).contractual_rate
+        if variation_line_id:
+            return (await self._get(LoaVariationLine, variation_line_id, "variation_line")).rate
+        return None
 
     async def create(self, payload: InvoiceCreate, actor_id: UUID):
         return await self._create(payload, payload.lines, actor_id)
@@ -328,7 +338,7 @@ class InvoicingService:
         line = next((candidate for candidate in invoice.lines if candidate.id == line_id), None)
         if line is None:
             raise AppError(404, "invoice_line_not_found", "Invoice line does not exist.")
-        if line.proforma_invoice_line_id is None:
+        if line.supply_challan_line_id is None:
             raise AppError(
                 409, "railway_line", "Edit Railway invoice lines through the Railway line editor."
             )
@@ -399,75 +409,71 @@ class InvoicingService:
         return await self.repository.get_invoice(invoice.id)
 
     async def _line(self, invoice, number, item):
-        pi_line = await self._get(ProformaInvoiceLine, item.proforma_invoice_line_id, "pi_line")
-        pi = await self._get(ProformaInvoice, pi_line.proforma_invoice_id, "pi")
-        challan = None
-        if pi_line.supply_challan_line_id:
-            from app.models.dispatch import SupplyChallanLine
-
-            challan_line = await self._get(
-                SupplyChallanLine, pi_line.supply_challan_line_id, "challan_line"
-            )
-            challan = await self._get(SupplyChallan, challan_line.supply_challan_id, "challan")
+        challan_line = await self._get(
+            SupplyChallanLine, item.supply_challan_line_id, "challan_line"
+        )
+        challan = await self._get(SupplyChallan, challan_line.supply_challan_id, "challan")
         if (
-            pi.status not in {"APPROVED", "ISSUED"}
-            or pi.project_id != invoice.project_id
-            or pi.loa_id != invoice.loa_id
-            or pi.customer_party_id != invoice.customer_party_id
+            challan.status not in {"DISPATCHED", "DELIVERED", "ACKNOWLEDGED"}
+            or challan.project_id != invoice.project_id
+            or challan.loa_id != invoice.loa_id
+            or challan.customer_party_id != invoice.customer_party_id
         ):
             raise AppError(
                 422,
-                "invalid_pi_line",
-                "Select an approved or issued PI line matching the invoice context.",
+                "invalid_challan_line",
+                "Select a dispatched challan line of this invoice's project, LOA and customer.",
             )
-        if invoice.tax_mode == "INTRA_STATE" and pi_line.igst_percent:
+        if invoice.tax_mode == "INTRA_STATE" and item.igst_percent:
             raise AppError(
-                422,
-                "pi_tax_mode_conflict",
-                "PI line tax percentages do not match the invoice tax mode.",
+                422, "tax_mode_conflict", "Line tax percentages do not match the invoice tax mode."
             )
-        if invoice.tax_mode == "INTER_STATE" and (pi_line.cgst_percent or pi_line.sgst_percent):
+        if invoice.tax_mode == "INTER_STATE" and (item.cgst_percent or item.sgst_percent):
             raise AppError(
-                422,
-                "pi_tax_mode_conflict",
-                "PI line tax percentages do not match the invoice tax mode.",
+                422, "tax_mode_conflict", "Line tax percentages do not match the invoice tax mode."
             )
-        subtotal = money(item.invoiced_quantity * pi_line.sales_rate)
-        discount = money(subtotal * pi_line.discount_percent / 100)
+        if item.cgst_percent != item.sgst_percent:
+            raise AppError(422, "unequal_gst_split", "CGST and SGST rates must be equal.")
+        if item.igst_percent and (item.cgst_percent or item.sgst_percent):
+            raise AppError(422, "mixed_gst_types", "A line cannot carry both IGST and CGST/SGST.")
+        rate = await self._contract_rate(challan_line.loa_item_id, challan_line.variation_line_id)
+        if rate is None:
+            rate = item.sales_rate
+        if rate is None:
+            raise AppError(422, "sales_rate_required", "A customer-facing sales rate is required.")
+        subtotal = money(item.invoiced_quantity * rate)
+        discount = money(subtotal * item.discount_percent / 100)
         taxable = money(subtotal - discount)
         cgst, sgst, igst = (
             money(taxable * percent / 100)
-            for percent in (pi_line.cgst_percent, pi_line.sgst_percent, pi_line.igst_percent)
+            for percent in (item.cgst_percent, item.sgst_percent, item.igst_percent)
         )
         return TaxInvoiceLine(
             line_number=number,
-            supply_challan_line_id=pi_line.supply_challan_line_id,
-            loa_item_id=pi_line.loa_item_id,
-            variation_line_id=pi_line.variation_line_id,
-            product_id=pi_line.product_id,
-            description_snapshot=pi_line.description_snapshot,
-            hsn_snapshot=pi_line.hsn_snapshot,
-            unit_snapshot=pi_line.unit_snapshot,
-            oem_snapshot=pi_line.oem_snapshot,
-            model_snapshot=pi_line.model_snapshot,
-            pi_number_snapshot=pi.pi_number,
-            pi_date_snapshot=pi.pi_date,
-            challan_number_snapshot=challan.challan_number if challan else None,
-            challan_date_snapshot=challan.challan_date if challan else None,
+            supply_challan_line_id=challan_line.id,
+            loa_item_id=challan_line.loa_item_id,
+            variation_line_id=challan_line.variation_line_id,
+            product_id=challan_line.product_id,
+            description_snapshot=challan_line.description_snapshot,
+            hsn_snapshot=challan_line.hsn_snapshot,
+            unit_snapshot=challan_line.unit_snapshot,
+            oem_snapshot=challan_line.oem_snapshot,
+            model_snapshot=challan_line.model_snapshot,
+            challan_number_snapshot=challan.challan_number,
+            challan_date_snapshot=challan.challan_date,
             invoiced_quantity=item.invoiced_quantity,
-            sales_rate=pi_line.sales_rate,
-            discount_percent=pi_line.discount_percent,
+            sales_rate=rate,
+            discount_percent=item.discount_percent,
             subtotal=subtotal,
             discount_amount=discount,
             taxable_amount=taxable,
-            cgst_percent=pi_line.cgst_percent,
-            sgst_percent=pi_line.sgst_percent,
-            igst_percent=pi_line.igst_percent,
+            cgst_percent=item.cgst_percent,
+            sgst_percent=item.sgst_percent,
+            igst_percent=item.igst_percent,
             cgst_amount=cgst,
             sgst_amount=sgst,
             igst_amount=igst,
             line_total=money(taxable + cgst + sgst + igst),
-            proforma_invoice_line_id=pi_line.id,
             remarks=item.remarks,
         )
 
@@ -517,7 +523,7 @@ class InvoicingService:
         if invoice.status != "DRAFT":
             raise AppError(409, "invoice_not_draft", "Only draft invoice lines can be edited.")
         line = next((candidate for candidate in invoice.lines if candidate.id == line_id), None)
-        if line is None or line.proforma_invoice_line_id is not None:
+        if line is None or line.supply_challan_line_id is not None:
             raise AppError(404, "invoice_line_not_found", "Railway invoice line does not exist.")
         loa = await self._optional(Loa, invoice.loa_id)
         old = {"quantity": str(line.invoiced_quantity), "line_total": str(line.line_total)}
@@ -590,19 +596,21 @@ class InvoicingService:
         invoice.amount_in_words = inr_amount_in_words(invoice.grand_total)
 
     async def _validate_quantities(self, invoice):
-        pi_lines = [line for line in invoice.lines if line.proforma_invoice_line_id]
-        await self.repository.lock_pi_lines([line.proforma_invoice_line_id for line in pi_lines])
+        challan_lines = [line for line in invoice.lines if line.supply_challan_line_id]
+        await self.repository.lock_challan_lines(
+            [line.supply_challan_line_id for line in challan_lines]
+        )
         totals = defaultdict(lambda: Decimal("0"))
-        for line in pi_lines:
-            totals[line.proforma_invoice_line_id] += line.invoiced_quantity
-        for pi_line_id, requested in totals.items():
-            pi_line = await self._get(ProformaInvoiceLine, pi_line_id, "pi_line")
-            previous = Decimal(await self.repository.invoiced_quantity(pi_line_id, invoice.id))
-            if previous + requested > pi_line.billable_quantity:
+        for line in challan_lines:
+            totals[line.supply_challan_line_id] += line.invoiced_quantity
+        for challan_line_id, requested in totals.items():
+            challan_line = await self._get(SupplyChallanLine, challan_line_id, "challan_line")
+            previous = Decimal(await self.repository.invoiced_quantity(challan_line_id, invoice.id))
+            if previous + requested > challan_line.dispatched_quantity:
                 raise AppError(
                     422,
                     "invoice_quantity_exceeded",
-                    "Invoice quantity exceeds eligible PI quantity.",
+                    "Invoice quantity exceeds the dispatched quantity not yet invoiced.",
                 )
 
     async def _addresses(self, payload):

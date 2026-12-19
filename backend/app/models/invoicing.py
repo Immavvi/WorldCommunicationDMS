@@ -125,7 +125,6 @@ class TaxInvoiceLine(Base):
             "NOT (loa_item_id IS NOT NULL AND variation_line_id IS NOT NULL)",
             name="ck_tax_invoice_line_single_contract_source",
         ),
-        Index("ix_tax_invoice_lines_pi_line", "proforma_invoice_line_id"),
         Index("ix_tax_invoice_lines_challan_line", "supply_challan_line_id"),
     )
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -133,9 +132,6 @@ class TaxInvoiceLine(Base):
         ForeignKey("tax_invoices.id", ondelete="CASCADE")
     )
     line_number: Mapped[int] = mapped_column()
-    proforma_invoice_line_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("proforma_invoice_lines.id")
-    )
     supply_challan_line_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("supply_challan_lines.id")
     )
@@ -149,8 +145,6 @@ class TaxInvoiceLine(Base):
     unit_snapshot: Mapped[str] = mapped_column(String(100))
     oem_snapshot: Mapped[str | None] = mapped_column(String(255))
     model_snapshot: Mapped[str | None] = mapped_column(String(255))
-    pi_number_snapshot: Mapped[str | None] = mapped_column(String(50))
-    pi_date_snapshot: Mapped[date | None] = mapped_column(Date)
     challan_number_snapshot: Mapped[str | None] = mapped_column(String(50))
     challan_date_snapshot: Mapped[date | None] = mapped_column(Date)
     invoiced_quantity: Mapped[Decimal] = mapped_column(Numeric(18, 4))
