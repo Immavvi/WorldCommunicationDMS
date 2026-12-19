@@ -13,7 +13,6 @@ from app.schemas.contracts import (
     LoaItemCreate,
     LoaUpdate,
     ProjectCreate,
-    ProjectProgressUpdate,
     ProjectUpdate,
     VariationCreate,
 )
@@ -78,18 +77,6 @@ class ContractService:
             setattr(project, field, value)
         await self.repository.save(project)
         self.repository.audit(actor_id, "update", "project", project.id, old, values)
-        return project
-
-    async def update_project_progress(
-        self, project_id: UUID, payload: ProjectProgressUpdate, actor_id: UUID
-    ) -> Project:
-        project = await self._project(project_id)
-        values = payload.model_dump()
-        old = {key: getattr(project, key) for key in values}
-        for field, value in values.items():
-            setattr(project, field, value)
-        await self.repository.save(project)
-        self.repository.audit(actor_id, "update_progress", "project", project.id, old, values)
         return project
 
     async def list_loas(self, project_id: UUID | None = None) -> list[Loa]:

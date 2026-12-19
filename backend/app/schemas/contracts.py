@@ -29,22 +29,8 @@ class ProjectUpdate(BaseModel):
     status: str | None = Field(default=None, pattern="^(DRAFT|ACTIVE|COMPLETED|CLOSED)$")
 
 
-class ProjectProgressUpdate(BaseModel):
-    """Rough internal progress, in whole percent; null clears a value."""
-
-    manual_procurement_percent: int | None = Field(default=None, ge=0, le=100)
-    manual_received_percent: int | None = Field(default=None, ge=0, le=100)
-    manual_dispatch_percent: int | None = Field(default=None, ge=0, le=100)
-    manual_billing_percent: int | None = Field(default=None, ge=0, le=100)
-
-
 class ProjectResponse(ProjectCreate):
     model_config = ConfigDict(from_attributes=True)
-
-    manual_procurement_percent: int | None = None
-    manual_received_percent: int | None = None
-    manual_dispatch_percent: int | None = None
-    manual_billing_percent: int | None = None
 
     id: UUID
     is_active: bool
