@@ -1,6 +1,7 @@
 from collections import defaultdict
 from datetime import UTC, datetime
 from decimal import Decimal
+from types import SimpleNamespace
 from uuid import UUID
 
 from app.core.errors import AppError
@@ -134,6 +135,9 @@ class DispatchService:
                     "Selected Railway authority does not have the BILL_TO role.",
                 )
         division, consignee, delivery = await self._destination(payload)
+        manual = payload.manual_consignee
+        if manual is not None:
+            delivery = self._manual_delivery(manual)
         zone = (
             await self._get(RailwayZone, project.railway_zone_id, "railway_zone")
             if project.railway_zone_id
@@ -176,7 +180,7 @@ class DispatchService:
             for number, line in enumerate(payload.lines, 1)
         ]
         challan = SupplyChallan(
-            challan_number=await self.procurement_repository.next_number("SUPPLY_CHALLAN"),
+            challan_number=await self._next_number(division),
             created_by_user_id=actor_id,
             customer_snapshot=snapshot(
                 customer, ("code", "legal_name", "trade_name", "email", "phone")
@@ -192,24 +196,15 @@ class DispatchService:
                 )
             ),
             division_snapshot=snapshot(division, ("code", "name")) if division else None,
-            consignee_snapshot=snapshot(
-                consignee, ("code", "name", "designation", "email", "phone")
-            )
-            if consignee
-            else None,
+            consignee_snapshot=self._consignee_snapshot(consignee, manual),
             delivery_address_snapshot=snapshot(delivery, ADDRESS_FIELDS),
             dispatch_from_snapshot=snapshot(dispatch_from, ADDRESS_FIELDS),
-            organization_snapshot=await with_address(
-                self.repository.session,
-                snapshot(
-                    dispatch_from.organization,
-                    ("code", "legal_name", "trade_name", "pan", "email", "phone"),
-                ),
-                dispatch_from.organization_id,
+            organization_snapshot=await self._organization_snapshot(
+                dispatch_from, payload.challan_date
             ),
             **contract_snapshot_values(project, loa, zone, contract_division),
             lines=lines,
-            **payload.model_dump(exclude={"lines"}),
+            **payload.model_dump(exclude={"lines", "manual_consignee"}),
         )
         await self.repository.save(challan)
         self.repository.audit(
@@ -500,11 +495,79 @@ class DispatchService:
                         "Dispatch exceeds current approved contract quantity.",
                     )
 
+    async def _organization_snapshot(self, dispatch_from, on_date):
+        values = await with_address(
+            self.repository.session,
+            snapshot(
+                dispatch_from.organization,
+                ("code", "legal_name", "trade_name", "pan", "email", "phone"),
+            ),
+            dispatch_from.organization_id,
+        )
+        gst = await self.procurement_repository.organization_gst(
+            dispatch_from.organization_id, on_date
+        )
+        return {**values, "gstin": gst.gstin if gst else None}
+
+    async def _next_number(self, division):
+        """WC/DC/<division short code>/<NN>; general challans use the WC/DC/GEN series."""
+        if division is None:
+            return await self.procurement_repository.next_number("SUPPLY_CHALLAN")
+        await self.repository.session.refresh(division, with_for_update=True)
+        if not division.short_code:
+            raise AppError(
+                422,
+                "division_short_code_missing",
+                "Set the division's short code in Master Data before creating its challans.",
+            )
+        number = division.challan_next_number
+        division.challan_next_number = number + 1
+        await self.repository.session.flush()
+        return f"WC/DC/{division.short_code}/{number:02d}"
+
+    @staticmethod
+    def _manual_delivery(manual):
+        gstin = (manual.gstin or "").strip()
+        return SimpleNamespace(
+            label=manual.site,
+            address_line_1=manual.address,
+            address_line_2=None,
+            city=None,
+            district=None,
+            state=manual.state,
+            state_code=gstin[:2] if gstin[:2].isdigit() else None,
+            postal_code=None,
+            country=None,
+            contact_name=manual.contact_person,
+            phone=manual.phone,
+            email=manual.email,
+            is_active=True,
+        )
+
+    @staticmethod
+    def _consignee_snapshot(consignee, manual):
+        if consignee is not None:
+            return snapshot(consignee, ("code", "name", "designation", "email", "phone"))
+        if manual is not None:
+            return {
+                "name": manual.name,
+                "gstin": manual.gstin,
+                "state": manual.state,
+                "contact_person": manual.contact_person,
+                "email": manual.email,
+                "phone": manual.phone,
+                "site": manual.site,
+                "manual": True,
+            }
+        return None
+
     async def _destination(self, payload):
         if payload.business_scope == "RAILWAY":
             division = await self._get(
                 RailwayDivision, payload.railway_division_id, "railway_division"
             )
+            if payload.manual_consignee is not None:
+                return division, None, None
             consignee = await self._get(
                 RailwayAuthority, payload.consignee_authority_id, "consignee"
             )
@@ -541,5 +604,5 @@ class DispatchService:
     async def _challan(self, challan_id):
         record = await self.repository.get_challan(challan_id)
         if record is None:
-            raise AppError(404, "challan_not_found", "Supply Challan does not exist.")
+            raise AppError(404, "challan_not_found", "Delivery Challan does not exist.")
         return record

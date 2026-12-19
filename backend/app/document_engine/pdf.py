@@ -37,7 +37,7 @@ TERM_LIMITS = {
     "tax_invoice": 5,
     "quotation": 8,
     "purchase_order": 12,
-    "challan": 5,
+    "challan": 6,
 }
 
 
@@ -287,7 +287,7 @@ def render_pdf(document, logo_path=None):
                         ),
                         Paragraph(
                             "<b>MATERIAL STATUS</b>: Non-Financial Delivery Challan<br/>"
-                            f"<b>REFERENCE</b>: {escape(document.identifier)}<br/><br/>"
+                            "<b>REFERENCE</b>: PO / Work Order<br/><br/>"
                             f"<b>RECEIVER'S ACKNOWLEDGEMENT</b><br/>{acknowledgement}",
                             body,
                         ),

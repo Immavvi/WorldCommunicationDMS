@@ -1,5 +1,5 @@
 from decimal import Decimal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from httpx import AsyncClient
@@ -190,7 +190,7 @@ async def test_railway_original_contract_dispatch_uses_safe_snapshots(client: As
         client,
         admin,
         "railway-divisions",
-        {"code": "SDAH-D", "name": "Sealdah", "zone_id": zone["id"]},
+        {"code": "SDAH-D", "name": "Sealdah", "zone_id": zone["id"], "short_code": "SDAH"},
     )
     authority = await master(
         client,
@@ -329,7 +329,7 @@ async def test_railway_original_contract_dispatch_uses_safe_snapshots(client: As
         client,
         admin,
         "railway-divisions",
-        {"code": "OTH-D", "name": "Other Division", "zone_id": zone["id"]},
+        {"code": "OTH-D", "name": "Other Division", "zone_id": zone["id"], "short_code": "OTHD"},
     )
     other_authority = await master(
         client,
@@ -383,6 +383,47 @@ async def test_railway_original_contract_dispatch_uses_safe_snapshots(client: As
     )
     assert wrong_division.status_code == 422, wrong_division.text
     assert wrong_division.json()["error"]["code"] == "division_mismatch"
+    # A division without a short code cannot number a challan.
+    cleared = await client.patch(
+        f"/api/v1/master-data/railway-divisions/{division['id']}",
+        json={"short_code": None},
+        headers=auth(admin),
+    )
+    assert cleared.status_code == 200, cleared.text
+    blocked = await client.post(
+        "/api/v1/supply-challans",
+        json={
+            "challan_date": "2026-08-26",
+            "project_id": project["id"],
+            "loa_id": loa["id"],
+            "business_scope": "RAILWAY",
+            "customer_party_id": customer["id"],
+            "railway_division_id": division["id"],
+            "consignee_authority_id": authority["id"],
+            "ship_to_railway_address_id": railway_address["id"],
+            "dispatch_from_address_id": addresses[1]["id"],
+            "lines": [
+                {
+                    "dispatched_quantity": "5",
+                    "allocations": [
+                        {
+                            "material_receipt_line_id": grn.json()["lines"][0]["id"],
+                            "allocated_quantity": "5",
+                        }
+                    ],
+                }
+            ],
+        },
+        headers=auth(admin),
+    )
+    assert blocked.status_code == 422, blocked.text
+    assert blocked.json()["error"]["code"] == "division_short_code_missing"
+    restored = await client.patch(
+        f"/api/v1/master-data/railway-divisions/{division['id']}",
+        json={"short_code": "sdah"},
+        headers=auth(admin),
+    )
+    assert restored.json()["data"]["short_code"] == "SDAH"
     created = await client.post(
         "/api/v1/supply-challans",
         json={
@@ -412,6 +453,7 @@ async def test_railway_original_contract_dispatch_uses_safe_snapshots(client: As
     )
     assert created.status_code == 201, created.text
     record = created.json()
+    assert record["challan_number"] == "WC/DC/SDAH/01"
     assert record["lines"][0]["loa_item_id"] == loa_item["id"]
     assert record["consignee_snapshot"]["name"] == "Railway Consignee"
     assert record["delivery_address_snapshot"]["address_line_1"] == "Platform Store"
@@ -447,7 +489,7 @@ async def test_partial_dispatch_workflow_availability_cancellation_and_confident
     )
     assert first.status_code == 201, first.text
     record = first.json()
-    assert record["challan_number"] == "CH-000001"
+    assert record["challan_number"] == "WC/DC/GEN/01"
     assert record["status"] == "DRAFT"
     line_id = record["lines"][0]["id"]
     edited = await client.put(
@@ -570,3 +612,37 @@ async def test_verified_receipt_cannot_be_cancelled_while_a_challan_uses_its_sto
     assert blocked.json()["error"]["code"] == "receipt_has_dispatches"
     assert (await action(client, super_admin, challan["id"], "CANCEL")).status_code == 200
     assert (await cancel_receipt()).status_code == 200
+
+
+def test_railway_challan_accepts_a_master_consignee_or_manual_details_but_not_both():
+    from pydantic import ValidationError
+
+    from app.schemas.dispatch import ChallanCreate
+
+    base = {
+        "challan_date": "2026-08-26",
+        "project_id": str(uuid4()),
+        "business_scope": "RAILWAY",
+        "customer_party_id": str(uuid4()),
+        "railway_division_id": str(uuid4()),
+        "dispatch_from_address_id": str(uuid4()),
+        "lines": [
+            {
+                "dispatched_quantity": "1",
+                "allocations": [
+                    {"material_receipt_line_id": str(uuid4()), "allocated_quantity": "1"}
+                ],
+            }
+        ],
+    }
+    manual = {"name": "Store Keeper, Katihar", "address": "Yard Store, Katihar"}
+    assert ChallanCreate(**base, manual_consignee=manual).manual_consignee.name
+    with pytest.raises(ValidationError):
+        ChallanCreate(**base)
+    with pytest.raises(ValidationError):
+        ChallanCreate(
+            **base,
+            manual_consignee=manual,
+            consignee_authority_id=str(uuid4()),
+            ship_to_railway_address_id=str(uuid4()),
+        )

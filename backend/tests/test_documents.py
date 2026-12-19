@@ -9,7 +9,7 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.platypus import KeepTogether, PageBreak, Table
 from test_receiving import auth, login
 
-from app.document_engine.adapters import RenderDocument, RenderLine, purchase_order
+from app.document_engine.adapters import RenderDocument, RenderLine, challan, purchase_order
 from app.document_engine.excel import render_excel
 from app.document_engine.formatting import currency, indian_number, safe_filename
 from app.document_engine.pdf import (
@@ -50,7 +50,7 @@ def sample_document(kind, *, draft=False, financial=True, stress=False):
             "quotation": "QUOTATION",
             "purchase_order": "PURCHASE ORDER",
             "tax_invoice": "TAX INVOICE",
-            "challan": "SUPPLY CHALLAN",
+            "challan": "DELIVERY CHALLAN",
         }[kind],
         identifier={
             "quotation": "QTN-000001-R0",
@@ -467,3 +467,60 @@ def test_pdf_signature_is_one_box_and_one_page_count_matches_content():
     document.lines = document.lines[:1]
     pdf = render_pdf(document)
     assert pdf.count(b"/Type /Page\n") + pdf.count(b"/Type /Page ") >= 1
+
+
+def _challan_record(scope):
+    return SimpleNamespace(
+        challan_number="WC/DC/KIR/01",
+        challan_date="2026-08-26",
+        business_scope=scope,
+        status="ISSUED",
+        loa_number_snapshot="LOA-77",
+        loa_date_snapshot="2026-01-05",
+        purchase_order_reference="PO-000009",
+        project_name_snapshot="Project X",
+        division_snapshot={"code": "KIR", "name": "Katihar"},
+        consignee_snapshot={"name": "Station Master", "contact_person": "R. Kumar", "manual": True},
+        delivery_address_snapshot={"address_line_1": "Yard Store", "state": "Bihar"},
+        customer_snapshot={"legal_name": "Railways"},
+        customer_gst_snapshot={"gstin": "10AAAAA0000A1Z5"},
+        dispatch_from_snapshot={"address_line_1": "Godown"},
+        organization_snapshot={"legal_name": "World Communication"},
+        transporter="ABC Carriers",
+        vehicle_number="BR01X1234",
+        transport_reference=None,
+        eway_bill_reference=None,
+        acknowledgement_reference=None,
+        delivery_notes=None,
+        remarks=None,
+        special_instructions=None,
+        lines=[
+            SimpleNamespace(
+                line_number=1,
+                description_snapshot="Cable",
+                hsn_snapshot="8544",
+                unit_snapshot="Nos",
+                dispatched_quantity=2,
+                remarks=None,
+                model_snapshot="M-1",
+            )
+        ],
+    )
+
+
+def test_delivery_challan_references_the_loa_on_railway_and_our_po_otherwise():
+    railway = challan(_challan_record("RAILWAY"))
+    identity = dict(railway.identity)
+    assert railway.title == "DELIVERY CHALLAN"
+    assert identity["REFERENCE PO NO."] == "LOA-77"
+    assert identity["PO DATE"] == "2026-01-05"
+    assert identity["DELIVERY TERMS"] == "As per Purchase Order/LOA"
+    assert railway.bank is None
+    assert len(railway.terms.splitlines()) == 6
+    assert "Purchase Order / Work Order/LOA" in railway.terms
+    consignee = dict(railway.parties)["CONSIGNEE DETAILS"]
+    assert "Station Master" in consignee and "R. Kumar" in consignee
+
+    general = dict(challan(_challan_record("NON_RAILWAY")).identity)
+    assert general["REFERENCE PO NO."] == "PO-000009"
+    assert "PO DATE" not in general

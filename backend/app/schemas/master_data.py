@@ -25,6 +25,7 @@ class MasterDataWrite(BaseModel):
     due_days: int | None = Field(default=None, ge=0)
     context: str | None = Field(default=None, max_length=30)
     customer_party_id: UUID | None = None
+    short_code: str | None = Field(default=None, pattern="^[A-Za-z]{1,10}$")
     organization_id: UUID | None = None
     party_id: UUID | None = None
     zone_id: UUID | None = None

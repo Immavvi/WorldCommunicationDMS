@@ -61,7 +61,7 @@ async def client(tmp_path) -> AsyncGenerator[AsyncClient]:
                     document_type="MATERIAL_RECEIPT", prefix="GRN-", next_number=1, padding=6
                 ),
                 NumberingSeries(
-                    document_type="SUPPLY_CHALLAN", prefix="CH-", next_number=1, padding=6
+                    document_type="SUPPLY_CHALLAN", prefix="WC/DC/GEN/", next_number=1, padding=2
                 ),
                 NumberingSeries(
                     document_type="TAX_INVOICE", prefix="INV-", next_number=1, padding=6

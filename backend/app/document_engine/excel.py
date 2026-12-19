@@ -22,7 +22,7 @@ TERM_LIMITS = {
     "tax_invoice": 5,
     "quotation": 8,
     "purchase_order": 12,
-    "challan": 5,
+    "challan": 6,
 }
 
 
@@ -368,7 +368,7 @@ def _summary(sheet, document, row, max_col):
     labels = (
         ("TOTAL QUANTITY", sum(float(line.quantity) for line in document.lines)),
         ("MATERIAL STATUS", "Non-Financial Delivery Challan"),
-        ("REFERENCE", document.identifier),
+        ("REFERENCE", "PO / Work Order"),
     )
     for offset, (label, value) in enumerate(labels):
         current = row + offset

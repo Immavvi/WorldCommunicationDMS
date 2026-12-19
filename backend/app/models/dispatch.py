@@ -58,6 +58,7 @@ class SupplyChallan(Base):
     dispatch_from_address_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("organization_addresses.id")
     )
+    purchase_order_reference: Mapped[str | None] = mapped_column(String(100))
     transporter: Mapped[str | None] = mapped_column(String(255))
     vehicle_number: Mapped[str | None] = mapped_column(String(50))
     transport_reference: Mapped[str | None] = mapped_column(String(255))
@@ -92,8 +93,9 @@ class SupplyChallan(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
     lines: Mapped[list["SupplyChallanLine"]] = relationship(
-        back_populates="challan", cascade="all, delete-orphan",
-        order_by="SupplyChallanLine.line_number"
+        back_populates="challan",
+        cascade="all, delete-orphan",
+        order_by="SupplyChallanLine.line_number",
     )
 
 

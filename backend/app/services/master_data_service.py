@@ -112,7 +112,14 @@ RESOURCE_FIELDS = {
         "is_default",
     },
     "railway-zones": {"code", "name", "aliases"},
-    "railway-divisions": {"code", "name", "aliases", "zone_id", "customer_party_id"},
+    "railway-divisions": {
+        "code",
+        "name",
+        "aliases",
+        "zone_id",
+        "customer_party_id",
+        "short_code",
+    },
     "railway-locations": {"code", "name", "aliases", "division_id", "location_type"},
     "product-categories": {"code", "name", "description"},
     "products": {
@@ -579,6 +586,8 @@ class MasterDataService:
                     422, "invalid_authority_roles", "One or more authority roles are invalid."
                 )
             supplied["roles"] = sorted(roles)
+        if resource == "railway-divisions" and supplied.get("short_code"):
+            supplied["short_code"] = supplied["short_code"].strip().upper()
         if resource == "railway-locations" and "location_type" in supplied:
             supplied["location_type"] = supplied["location_type"].upper()
             if supplied["location_type"] not in LOCATION_TYPES:

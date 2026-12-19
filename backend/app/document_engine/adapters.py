@@ -310,6 +310,64 @@ def tax_invoice(record):
     )
 
 
+CHALLAN_TERMS = "\n".join(
+    (
+        "1. Material: Material shall be supplied strictly as per the referenced "
+        "Purchase Order / Work Order/LOA.",
+        "2. Quantity: The receiver shall verify the quantity of material at the time of delivery.",
+        "3. Condition: Any shortage, damage or discrepancy shall be recorded on the Challan "
+        "at the time of receipt.",
+        "4. Acknowledgement: The receiving representative shall sign and stamp the Challan "
+        "as acknowledgement of receipt.",
+        "5. Returnable Material: Returnable / non-returnable status shall be as specified in "
+        "the Special Instructions / Notes or Purchase Order.",
+        "6. Nature of Document: This Delivery Challan is a non-financial document and does "
+        "not constitute an invoice or proof of payment.",
+    )
+)
+
+
+def _consignee_block(record):
+    """CONSIGNEE DETAILS: company, address, GSTIN/state, contact, email, phone."""
+    consignee = record.consignee_snapshot or {}
+    delivery = record.delivery_address_snapshot or {}
+    lines = [
+        f"Company Name: {consignee.get('name') or '-'}",
+        f"Address: {_address(delivery)}",
+    ]
+    gstin = consignee.get("gstin") or (record.customer_gst_snapshot or {}).get("gstin")
+    state = delivery.get("state") or consignee.get("state")
+    if gstin or state:
+        parts = (f"GSTIN: {gstin}" if gstin else "", f"State: {state}" if state else "")
+        lines.append("  ".join(part for part in parts if part))
+    contact = consignee.get("contact_person") or delivery.get("contact_name")
+    if contact:
+        lines.append(f"Contact Person: {contact}")
+    email = consignee.get("email") or delivery.get("email")
+    phone = consignee.get("phone") or delivery.get("phone")
+    if email:
+        lines.append(f"Email: {email}")
+    if phone:
+        lines.append(f"Phone: {phone}")
+    return "\n".join(lines)
+
+
+def _deliver_block(record):
+    delivery = record.delivery_address_snapshot or {}
+    consignee = record.consignee_snapshot or {}
+    customer = (record.customer_snapshot or {}).get("legal_name")
+    lines = [f"Name / Organisation: {consignee.get('name') or customer or '-'}"]
+    lines.append(f"Address: {_address(delivery)}")
+    if delivery.get("label"):
+        lines.append(f"Site / Location: {delivery['label']}")
+    contact = delivery.get("contact_name") or consignee.get("contact_person")
+    if contact:
+        lines.append(f"Contact Person: {contact}")
+    if delivery.get("phone"):
+        lines.append(f"Contact No.: {delivery['phone']}")
+    return "\n".join(lines)
+
+
 def challan(record):
     lines = [
         RenderLine(
@@ -319,35 +377,42 @@ def challan(record):
             line.unit_snapshot,
             line.dispatched_quantity,
             remarks=line.remarks,
+            model=getattr(line, "model_snapshot", None),
         )
         for line in record.lines
     ]
+    railway = record.business_scope == "RAILWAY"
+    loa_number = getattr(record, "loa_number_snapshot", None)
+    loa_date = getattr(record, "loa_date_snapshot", None)
+    # Railway challans reference the LOA; only non-Railway challans reference our own PO.
+    reference_number = loa_number if railway else record.purchase_order_reference
     identities = _clean_identity(
         [
-            ("WORLD COMMUNICATION DOCUMENT NUMBER", record.challan_number),
-            ("DATE", str(record.challan_date)),
-            ("PROJECT NAME / LOA NUMBER", _project_loa(record)),
-            ("LOA DATE", getattr(record, "loa_date_snapshot", None)),
-            ("RAILWAY DIVISION", _reference(record.division_snapshot)),
-            _railway_gstin_cell(record, "customer_gst_snapshot"),
+            ("CHALLAN NO.", record.challan_number),
+            ("CHALLAN DATE", str(record.challan_date)),
+            ("REFERENCE PO NO.", reference_number),
+            ("PO DATE", str(loa_date) if railway and loa_date else None),
+            ("DELIVERY TERMS", "As per Purchase Order/LOA"),
             (
-                "TRANSPORTER / VEHICLE",
-                " / ".join(v for v in (record.transporter, record.vehicle_number) if v),
+                "VEHICLE / TRANSPORTER",
+                " / ".join(v for v in (record.vehicle_number, record.transporter) if v),
             ),
+            ("PROJECT / WORK", getattr(record, "project_name_snapshot", None)),
+            ("RAILWAY DIVISION", _reference(record.division_snapshot) if railway else None),
             ("LR / RR", record.transport_reference),
             ("E-WAY BILL", record.eway_bill_reference),
             ("DELIVERY REFERENCE", record.acknowledgement_reference),
         ]
     )
     parties = [
-        ("CUSTOMER DETAILS", _party(record.customer_snapshot)),
-        ("CONSIGNEE", _party(record.consignee_snapshot)),
-        ("DELIVERY ADDRESS", _address(record.delivery_address_snapshot)),
-        ("DISPATCH DETAILS / DISPATCH FROM", _address(record.dispatch_from_snapshot)),
+        ("CONSIGNEE DETAILS", _consignee_block(record)),
+        ("DELIVER TO", _deliver_block(record)),
+        ("SHIP TO", _deliver_block(record)),
+        ("DISPATCH FROM", _address(record.dispatch_from_snapshot)),
     ]
     return RenderDocument(
         "challan",
-        "SUPPLY CHALLAN",
+        "DELIVERY CHALLAN",
         record.challan_number,
         record.status,
         record.organization_snapshot,
@@ -355,6 +420,7 @@ def challan(record):
         parties,
         lines,
         False,
+        terms=CHALLAN_TERMS,
         notes=record.delivery_notes or record.remarks,
         special_instructions=record.special_instructions,
         continuation_reference=_loa_reference(record),
