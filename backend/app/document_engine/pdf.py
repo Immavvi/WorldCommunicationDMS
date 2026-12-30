@@ -114,13 +114,9 @@ def _page_count(data):
 
 def render_pdf(document, logo_path=None):
     # The signature box is as tall as the page allows: the tallest size that adds no extra page.
-    base = _render_pdf(document, logo_path, SIGNATURE_HEIGHTS[-1])
-    pages = _page_count(base)
-    for height in SIGNATURE_HEIGHTS[:-1]:
-        data = _render_pdf(document, logo_path, height)
-        if _page_count(data) <= pages:
-            return data
-    return base
+    renders = [(_render_pdf(document, logo_path, height)) for height in SIGNATURE_HEIGHTS]
+    fewest = min(_page_count(data) for data in renders)
+    return next(data for data in renders if _page_count(data) == fewest)
 
 
 def _render_pdf(document, logo_path, sign_h):
@@ -491,10 +487,33 @@ def _render_pdf(document, logo_path, sign_h):
         )
     main_height = sum(_term_height(term) for term in main_terms) + 28
     if main_terms and main_height <= 330:
-        closure = [Spacer(1, 2 * mm), _terms_heading("Terms & Conditions", heading, doc.width)]
-        closure.extend(Paragraph(_term_markup(term), body) for term in main_terms)
-        closure.extend([Spacer(1, 3 * mm), _signature_table(body, doc.width, sign_h)])
-        story.append(KeepTogether(closure))
+        # Short terms: the signature box sits beside them, so the page is not wasted.
+        sign_w, gap = 87 * mm, 4 * mm
+        left_w = doc.width - sign_w - gap
+        left = [_terms_heading("Terms & Conditions", heading, left_w)]
+        left[0].hAlign = "LEFT"
+        term_style = ParagraphStyle("Term", parent=body, spaceBefore=1)
+        left.extend(Paragraph(_term_markup(term), term_style) for term in main_terms)
+        story.extend(
+            [
+                Spacer(1, 1 * mm),
+                KeepTogether(
+                    Table(
+                        [[left, "", _signature_table(body, sign_w, sign_h, exact=True)]],
+                        colWidths=[left_w, gap, sign_w],
+                        style=TableStyle(
+                            [
+                                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                                ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                                ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                                ("TOPPADDING", (0, 0), (-1, -1), 0),
+                                ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+                            ]
+                        ),
+                    )
+                ),
+            ]
+        )
     elif main_terms:
         story.extend(_terms_flowables(main_terms, heading, body, doc.width))
         story.extend([Spacer(1, 3 * mm), _signature_table(body, doc.width, sign_h)])
