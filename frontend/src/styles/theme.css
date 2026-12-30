@@ -224,3 +224,39 @@ body .metric-body { width: 100%; }
 body .metric-body small { margin-top: 10px; }
 body .app-content thead, body .app-content thead tr { background: transparent !important; }
 body .metric-icon { flex: none; width: 54px; height: 54px; }
+
+/* ===== v3: light only — no dark surfaces ===== */
+:root { --gold-deep: #a47b2c; --gold-deeper: #86621f; }
+body .app-sidebar { background: #fff; color: #3b4350; border-right: 1px solid var(--line); box-shadow: 6px 0 30px -18px rgba(15, 18, 24, .18); }
+body .brand { border-bottom: 1px solid var(--line); }
+body .brand img, body .sidebar-collapsed .brand img { background: transparent; border-radius: 0; box-shadow: none; }
+body .nav-heading { color: #a0a6b1; }
+body .sidebar-nav a { color: #3b4350; }
+body .sidebar-nav a svg { color: #98a0ad !important; }
+body .sidebar-nav a:not(.active):hover { background: #f4f5f8 !important; color: var(--ink); }
+body .sidebar-nav a:not(.active):hover svg { color: var(--gold-deep) !important; }
+body .sidebar-nav a.active { background: linear-gradient(90deg, #f6efdf, #fbf8f1) !important; color: var(--ink) !important; box-shadow: inset 0 0 0 1px rgba(201, 163, 94, .35); }
+body .sidebar-nav a.active svg { color: var(--gold-deep) !important; }
+body .sidebar-nav a.active:before { box-shadow: none; background: var(--gold); }
+body .collapse-button { color: #6b7280; border-top: 1px solid var(--line); }
+body .collapse-button:hover { color: var(--ink); }
+body .sidebar-nav::-webkit-scrollbar-thumb { background: #e2e5ea; }
+body .app-header h1 { color: #6b7280; }
+
+/* icon badges: light and golden */
+body .metric-icon { background: linear-gradient(145deg, #fbf5e6, #f1e4c4); color: var(--gold-deeper); box-shadow: 0 8px 18px -10px rgba(164, 123, 44, .55), inset 0 1px 0 #fff; }
+
+/* buttons: champagne gold */
+body .button-primary { background: linear-gradient(180deg, #c49a45, #a47b2c) !important; border: 1px solid #94701f; color: #fff !important; text-shadow: 0 1px 0 rgba(0, 0, 0, .12); box-shadow: 0 6px 16px -6px rgba(164, 123, 44, .65), inset 0 1px 0 rgba(255, 255, 255, .3); }
+body .button-primary:hover:not(:disabled) { box-shadow: 0 12px 24px -8px rgba(164, 123, 44, .7), 0 0 0 3px rgba(201, 163, 94, .22), inset 0 1px 0 rgba(255, 255, 255, .35); }
+body .button-secondary, body .alert-actions button, body .table-action { color: #3b4350 !important; border-color: #dcdfe6 !important; }
+body .button-secondary:hover, body .table-action:hover { color: var(--gold-deeper) !important; border-color: var(--gold) !important; }
+body .contract-register .zone-tab.active, body .contract-register .division-tab.active, body .rm-tabs button.active, body .rm-tabs.rm-sub button.active {
+  background: var(--gold-soft) !important; border-color: var(--gold) !important; color: var(--ink) !important;
+}
+body .contract-register .zone-tab.active span { background: rgba(201, 163, 94, .3); color: var(--ink); }
+
+/* bands that were dark */
+body .catalogue-table .cat-make td, body .catalogue-table .cat-make { background: #f4efe3 !important; color: var(--ink); font-family: var(--serif); font-size: 15px; letter-spacing: .04em; border-top: 1px solid rgba(201, 163, 94, .4); }
+body .catalogue-table .cat-type td, body .catalogue-table .cat-type { background: #faf8f3 !important; color: var(--gold-deeper); }
+body .app-content .status-badge.dark, body .app-content [class*="bg-slate-9"], body .app-content [class*="bg-stone-9"] { background: #f4f5f8 !important; color: var(--ink) !important; }
