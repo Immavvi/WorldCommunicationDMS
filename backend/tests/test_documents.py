@@ -456,10 +456,11 @@ def test_downloaded_files_are_named_after_the_document_type():
 
 def test_pdf_signature_is_one_box_and_one_page_count_matches_content():
     from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.lib.units import mm
 
     from app.document_engine.pdf import _signature_table
 
-    table = _signature_table(getSampleStyleSheet()["BodyText"], 500)
+    table = _signature_table(getSampleStyleSheet()["BodyText"], 250 * mm, 21 * mm, exact=True)
     assert len(table._cellvalues) == 1 and len(table._cellvalues[0]) == 1
     document = sample_document("tax_invoice")
     document.lines = document.lines[:1]
