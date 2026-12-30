@@ -486,3 +486,11 @@ body .module-page form.po-form { overflow: visible !important; }
 html { zoom: 0.9; }
 /* clip (not hidden) so the page, not the content area, scrolls and sticky bars can stick */
 body .app-content { overflow-x: clip; overflow-y: visible; }
+
+/* Detail pages: inline line editing, acknowledgement form, amount in words */
+body .line-edit { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+body .line-edit input { width: 88px; min-height: 32px; padding: 4px 8px; }
+body .line-edit button { min-height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font-size: 12px; }
+body .ack-form { display: grid; gap: 12px; }
+body .ack-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+body .amount-words { margin: 10px 0 0; color: var(--muted); font-size: 13px; }
