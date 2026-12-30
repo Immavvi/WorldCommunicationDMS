@@ -32,6 +32,7 @@ export function PoPaymentsPanel({ token, poId, onChange }: { token: string; poId
     {data && data.payments.length > 0 && <div style={{ overflowX: "auto" }}><table className="catalogue-table"><thead><tr><th>Date</th><th>Amount</th><th>Mode</th><th>Reference</th><th>Status</th><th></th></tr></thead><tbody>
       {data.payments.map((p) => <tr key={p.id} style={p.status === "VOID" ? { opacity: 0.5, textDecoration: "line-through" } : undefined}><td>{new Date(p.paid_on).toLocaleDateString("en-IN")}</td><td>{money(p.amount)}</td><td>{p.payment_mode.replaceAll("_", " ")}</td><td className="wrap-cell">{p.reference ?? "—"}{p.notes ? ` · ${p.notes}` : ""}</td><td>{p.status === "VOID" ? `Void: ${p.void_reason}` : "Paid"}</td><td>{p.status === "ACTIVE" && <button type="button" className="button-secondary" onClick={() => setVoiding(p.id)}>Void</button>}</td></tr>)}
     </tbody></table></div>}
+    {data && Number(data.payable) <= 0 ? <p className="muted" style={{ marginTop: 12 }}><strong>Fully paid.</strong> Void a payment above if it was entered by mistake.</p> :
     <form onSubmit={(e) => void submit(e)} className="sc-form" style={{ marginTop: 12 }}>
       <fieldset className="sc-section"><legend>Record a payment</legend>
         <label className="sc-field">Amount (₹)<input name="amount" type="number" step="0.01" min="0.01" required /></label>
@@ -41,7 +42,7 @@ export function PoPaymentsPanel({ token, poId, onChange }: { token: string; poId
         <label className="sc-field">Notes<input name="notes" maxLength={500} /></label>
         <div className="sc-field"><button className="button-primary" type="submit">Record payment</button></div>
       </fieldset>
-    </form>
+    </form>}
     {voiding && <CancelDialog verb="Void" title="this payment" onClose={() => setVoiding(null)} onConfirm={async (reason) => { await voidPoPayment(token, poId, voiding, reason); await load(); onChange?.(); }} />}
   </section>;
 }
