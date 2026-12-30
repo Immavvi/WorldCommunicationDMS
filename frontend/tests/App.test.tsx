@@ -650,7 +650,7 @@ test("presents original variations and current approved position on LOA detail",
   expect(screen.getByText("DRAFT")).toBeInTheDocument();
 });
 
-test("shows the labelled purchase order form to an ADMIN", async () => {
+test("lists purchase orders without any way to create one", async () => {
   sessionStorage.setItem("wcdms.access-token", "valid-token");
   window.history.replaceState({}, "", "/purchase-orders");
   mockedGetCurrentUser.mockResolvedValue({
@@ -659,7 +659,19 @@ test("shows the labelled purchase order form to an ADMIN", async () => {
   });
   render(<App />);
   expect(await screen.findByRole("heading", { name: "Purchase Orders" })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "+ New Purchase Order" }));
+  expect(screen.queryByRole("button", { name: "+ New Purchase Order" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("form", { name: "New purchase order" })).not.toBeInTheDocument();
+});
+
+test("shows the labelled purchase order form to an ADMIN", async () => {
+  sessionStorage.setItem("wcdms.access-token", "valid-token");
+  window.history.replaceState({}, "", "/purchase-orders/new");
+  mockedGetCurrentUser.mockResolvedValue({
+    id: "admin-id", email: "admin@example.com", is_active: true,
+    roles: [{ name: "ADMIN" }],
+  });
+  render(<App />);
+  expect(await screen.findByRole("heading", { name: "Create Purchase Order" })).toBeInTheDocument();
   expect(await screen.findByRole("form", { name: "New purchase order" })).toBeInTheDocument();
   expect(screen.getByRole("combobox", { name: "Vendor" })).toBeInTheDocument();
   expect(screen.queryByRole("textbox", { name: "Search vendors" })).not.toBeInTheDocument();

@@ -17,6 +17,7 @@ import { SupplyChallanRegisterPage } from "./pages/SupplyChallanRegisterPage";
 import { ProcurementRegisterPage } from "./pages/ProcurementRegisterPage";
 import { TaxInvoiceRegisterPage } from "./pages/TaxInvoiceRegisterPage";
 import { ProcurementPage } from "./pages/ProcurementPage";
+import { CreatePurchaseOrderPage } from "./pages/CreatePurchaseOrderPage";
 import { PurchaseOrdersPage } from "./pages/PurchaseOrdersPage";
 import { PurchaseOrderDetailPage } from "./pages/PurchaseOrderDetailPage";
 import { RequirementDetailPage } from "./pages/RequirementDetailPage";
@@ -62,6 +63,7 @@ export default function App() {
               <Route path="/procurement-register" element={<ProcurementRegisterPage />} />
               <Route path="/tax-invoice-register" element={<TaxInvoiceRegisterPage />} />
               <Route path="/purchase-orders" element={<PurchaseOrdersPage />} />
+              <Route path="/purchase-orders/new" element={<CreatePurchaseOrderPage />} />
               <Route path="/purchase-orders/:poId" element={<PurchaseOrderDetailPage />} />
               <Route path="/procurement-requirements/:requirementId" element={<RequirementDetailPage />} />
               <Route path="/alerts" element={<AlertsPage />} />
