@@ -75,7 +75,6 @@ class RailwayInvoiceCreate(BaseModel):
     ship_to_railway_address_id: UUID  # the consignee (SSE/...) the work is delivered to
     place_of_supply_state: str = Field(min_length=1, max_length=100)
     place_of_supply_state_code: str = Field(min_length=2, max_length=2)
-    payment_term_id: UUID | None = None
     notes: str | None = Field(default=None, max_length=10000)
     special_instructions: str | None = Field(default=None, max_length=10000)
     round_off: Decimal = Field(
@@ -129,6 +128,8 @@ class InvoiceResponse(BaseModel):
     customer_party_id: UUID
     business_scope: str
     status: str
+    deleted_at: datetime | None = None
+    delete_reason: str | None = None
     tax_mode: str
     place_of_supply_state: str
     place_of_supply_state_code: str
@@ -168,6 +169,11 @@ class InvoiceResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     lines: list[InvoiceLineResponse]
+
+
+class InvoiceDeleteRequest(BaseModel):
+    reason: str = Field(min_length=1, max_length=500)
+    confirm_invoice_number: str = Field(min_length=1, max_length=50)
 
 
 class InvoiceAction(BaseModel):

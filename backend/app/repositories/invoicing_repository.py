@@ -51,10 +51,13 @@ class InvoicingRepository:
             .where(TaxInvoice.id == invoice_id)
         )
 
-    async def list_invoices(self):
+    async def list_invoices(self, *, deleted: bool = False):
         result = await self.session.scalars(
             select(TaxInvoice)
             .options(selectinload(TaxInvoice.lines))
+            .where(
+                TaxInvoice.deleted_at.is_not(None) if deleted else TaxInvoice.deleted_at.is_(None)
+            )
             .order_by(TaxInvoice.created_at.desc())
         )
         return list(result.unique())

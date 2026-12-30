@@ -43,6 +43,8 @@ class ReportingRepository:
             q = q.options(selectinload(model.lines))
         if name == "payments":
             q = q.options(selectinload(CustomerPayment.allocations))
+        if name == "tax-invoices":
+            q = q.where(TaxInvoice.deleted_at.is_(None))
         if name == "projects" and filters.get("project_id"):
             q = q.where(Project.id == filters["project_id"])
         for field in (

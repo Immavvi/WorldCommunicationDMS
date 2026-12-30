@@ -709,3 +709,36 @@ async def test_invoice_line_gst_split_must_be_equal_and_proforma_is_gone(client:
     # general invoices bill dispatched challan lines directly; there is no proforma step
     assert (await client.get("/api/v1/proforma-invoices", headers=auth(admin))).status_code == 404
     assert (await client.get("/api/v1/billable-position", headers=auth(admin))).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_only_a_cancelled_invoice_can_be_deleted_and_it_moves_to_the_deleted_list(
+    client: AsyncClient,
+):
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
+    data = await invoice_foundation(client, admin, super_admin)
+    invoice = (
+        await client.post("/api/v1/tax-invoices", json=invoice_payload(data), headers=auth(admin))
+    ).json()
+    url = f"/api/v1/tax-invoices/{invoice['id']}/delete"
+    body = {"reason": "Raised by mistake", "confirm_invoice_number": invoice["invoice_number"]}
+
+    # Not cancelled yet: refused.
+    assert (await client.post(url, json=body, headers=auth(super_admin))).status_code == 409
+    await action(client, admin, invoice["id"], "SUBMIT")
+    await action(client, super_admin, invoice["id"], "CANCEL")
+    # Only SUPER-ADMIN, and the number must be typed correctly.
+    assert (await client.post(url, json=body, headers=auth(admin))).status_code == 403
+    wrong = {**body, "confirm_invoice_number": "WRONG"}
+    assert (await client.post(url, json=wrong, headers=auth(super_admin))).status_code == 422
+
+    deleted = await client.post(url, json=body, headers=auth(super_admin))
+    assert deleted.status_code == 200
+    assert deleted.json()["deleted_at"] and deleted.json()["delete_reason"] == "Raised by mistake"
+    assert (await client.post(url, json=body, headers=auth(super_admin))).status_code == 409
+
+    live = await client.get("/api/v1/tax-invoices", headers=auth(super_admin))
+    assert invoice["id"] not in [row["id"] for row in live.json()]
+    gone = await client.get("/api/v1/tax-invoices?deleted=true", headers=auth(super_admin))
+    assert [row["id"] for row in gone.json()] == [invoice["id"]]

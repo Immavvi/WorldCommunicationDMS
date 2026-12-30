@@ -73,6 +73,11 @@ class TaxInvoice(Base):
     notes: Mapped[str | None] = mapped_column(Text)
     special_instructions: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(20), default="DRAFT", server_default="DRAFT")
+    # A cancelled invoice can be "deleted": hidden from the register and reports but kept, with
+    # who deleted it and why. The invoice number is never reused.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    deleted_by_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    delete_reason: Mapped[str | None] = mapped_column(String(500))
     subtotal: Mapped[Decimal] = mapped_column(Numeric(18, 2), default=Decimal("0"))
     discount_amount: Mapped[Decimal] = mapped_column(Numeric(18, 2), default=Decimal("0"))
     taxable_amount: Mapped[Decimal] = mapped_column(Numeric(18, 2), default=Decimal("0"))

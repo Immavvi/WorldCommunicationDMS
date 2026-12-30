@@ -143,7 +143,6 @@ class InvoicingService:
             organization_id=organization.id,
             gst_registration_id=gst.id,
             bank_account_id=bank.id,
-            payment_term_id=payload.payment_term_id,
             terms_version_id=terms.id if terms else None,
             place_of_supply_state=payload.place_of_supply_state,
             place_of_supply_state_code=payload.place_of_supply_state_code,
@@ -408,6 +407,45 @@ class InvoicingService:
         )
         return await self.repository.get_invoice(invoice.id)
 
+    async def delete_invoice(self, invoice_id, reason, confirm_number, actor_id, is_super_admin):
+        """Soft-delete a CANCELLED invoice: it leaves the register and reports but is kept."""
+        if not is_super_admin:
+            raise AppError(403, "authorization_denied", "SUPER-ADMIN access is required.")
+        invoice = await self._invoice(invoice_id)
+        await self.repository.session.refresh(invoice, with_for_update=True)
+        if confirm_number.strip() != invoice.invoice_number:
+            raise AppError(
+                422, "invoice_number_mismatch", "Type the invoice number exactly to confirm."
+            )
+        if invoice.deleted_at is not None:
+            raise AppError(409, "invoice_already_deleted", "This invoice is already deleted.")
+        if invoice.status != "CANCELLED":
+            raise AppError(
+                409,
+                "invoice_not_cancelled",
+                "Only a cancelled invoice can be deleted. Cancel it first.",
+            )
+        if await self.repository.live_payment_count(invoice.id):
+            raise AppError(
+                409,
+                "invoice_has_payments",
+                "This invoice has payments allocated to it, so it cannot be deleted.",
+            )
+        invoice.deleted_at = datetime.now(UTC)
+        invoice.deleted_by_user_id = actor_id
+        invoice.delete_reason = reason
+        await self.repository.save(invoice)
+        self.repository.audit(
+            actor_id,
+            "delete",
+            "tax_invoice",
+            invoice.id,
+            {"status": invoice.status, "invoice_number": invoice.invoice_number, "deleted": False},
+            {"deleted": True},
+            reason,
+        )
+        return await self.repository.get_invoice(invoice.id)
+
     async def _line(self, invoice, number, item):
         challan_line = await self._get(
             SupplyChallanLine, item.supply_challan_line_id, "challan_line"
@@ -488,10 +526,14 @@ class InvoicingService:
             raise AppError(422, "invalid_hsn", "Choose an active HSN/SAC code from the master.")
         intra = invoice.tax_mode == "INTRA_STATE"
         half = item.gst_percent / 2
-        cgst_pct, sgst_pct, igst_pct = (half, half, Decimal("0")) if intra else (
-            Decimal("0"),
-            Decimal("0"),
-            item.gst_percent,
+        cgst_pct, sgst_pct, igst_pct = (
+            (half, half, Decimal("0"))
+            if intra
+            else (
+                Decimal("0"),
+                Decimal("0"),
+                item.gst_percent,
+            )
         )
         subtotal = money(item.quantity * item.rate)
         cgst, sgst, igst = (

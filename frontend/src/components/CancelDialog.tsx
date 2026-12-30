@@ -18,7 +18,7 @@ export function CancelDialog({ title, verb = "Cancel", onConfirm, onClose }: { t
   return <div className="dialog-backdrop" role="dialog" aria-modal="true" aria-label="Cancel record">
     <form className="dialog-card cancel-card" onSubmit={submit}>
       <h3>{verb} {title}?</h3>
-      <p>The record stays in the register marked Cancelled (business records are never erased) and the reason is audited. This cannot be undone.</p>
+      <p>{verb === "Delete" ? "It moves to the Deleted section of the register. The record is kept (business records are never erased) and the reason is audited." : "The record stays in the register marked Cancelled (business records are never erased) and the reason is audited. This cannot be undone."}</p>
       <label className="cancel-reason">Reason *<textarea aria-label="Cancellation reason" value={reason} onChange={(e) => setReason(e.target.value)} rows={3} maxLength={500} autoFocus /></label>
       {error && <p role="alert" className="cancel-error">{error}</p>}
       <div><button type="button" className="button-secondary" onClick={onClose} disabled={busy}>Keep it</button><button className="button-danger" disabled={busy}>Yes, {verb.toLowerCase()} it</button></div>

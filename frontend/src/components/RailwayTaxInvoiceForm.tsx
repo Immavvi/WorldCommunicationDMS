@@ -26,8 +26,6 @@ export function RailwayTaxInvoiceForm({ token, onCreated }: { token: string; onC
   const [addresses, setAddresses] = useState<MasterRecord[]>([]);
   const [hsnCodes, setHsnCodes] = useState<MasterRecord[]>([]);
   const [units, setUnits] = useState<MasterRecord[]>([]);
-  const [paymentTerms, setPaymentTerms] = useState<MasterRecord[]>([]);
-  const [paymentTermId, setPaymentTermId] = useState("");
   const [loaId, setLoaId] = useState("");
   const [billAuthority, setBillAuthority] = useState("");
   const [billAddress, setBillAddress] = useState("");
@@ -40,8 +38,7 @@ export function RailwayTaxInvoiceForm({ token, onCreated }: { token: string; onC
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const [l, p, a, ad, h, u, pt] = await Promise.all([listLoas(token), listProjects(token), listMasterData(token, "railway-authorities"), listMasterData(token, "railway-authority-addresses"), listMasterData(token, "hsn-codes"), listMasterData(token, "units"), listMasterData(token, "payment-terms")]);
-    setPaymentTerms(pt.items.filter((x) => x.is_active));
+    const [l, p, a, ad, h, u] = await Promise.all([listLoas(token), listProjects(token), listMasterData(token, "railway-authorities"), listMasterData(token, "railway-authority-addresses"), listMasterData(token, "hsn-codes"), listMasterData(token, "units")]);
     setLoas(l); setProjects(p); setAuthorities(a.items.filter((x) => x.is_active)); setAddresses(ad.items.filter((x) => x.is_active));
     setHsnCodes(h.items.filter((x) => x.is_active)); setUnits(u.items.filter((x) => x.is_active));
   }, [token]);
@@ -78,10 +75,10 @@ export function RailwayTaxInvoiceForm({ token, onCreated }: { token: string; onC
     try {
       const created = await createRailwayInvoice(token, {
         invoice_date: date, loa_id: loa.id, bill_to_railway_address_id: billAddress, ship_to_railway_address_id: shipAddress,
-        payment_term_id: paymentTermId || undefined, place_of_supply_state: state.name, place_of_supply_state_code: state.code,
+        place_of_supply_state: state.name, place_of_supply_state_code: state.code,
         lines: lines.map((l) => ({ hsn_code: l.hsn, unit: l.unit, quantity: l.quantity, rate: l.rate || "0", gst_percent: l.gst })),
       });
-      setLoaId(""); setBillAuthority(""); setBillAddress(""); setShipAuthority(""); setShipAddress(""); setStateCode(""); setPaymentTermId(""); setLines([blankLine()]);
+      setLoaId(""); setBillAuthority(""); setBillAddress(""); setShipAuthority(""); setShipAddress(""); setStateCode(""); setLines([blankLine()]);
       await onCreated(created);
     } catch (exception) { setError(exception instanceof ApiError ? exception.message : "Unable to create the Railway Tax Invoice."); }
     finally { setBusy(false); }
@@ -101,7 +98,6 @@ export function RailwayTaxInvoiceForm({ token, onCreated }: { token: string; onC
       <div className="grid gap-3 md:grid-cols-3">
         <label>LOA<select value={loaId} onChange={(e) => pickLoa(e.target.value)} required><option value="">Select LOA</option>{railwayLoas.map((l) => <option key={l.id} value={l.id}>LOA {l.loa_number} — {projects.find((p) => p.id === l.project_id)?.name}</option>)}</select></label>
         <label>Invoice date<input type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></label>
-        <label>Payment terms (sets the due date)<select value={paymentTermId} onChange={(e) => setPaymentTermId(e.target.value)} aria-label="Payment terms"><option value="">— None —</option>{paymentTerms.map((x) => <option key={x.id} value={x.id}>{text(x, "name") || text(x, "code")}</option>)}</select></label>
         <label>Agreement No.<input value={loa?.agreement_number ?? ""} readOnly placeholder="Set in Master Data → LOA Agreement Nos." /></label>
       </div>
     </fieldset>

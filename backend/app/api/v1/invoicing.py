@@ -13,6 +13,7 @@ from app.schemas.invoicing import (
     InvoiceablePosition,
     InvoiceAction,
     InvoiceCreate,
+    InvoiceDeleteRequest,
     InvoiceLineCreate,
     InvoiceResponse,
     RailwayInvoiceCreate,
@@ -30,8 +31,12 @@ def get_service(session: AsyncSession = DB_SESSION):
 
 
 @router.get("/tax-invoices", response_model=list[InvoiceResponse])
-async def list_invoices(_: User = Manager, service: InvoicingService = Depends(get_service)):
-    return await service.repository.list_invoices()
+async def list_invoices(
+    deleted: bool = Query(default=False),
+    _: User = Manager,
+    service: InvoicingService = Depends(get_service),
+):
+    return await service.repository.list_invoices(deleted=deleted)
 
 
 @router.post("/tax-invoices", response_model=InvoiceResponse, status_code=status.HTTP_201_CREATED)
@@ -111,3 +116,16 @@ async def invoiceable_position(
     service: InvoicingService = Depends(get_service),
 ):
     return await service.invoiceable_position(project_id)
+
+
+@router.post("/tax-invoices/{invoice_id}/delete", response_model=InvoiceResponse)
+async def delete_invoice(
+    invoice_id: UUID,
+    payload: InvoiceDeleteRequest,
+    user: User = Manager,
+    service: InvoicingService = Depends(get_service),
+):
+    is_super_admin = any(role.name == SUPER_ADMIN_ROLE for role in user.roles)
+    return await service.delete_invoice(
+        invoice_id, payload.reason, payload.confirm_invoice_number, user.id, is_super_admin
+    )
