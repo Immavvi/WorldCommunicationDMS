@@ -41,8 +41,6 @@ from app.models.master_data import (
 from app.models.payments import CustomerPayment, PaymentAllocation
 from app.models.procurement import (
     NumberingSeries,
-    ProcurementRequirement,
-    ProcurementRequirementLine,
     PurchaseOrder,
     PurchaseOrderLine,
 )
@@ -79,8 +77,6 @@ __all__ = [
     "Product",
     "ProductCategory",
     "ProductModel",
-    "ProcurementRequirement",
-    "ProcurementRequirementLine",
     "Project",
     "PurchaseOrder",
     "PurchaseOrderLine",

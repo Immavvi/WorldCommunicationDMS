@@ -14,8 +14,6 @@ from app.models.master_data import (
     RailwayZone,
 )
 from app.models.procurement import (
-    ProcurementRequirement,
-    ProcurementRequirementLine,
     PurchaseOrder,
     PurchaseOrderLine,
 )
@@ -25,8 +23,6 @@ from app.schemas.procurement import (
     CommitmentResponse,
     PoLineCreate,
     PurchaseOrderCreate,
-    RequirementCreate,
-    RequirementUpdate,
 )
 from app.services.contract_service import ContractService
 from app.services.organization_snapshot import with_address
@@ -51,32 +47,6 @@ class ProcurementService:
     ) -> None:
         self.repository = repository
         self.contract_service = contract_service
-
-    async def create_requirement(self, payload: RequirementCreate, actor_id: UUID):
-        project = await self._get(Project, payload.project_id, "project")
-        await self._validate_loa(payload.loa_id, project.id)
-        lines = []
-        for number, item in enumerate(payload.lines, 1):
-            await self._validate_contract_source(
-                payload.loa_id, item.loa_item_id, item.variation_line_id
-            )
-            await self._get(MASTER_MODELS["unit"], item.unit_id, "unit")
-            lines.append(ProcurementRequirementLine(line_number=number, **item.model_dump()))
-        requirement = ProcurementRequirement(
-            requirement_number=await self.repository.next_number("PROCUREMENT_REQUIREMENT"),
-            requested_by_user_id=actor_id,
-            lines=lines,
-            **payload.model_dump(exclude={"lines"}),
-        )
-        await self.repository.save(requirement)
-        self.repository.audit(
-            actor_id,
-            "create",
-            "procurement_requirement",
-            requirement.id,
-            new={"requirement_number": requirement.requirement_number},
-        )
-        return await self.repository.get_requirement(requirement.id)
 
     async def create_po(self, payload: PurchaseOrderCreate, actor_id: UUID):
         project = await self._get(Project, payload.project_id, "project")
@@ -122,17 +92,10 @@ class ProcurementService:
             if division_id
             else None
         )
-        requirement_record = (
-            await self.repository.get_requirement(payload.procurement_requirement_id)
-            if payload.procurement_requirement_id
-            else None
-        )
         if payload.delivery_date and payload.delivery_date < payload.po_date:
             raise AppError(
                 422, "invalid_delivery_date", "The delivery date cannot be before the PO date."
             )
-        if requirement_record is not None:
-            await self._validate_requirement(requirement_record, project.id, payload)
         vendor_gst = await self.repository.party_gst(vendor.id, payload.po_date)
         organization_gst = await self.repository.organization_gst(organization.id, payload.po_date)
         self._validate_tax_mode(payload.tax_mode, vendor_gst, organization_gst)
@@ -190,9 +153,6 @@ class ProcurementService:
             vendor_address_snapshot=self._address_snapshot(vendor_address)
             if vendor_address
             else None,
-            procurement_requirement_number_snapshot=(
-                requirement_record.requirement_number if requirement_record else None
-            ),
             **contract_snapshot_values(project, loa, zone, division),
             **payload.model_dump(exclude={"lines"}),
         )
@@ -209,83 +169,6 @@ class ProcurementService:
             actor_id, "create", "purchase_order", po.id, new={"grand_total": str(po.grand_total)}
         )
         return await self.repository.get_po(po.id)
-
-    async def transition_requirement(
-        self,
-        requirement_id: UUID,
-        action: str,
-        reason: str,
-        actor_id: UUID,
-        is_super_admin: bool = False,
-    ):
-        record = await self.repository.get_requirement(requirement_id)
-        if record is None:
-            raise AppError(404, "requirement_not_found", "Procurement requirement does not exist.")
-        await self.repository.session.refresh(record, with_for_update=True)
-        transitions = {
-            ("DRAFT", "SUBMIT"): "SUBMITTED",
-            ("SUBMITTED", "APPROVE"): "APPROVED",
-            ("SUBMITTED", "REJECT"): "REJECTED",
-            ("DRAFT", "CANCEL"): "CANCELLED",
-            ("SUBMITTED", "CANCEL"): "CANCELLED",
-            ("APPROVED", "CANCEL"): "CANCELLED",
-        }
-        new_status = transitions.get((record.status, action))
-        if not new_status:
-            raise AppError(
-                409, "invalid_requirement_transition", "Requirement action is not allowed."
-            )
-        if (
-            action == "CANCEL"
-            and record.status == "APPROVED"
-            and await self.repository.requirement_has_live_po(record.id)
-        ):
-            raise AppError(
-                409,
-                "requirement_in_use",
-                "A purchase order is raised against this requirement; cancel that PO first.",
-            )
-        self_approved = action == "APPROVE" and record.requested_by_user_id == actor_id
-        if self_approved and not is_super_admin:
-            raise AppError(
-                403, "self_approval_denied", "The requirement creator cannot approve it."
-            )
-        old = record.status
-        record.status = new_status
-        await self.repository.save(record)
-        self.repository.audit(
-            actor_id,
-            action.lower(),
-            "procurement_requirement",
-            record.id,
-            {"status": old},
-            {"status": new_status, **({"self_approved": True} if self_approved else {})},
-            reason,
-        )
-        return await self.repository.get_requirement(record.id)
-
-    async def update_requirement(
-        self, requirement_id: UUID, payload: RequirementUpdate, actor_id: UUID
-    ):
-        record = await self.repository.get_requirement(requirement_id)
-        if record is None:
-            raise AppError(404, "requirement_not_found", "Procurement requirement does not exist.")
-        if record.status != "DRAFT":
-            raise AppError(409, "requirement_immutable", "Only draft requirements can be edited.")
-        values = payload.model_dump(exclude_unset=True)
-        old = {key: str(getattr(record, key)) if getattr(record, key) else None for key in values}
-        for key, value in values.items():
-            setattr(record, key, value)
-        await self.repository.save(record)
-        self.repository.audit(
-            actor_id,
-            "update",
-            "procurement_requirement",
-            record.id,
-            old,
-            {key: str(value) if value else None for key, value in values.items()},
-        )
-        return await self.repository.get_requirement(record.id)
 
     async def update_po_line(
         self, po_id: UUID, line_id: UUID, payload: PoLineCreate, actor_id: UUID
@@ -461,43 +344,6 @@ class ProcurementService:
                 )
             )
         return result
-
-    async def _validate_requirement(self, requirement, project_id, payload) -> None:
-        if requirement.status != "APPROVED":
-            raise AppError(
-                422, "requirement_not_approved", "The procurement requirement is not approved."
-            )
-        if requirement.project_id != project_id or (
-            requirement.loa_id and requirement.loa_id != payload.loa_id
-        ):
-            raise AppError(
-                422,
-                "requirement_mismatch",
-                "The procurement requirement belongs to a different project or LOA.",
-            )
-        for line in payload.lines:
-            wanted = next(
-                (
-                    r
-                    for r in requirement.lines
-                    if (line.loa_item_id and r.loa_item_id == line.loa_item_id)
-                    or (line.variation_line_id and r.variation_line_id == line.variation_line_id)
-                ),
-                None,
-            )
-            if wanted is None:
-                continue
-            already = await self.repository.requirement_ordered_quantity(
-                requirement.id,
-                loa_item_id=line.loa_item_id,
-                variation_line_id=line.variation_line_id,
-            )
-            if Decimal(already) + line.ordered_quantity > wanted.required_quantity:
-                raise AppError(
-                    422,
-                    "requirement_quantity_exceeded",
-                    "The PO quantity exceeds the quantity required by the requirement.",
-                )
 
     @staticmethod
     def _validate_tax_mode(tax_mode, vendor_gst, organization_gst) -> None:

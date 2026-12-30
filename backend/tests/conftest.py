@@ -52,9 +52,6 @@ async def client(tmp_path) -> AsyncGenerator[AsyncClient]:
                     roles=[super_admin_role],
                 ),
                 NumberingSeries(
-                    document_type="PROCUREMENT_REQUIREMENT", prefix="PR-", next_number=1, padding=6
-                ),
-                NumberingSeries(
                     document_type="PURCHASE_ORDER", prefix="PO-", next_number=1, padding=6
                 ),
                 NumberingSeries(

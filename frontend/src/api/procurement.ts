@@ -1,10 +1,5 @@
 import { apiRequest } from "./client";
 
-export type Requirement = {
-  id: string; requirement_number: string; project_id: string; loa_id?: string;
-  requirement_date: string; required_by_date?: string | null; remarks?: string | null; status: string;
-  lines: Array<{ id: string; line_number?: number; description: string; required_quantity: string; unit_id?: string; loa_item_id?: string | null; variation_line_id?: string | null }>;
-};
 export type PurchaseOrder = {
   id: string; po_number: string; po_date: string; vendor_party_id: string; project_id: string;
   loa_id?: string; tax_mode: string; status: string; subtotal: string; taxable_amount: string;
@@ -23,14 +18,6 @@ export type PurchaseOrder = {
 export type Commitment = { contractual_item_id: string; origin: string; item_number?: string | null; description?: string | null; unit_id?: string | null; hsn_code_id?: string | null;
   approved_quantity: string; committed_quantity: string; remaining_quantity: string };
 
-export const listRequirements = (token: string) =>
-  apiRequest<Requirement[]>("/procurement-requirements", { token });
-export const createRequirement = (token: string, data: Record<string, unknown>) =>
-  apiRequest<Requirement>("/procurement-requirements", { method: "POST", token, body: JSON.stringify(data) });
-export const getRequirement = (token: string, id: string) =>
-  apiRequest<Requirement>(`/procurement-requirements/${id}`, { token });
-export const transitionRequirement = (token: string, id: string, action: string, reason: string) =>
-  apiRequest<Requirement>(`/procurement-requirements/${id}/actions`, { method: "POST", token, body: JSON.stringify({ action, reason }) });
 export const listPurchaseOrders = (token: string) =>
   apiRequest<PurchaseOrder[]>("/purchase-orders", { token });
 export const createPurchaseOrder = (token: string, data: Record<string, unknown>) =>

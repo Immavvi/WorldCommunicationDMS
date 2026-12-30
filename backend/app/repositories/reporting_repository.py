@@ -10,12 +10,11 @@ from app.models.dispatch import SupplyChallan
 from app.models.invoicing import TaxInvoice
 from app.models.master_data import Project
 from app.models.payments import CustomerPayment
-from app.models.procurement import ProcurementRequirement, PurchaseOrder
+from app.models.procurement import PurchaseOrder
 
 MODELS = {
     "projects": Project,
     "variations": LoaVariation,
-    "requirements": ProcurementRequirement,
     "purchase-orders": PurchaseOrder,
     "challans": SupplyChallan,
     "tax-invoices": TaxInvoice,
@@ -25,7 +24,6 @@ MODELS = {
 DATE_FIELDS = {
     "projects": Project.start_date,
     "variations": LoaVariation.variation_date,
-    "requirements": ProcurementRequirement.requirement_date,
     "purchase-orders": PurchaseOrder.po_date,
     "challans": SupplyChallan.challan_date,
     "tax-invoices": TaxInvoice.invoice_date,

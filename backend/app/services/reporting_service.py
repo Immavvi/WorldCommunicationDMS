@@ -11,7 +11,7 @@ from app.models.dispatch import SupplyChallan, SupplyChallanLine
 from app.models.invoicing import TaxInvoice, TaxInvoiceLine
 from app.models.master_data import Loa, Project
 from app.models.payments import CustomerPayment, PaymentAllocation
-from app.models.procurement import ProcurementRequirement, PurchaseOrder, PurchaseOrderLine
+from app.models.procurement import PurchaseOrder, PurchaseOrderLine
 from app.models.vendor_payments import VendorPayment
 from app.repositories.contract_repository import ContractRepository
 from app.repositories.payment_repository import PaymentRepository
@@ -37,10 +37,6 @@ class ReportingService:
                 "active_loas": await r.count(Loa, Loa.is_active.is_(True), Loa.status == "ACTIVE"),
                 "open_variations": await r.count(
                     LoaVariation, LoaVariation.status.in_(("DRAFT", "SUBMITTED"))
-                ),
-                "open_requirements": await r.count(
-                    ProcurementRequirement,
-                    ProcurementRequirement.status.in_(("DRAFT", "SUBMITTED", "APPROVED")),
                 ),
                 "active_purchase_orders": await r.count(
                     PurchaseOrder,
@@ -235,17 +231,6 @@ class ReportingService:
                 ),
                 "created_by": x.created_by_user_id,
                 "decided_by": x.decided_by_user_id,
-            }
-        if name == "requirements":
-            return {
-                "id": x.id,
-                "number": x.requirement_number,
-                "project_id": x.project_id,
-                "loa_id": x.loa_id,
-                "date": x.requirement_date,
-                "required_by": x.required_by_date,
-                "status": x.status,
-                "requested_quantity": sum((line.required_quantity for line in x.lines), Decimal(0)),
             }
         if name == "purchase-orders":
             return {

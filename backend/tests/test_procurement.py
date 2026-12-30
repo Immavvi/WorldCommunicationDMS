@@ -171,30 +171,10 @@ def po_payload(data, quantity="40", tax_mode="INTRA_STATE"):
 
 
 @pytest.mark.asyncio
-async def test_requirement_po_totals_numbering_snapshots_and_workflow(client: AsyncClient):
+async def test_po_totals_numbering_snapshots_and_workflow(client: AsyncClient):
     admin = await login(client, "admin@example.com", "admin-user-password")
     super_admin = await login(client, "superadmin@example.com", "super-admin-password")
     data = await foundation(client, admin)
-    requirement = await client.post(
-        "/api/v1/procurement-requirements",
-        json={
-            "project_id": data["project"]["id"],
-            "loa_id": data["loa"]["id"],
-            "requirement_date": "2026-08-24",
-            "lines": [
-                {
-                    "description": "Required item",
-                    "unit_id": data["unit"]["id"],
-                    "required_quantity": "100",
-                    "loa_item_id": data["item"]["id"],
-                }
-            ],
-        },
-        headers=auth(admin),
-    )
-    assert requirement.status_code == 201, requirement.text
-    assert requirement.json()["requirement_number"] == "PR-000001"
-
     first = await client.post("/api/v1/purchase-orders", json=po_payload(data), headers=auth(admin))
     assert first.status_code == 201, first.text
     po = first.json()
@@ -692,61 +672,9 @@ async def test_super_admin_can_approve_their_own_purchase_order(client: AsyncCli
 
 
 @pytest.mark.asyncio
-async def test_requirement_self_approval_and_po_against_requirement_and_unit_rules(
-    client: AsyncClient,
-):
+async def test_po_unit_must_match_the_contract_item(client: AsyncClient):
     admin = await login(client, "admin@example.com", "admin-user-password")
-    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
     data = await foundation(client, admin)
-    requirement = (
-        await client.post(
-            "/api/v1/procurement-requirements",
-            json={
-                "project_id": data["project"]["id"],
-                "loa_id": data["loa"]["id"],
-                "requirement_date": "2026-08-24",
-                "lines": [
-                    {
-                        "description": "Required item",
-                        "unit_id": data["unit"]["id"],
-                        "required_quantity": "50",
-                        "loa_item_id": data["item"]["id"],
-                    }
-                ],
-            },
-            headers=auth(admin),
-        )
-    ).json()
-    url = f"/api/v1/procurement-requirements/{requirement['id']}/actions"
-    submit = await client.post(url, json={"action": "SUBMIT", "reason": "t"}, headers=auth(admin))
-    assert submit.status_code == 200, submit.text
-    denied = await client.post(url, json={"action": "APPROVE", "reason": "t"}, headers=auth(admin))
-    assert denied.status_code == 403
-
-    body = po_payload(data, quantity="10")
-    body["procurement_requirement_id"] = requirement["id"]
-    unapproved = await client.post("/api/v1/purchase-orders", json=body, headers=auth(admin))
-    assert unapproved.status_code == 422
-    assert unapproved.json()["error"]["code"] == "requirement_not_approved"
-
-    approved = await client.post(
-        url, json={"action": "APPROVE", "reason": "t"}, headers=auth(super_admin)
-    )
-    assert approved.status_code == 200, approved.text
-    too_many = po_payload(data, quantity="60")
-    too_many["procurement_requirement_id"] = requirement["id"]
-    over = await client.post("/api/v1/purchase-orders", json=too_many, headers=auth(admin))
-    assert over.status_code == 422
-    assert over.json()["error"]["code"] == "requirement_quantity_exceeded"
-    ok = await client.post("/api/v1/purchase-orders", json=body, headers=auth(admin))
-    assert ok.status_code == 201, ok.text
-    # an approved requirement that a live PO uses cannot be cancelled
-    blocked = await client.post(
-        url, json={"action": "CANCEL", "reason": "no longer needed"}, headers=auth(admin)
-    )
-    assert blocked.status_code == 409
-    assert blocked.json()["error"]["code"] == "requirement_in_use"
-
     metre = await master(
         client, admin, "units", {"code": "MTR-P5", "name": "Metre P5", "symbol": "m"}
     )
@@ -778,40 +706,6 @@ async def test_fractional_quantity_refused_for_a_whole_number_unit(client: Async
     )
     assert refused.status_code == 422
     assert refused.json()["error"]["code"] == "quantity_decimals"
-
-
-@pytest.mark.asyncio
-async def test_unused_approved_requirement_can_be_cancelled_with_a_reason(client: AsyncClient):
-    admin = await login(client, "admin@example.com", "admin-user-password")
-    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
-    data = await foundation(client, admin)
-    requirement = (
-        await client.post(
-            "/api/v1/procurement-requirements",
-            json={
-                "project_id": data["project"]["id"],
-                "loa_id": data["loa"]["id"],
-                "requirement_date": "2026-08-24",
-                "lines": [
-                    {
-                        "description": "Item",
-                        "unit_id": data["unit"]["id"],
-                        "required_quantity": "5",
-                        "loa_item_id": data["item"]["id"],
-                    }
-                ],
-            },
-            headers=auth(admin),
-        )
-    ).json()
-    url = f"/api/v1/procurement-requirements/{requirement['id']}/actions"
-    for action, token in (("SUBMIT", admin), ("APPROVE", super_admin)):
-        step = await client.post(url, json={"action": action, "reason": "t"}, headers=auth(token))
-        assert step.status_code == 200, step.text
-    cancelled = await client.post(
-        url, json={"action": "CANCEL", "reason": "ordered elsewhere"}, headers=auth(admin)
-    )
-    assert cancelled.status_code == 200 and cancelled.json()["status"] == "CANCELLED"
 
 
 @pytest.mark.asyncio

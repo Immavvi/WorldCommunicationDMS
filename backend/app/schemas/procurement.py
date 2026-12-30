@@ -5,62 +5,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
-class RequirementLineCreate(BaseModel):
-    product_id: UUID | None = None
-    product_model_id: UUID | None = None
-    description: str = Field(min_length=1, max_length=2000)
-    hsn_code_id: UUID | None = None
-    unit_id: UUID
-    required_quantity: Decimal = Field(gt=0, max_digits=18, decimal_places=4)
-    loa_item_id: UUID | None = None
-    variation_line_id: UUID | None = None
-    remarks: str | None = Field(default=None, max_length=1000)
-
-    @model_validator(mode="after")
-    def one_contract_source(self):
-        if self.loa_item_id and self.variation_line_id:
-            raise ValueError("Only one contractual source may be selected.")
-        return self
-
-
-class RequirementCreate(BaseModel):
-    project_id: UUID
-    loa_id: UUID | None = None
-    requirement_date: date
-    required_by_date: date | None = None
-    remarks: str | None = Field(default=None, max_length=2000)
-    lines: list[RequirementLineCreate] = Field(min_length=1)
-
-
-class RequirementUpdate(BaseModel):
-    required_by_date: date | None = None
-    remarks: str | None = Field(default=None, max_length=2000)
-
-
-class RequirementLineResponse(RequirementLineCreate):
-    model_config = ConfigDict(from_attributes=True)
-    id: UUID
-    line_number: int
-
-
-class RequirementResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-    id: UUID
-    requirement_number: str
-    project_id: UUID
-    loa_id: UUID | None
-    requested_by_user_id: UUID
-    requirement_date: date
-    required_by_date: date | None
-    remarks: str | None
-    status: str
-    created_at: datetime
-    updated_at: datetime
-    lines: list[RequirementLineResponse]
-
-
 class PoLineCreate(BaseModel):
-    requirement_line_id: UUID | None = None
     product_id: UUID | None = None
     product_model_id: UUID | None = None
     description: str = Field(min_length=1, max_length=2000)
@@ -97,7 +42,6 @@ class PurchaseOrderCreate(BaseModel):
     vendor_party_id: UUID
     project_id: UUID
     loa_id: UUID | None = None
-    procurement_requirement_id: UUID | None = None
     organization_id: UUID
     billing_organization_address_id: UUID
     ship_to_organization_address_id: UUID | None = None
@@ -132,7 +76,6 @@ class PoLineResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
     line_number: int
-    requirement_line_id: UUID | None
     product_id: UUID | None
     product_model_id: UUID | None
     description: str
@@ -167,7 +110,6 @@ class PurchaseOrderResponse(BaseModel):
     vendor_party_id: UUID
     project_id: UUID
     loa_id: UUID | None
-    procurement_requirement_id: UUID | None
     organization_id: UUID
     billing_organization_address_id: UUID
     ship_to_organization_address_id: UUID | None
@@ -204,7 +146,6 @@ class PurchaseOrderResponse(BaseModel):
     loa_date_snapshot: date | None
     railway_zone_snapshot: str | None
     railway_division_snapshot: str | None
-    procurement_requirement_number_snapshot: str | None
     vendor_gstin_snapshot: str | None
     vendor_address_snapshot: dict | None
     created_by_user_id: UUID

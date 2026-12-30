@@ -183,10 +183,6 @@ def purchase_order(record):
                 ("RAILWAY DIVISION", getattr(record, "railway_division_snapshot", None)),
                 _railway_gstin_cell(record, "railway_gst_snapshot"),
                 ("CONTRACT / TENDER REFERENCE", getattr(record, "contract_reference", None)),
-                (
-                    "PROCUREMENT REQUIREMENT REFERENCE",
-                    getattr(record, "procurement_requirement_number_snapshot", None),
-                ),
                 ("DELIVERY DATE", str(record.delivery_date) if record.delivery_date else None),
                 ("DELIVERY TERMS", getattr(record, "delivery_terms", None)),
             ]

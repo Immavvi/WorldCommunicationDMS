@@ -73,7 +73,6 @@ Supporting systems include:
 
 ### Procurement
 
-- Procurement Requirements
 - Purchase Orders
 - PO Lines
 
@@ -311,7 +310,7 @@ npm run build
   bank and payment details, versioned Terms & Conditions, and Project/LOA references
 - Phase 04 LOA and contract management: Project/LOA records, immutable original contract items,
   controlled positive and negative variations, and derived current-approved positions
-- Phase 05 procurement and Purchase Orders: centralized numbering, requirements, contract-linked
+- Phase 05 procurement and Purchase Orders: centralized numbering, contract-linked
   PO commitments, GST calculations, commercial snapshots, and controlled approval/issue workflow
 - Phase 14 customer payments: centralized `RCT-` receipt numbering, customer and bank
   snapshots, draft allocation, protected confirmation/reversal, partial and multi-invoice

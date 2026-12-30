@@ -105,7 +105,6 @@ def _sample_identity(kind):
                 "Eastern Railway Network Upgrade / ER/LOA/2026/004",
             ),
             ("RAILWAY DIVISION", "Howrah"),
-            ("PROCUREMENT REQUIREMENT REFERENCE", "PR-000014"),
         ],
         "tax_invoice": [
             (
@@ -318,7 +317,6 @@ def test_purchase_order_adapter_uses_vendor_and_preserved_oem_model_snapshots():
         po_date="2026-08-28",
         project_id=uuid4(),
         loa_id=uuid4(),
-        procurement_requirement_id=uuid4(),
         delivery_date="2026-09-30",
         status="ISSUED",
         organization_snapshot={"legal_name": "World Communication"},

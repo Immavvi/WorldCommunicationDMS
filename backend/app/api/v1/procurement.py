@@ -15,9 +15,6 @@ from app.schemas.procurement import (
     PoLineCreate,
     PurchaseOrderCreate,
     PurchaseOrderResponse,
-    RequirementCreate,
-    RequirementResponse,
-    RequirementUpdate,
     WorkflowAction,
 )
 from app.services.bootstrap_service import ADMIN_ROLE, SUPER_ADMIN_ROLE
@@ -31,57 +28,6 @@ Manager = Depends(require_roles(SUPER_ADMIN_ROLE, ADMIN_ROLE))
 def get_service(session: AsyncSession = DB_SESSION) -> ProcurementService:
     return ProcurementService(
         ProcurementRepository(session), ContractService(ContractRepository(session))
-    )
-
-
-@router.get("/procurement-requirements", response_model=list[RequirementResponse])
-async def list_requirements(_: User = Manager, service: ProcurementService = Depends(get_service)):
-    return await service.repository.list_requirements()
-
-
-@router.post(
-    "/procurement-requirements",
-    response_model=RequirementResponse,
-    status_code=status.HTTP_201_CREATED,
-)
-async def create_requirement(
-    payload: RequirementCreate,
-    user: User = Manager,
-    service: ProcurementService = Depends(get_service),
-):
-    return await service.create_requirement(payload, user.id)
-
-
-@router.get("/procurement-requirements/{record_id}", response_model=RequirementResponse)
-async def get_requirement(
-    record_id: UUID, _: User = Manager, service: ProcurementService = Depends(get_service)
-):
-    record = await service.repository.get_requirement(record_id)
-    if record is None:
-        raise AppError(404, "requirement_not_found", "Procurement requirement does not exist.")
-    return record
-
-
-@router.patch("/procurement-requirements/{record_id}", response_model=RequirementResponse)
-async def update_requirement(
-    record_id: UUID,
-    payload: RequirementUpdate,
-    user: User = Manager,
-    service: ProcurementService = Depends(get_service),
-):
-    return await service.update_requirement(record_id, payload, user.id)
-
-
-@router.post("/procurement-requirements/{record_id}/actions", response_model=RequirementResponse)
-async def requirement_action(
-    record_id: UUID,
-    payload: WorkflowAction,
-    user: User = Manager,
-    service: ProcurementService = Depends(get_service),
-):
-    is_super_admin = any(role.name == SUPER_ADMIN_ROLE for role in user.roles)
-    return await service.transition_requirement(
-        record_id, payload.action, payload.reason, user.id, is_super_admin
     )
 
 

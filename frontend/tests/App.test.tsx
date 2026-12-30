@@ -83,12 +83,10 @@ vi.mock("../src/api/masterData", () => ({
 }));
 
 vi.mock("../src/api/procurement", () => ({
-  listRequirements: vi.fn().mockResolvedValue([]),
   listPurchaseOrders: vi.fn().mockResolvedValue([]),
-  createRequirement: vi.fn(), createPurchaseOrder: vi.fn(), transitionPurchaseOrder: vi.fn(),
+  createPurchaseOrder: vi.fn(), transitionPurchaseOrder: vi.fn(),
   updatePurchaseOrderLine: vi.fn(),
-  getCommitments: vi.fn().mockResolvedValue([]), transitionRequirement: vi.fn(),
-  getRequirement: vi.fn().mockResolvedValue({ id: "pr-1", requirement_number: "PR-000001", status: "DRAFT", lines: [] }),
+  getCommitments: vi.fn().mockResolvedValue([]),
   getPurchaseOrder: vi.fn().mockResolvedValue({ id: "po-1", po_number: "PO-000001", status: "SUBMITTED", vendor_snapshot: { legal_name: "Vendor" }, shipping_address_snapshot: { address_line_1: "Warehouse" }, lines: [], grand_total: "100.00" }),
 }));
 
@@ -676,7 +674,9 @@ test("shows the labelled purchase order form to an ADMIN", async () => {
   expect(screen.getByRole("combobox", { name: "Vendor" })).toBeInTheDocument();
   expect(screen.queryByRole("textbox", { name: "Search vendors" })).not.toBeInTheDocument();
   expect(screen.getByText("Special instructions")).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "Procurement" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Create Purchase Order" })).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Procurement" })).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("Procurement requirement")).not.toBeInTheDocument();
 });
 
 test("shows SUPER-ADMIN PO approval controls", async () => {

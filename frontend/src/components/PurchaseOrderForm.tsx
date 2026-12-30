@@ -11,7 +11,6 @@ export type PoFormLookups = {
   vendors: MasterRecord[]; organizations: MasterRecord[]; addresses: MasterRecord[]; units: MasterRecord[];
   paymentTerms: MasterRecord[]; termsVersions: TermsVersion[]; projects: Project[]; loas: Loa[];
   hsnCodes?: MasterRecord[]; catalogue?: { models: MasterRecord[]; makes: MasterRecord[]; parties: MasterRecord[]; categories: MasterRecord[]; prices: Record<string, string> };
-  requirements?: { id: string; requirement_number: string; project_id: string; status: string }[];
 };
 type Row = { modelId: string; description: string; model: string; unit_id: string; quantity: string; rate: string; source: string; hsn: string; discount: string };
 const blankRow = (unit: string): Row => ({ modelId: "", description: "", model: "", unit_id: unit, quantity: "", rate: "", source: "", hsn: "", discount: "" });
@@ -27,11 +26,9 @@ export function PurchaseOrderForm({ lookups, onCreate, onAddressAdded }: { looku
   const catalogueModels = (catalogue?.models ?? []).filter((m) => m.is_active);
   const makeName = (makeId: string) => { const make = catalogue?.makes.find((m) => m.id === makeId); return String(catalogue?.parties.find((p) => p.id === make?.data.party_id)?.data.legal_name ?? "—"); };
   const makeIds = [...new Set(catalogueModels.map((m) => String(m.data.oem_profile_id)))];
-  const [requirementId, setRequirementId] = useState("");
   const [vendorId, setVendorId] = useState("");
   const [loaId, setLoaId] = useState("");
   const [projectId, setProjectId] = useState("");
-  const requirements = (lookups.requirements ?? []).filter((r) => r.status === "APPROVED" && (!projectId || r.project_id === projectId));
   const [rows, setRows] = useState<Row[]>([blankRow("")]);
   const [taxMode, setTaxMode] = useState("INTER_STATE");
   const [courier, setCourier] = useState("");
@@ -105,7 +102,7 @@ export function PurchaseOrderForm({ lookups, onCreate, onAddressAdded }: { looku
     try {
       const saved = await onCreate({
         po_date: d.get("po_date"), delivery_date: d.get("delivery_date") || undefined, delivery_terms: d.get("delivery_terms") || undefined,
-        vendor_party_id: vendorId, project_id: projectId, loa_id: loaId || undefined, procurement_requirement_id: requirementId || undefined,
+        vendor_party_id: vendorId, project_id: projectId, loa_id: loaId || undefined,
         organization_id: d.get("organization_id"), billing_organization_address_id: d.get("billing_id"), ship_to_organization_address_id: shipId || d.get("shipping_id"),
         payment_term_id: d.get("payment_term_id") || undefined, terms_version_id: d.get("terms_version_id") || undefined,
         special_instructions: d.get("special_instructions") || undefined, tax_mode: taxMode,
@@ -118,7 +115,7 @@ export function PurchaseOrderForm({ lookups, onCreate, onAddressAdded }: { looku
         }),
       });
       if (saved === false) return; // keep everything the user typed when saving fails
-      form.reset(); setVendorId(""); setLoaId(""); setProjectId(""); setRequirementId(""); setRows([blankRow(units[0]?.id ?? "")]); setCourier("");
+      form.reset(); setVendorId(""); setLoaId(""); setProjectId(""); setRows([blankRow(units[0]?.id ?? "")]); setCourier("");
     } finally { setBusy(false); }
   }
 
@@ -128,7 +125,6 @@ export function PurchaseOrderForm({ lookups, onCreate, onAddressAdded }: { looku
       <FormField label="PO date *"><input name="po_date" type="date" required defaultValue={todayLocal()} /></FormField>
       <FormField label="Delivery due date"><input name="delivery_date" type="date" /></FormField>
       <FormField label="Payment terms"><select name="payment_term_id" defaultValue=""><option value="">— Select —</option>{paymentTerms.map((x) => <option value={x.id} key={x.id}>{label(x)}</option>)}</select></FormField>
-      <FormField label="Procurement requirement" hint="Optional; approved requirements of the project"><select aria-label="Procurement requirement" value={requirementId} onChange={(e) => setRequirementId(e.target.value)}><option value="">— None —</option>{requirements.map((x) => <option value={x.id} key={x.id}>{x.requirement_number}</option>)}</select></FormField>
       <FormField label="Delivery terms" hint="e.g. Ex-Works, FOR Destination"><input name="delivery_terms" maxLength={200} placeholder="Ex-Works" /></FormField>
       <FormField label="Currency"><input value="INR" disabled readOnly /></FormField>
     </FormSection>

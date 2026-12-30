@@ -177,7 +177,6 @@ Important entities include:
 - LOA items
 - Variations
 - Variation lines
-- Procurement requirements
 - Purchase Orders
 - Purchase Order lines
 - Dispatches
@@ -960,7 +959,6 @@ Where applicable, include:
 - Ship-To / Delivery address
 - Project / Work reference
 - LOA reference and date
-- Procurement requirement reference
 - OEM / Make
 - Model / Part Number
 - HSN

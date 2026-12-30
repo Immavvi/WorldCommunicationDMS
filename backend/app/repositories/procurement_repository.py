@@ -21,8 +21,6 @@ from app.models.master_data import (
 )
 from app.models.procurement import (
     NumberingSeries,
-    ProcurementRequirement,
-    ProcurementRequirementLine,
     PurchaseOrder,
     PurchaseOrderLine,
 )
@@ -49,21 +47,6 @@ class ProcurementRepository:
         self.session.add(record)
         await self.session.flush()
         return record
-
-    async def get_requirement(self, record_id: UUID):
-        return await self.session.scalar(
-            select(ProcurementRequirement)
-            .options(selectinload(ProcurementRequirement.lines))
-            .where(ProcurementRequirement.id == record_id)
-        )
-
-    async def list_requirements(self):
-        result = await self.session.scalars(
-            select(ProcurementRequirement)
-            .options(selectinload(ProcurementRequirement.lines))
-            .order_by(ProcurementRequirement.created_at.desc())
-        )
-        return list(result.unique())
 
     async def get_po(self, record_id: UUID):
         return await self.session.scalar(
@@ -136,36 +119,6 @@ class ProcurementRepository:
             )
         )
 
-    async def requirement_has_live_po(self, requirement_id: UUID) -> bool:
-        return (
-            await self.session.scalar(
-                select(func.count())
-                .select_from(PurchaseOrder)
-                .where(
-                    PurchaseOrder.procurement_requirement_id == requirement_id,
-                    PurchaseOrder.status.notin_(("REJECTED", "CANCELLED")),
-                )
-            )
-        ) > 0
-
-    async def requirement_ordered_quantity(
-        self, requirement_id: UUID, *, loa_item_id, variation_line_id
-    ):
-        """Quantity already placed on live POs against one requirement line's contract source."""
-        statement = (
-            select(func.coalesce(func.sum(PurchaseOrderLine.ordered_quantity), 0))
-            .join(PurchaseOrder)
-            .where(
-                PurchaseOrder.procurement_requirement_id == requirement_id,
-                PurchaseOrder.status.notin_(("REJECTED", "CANCELLED")),
-            )
-        )
-        if loa_item_id:
-            statement = statement.where(PurchaseOrderLine.loa_item_id == loa_item_id)
-        else:
-            statement = statement.where(PurchaseOrderLine.variation_line_id == variation_line_id)
-        return await self.session.scalar(statement)
-
     async def committed_quantity(
         self,
         *,
@@ -226,5 +179,4 @@ MASTER_MODELS = {
     "product": Product,
     "unit": UnitOfMeasure,
     "hsn": HsnCode,
-    "requirement_line": ProcurementRequirementLine,
 }

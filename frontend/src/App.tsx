@@ -14,13 +14,10 @@ import { LoaDetailPage } from "./pages/LoaDetailPage";
 import { LoaImportReviewPage } from "./pages/LoaImportReviewPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
 import { SupplyChallanRegisterPage } from "./pages/SupplyChallanRegisterPage";
-import { ProcurementRegisterPage } from "./pages/ProcurementRegisterPage";
 import { TaxInvoiceRegisterPage } from "./pages/TaxInvoiceRegisterPage";
-import { ProcurementPage } from "./pages/ProcurementPage";
 import { CreatePurchaseOrderPage } from "./pages/CreatePurchaseOrderPage";
 import { PurchaseOrdersPage } from "./pages/PurchaseOrdersPage";
 import { PurchaseOrderDetailPage } from "./pages/PurchaseOrderDetailPage";
-import { RequirementDetailPage } from "./pages/RequirementDetailPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { ReportsPage } from "./pages/ReportsPage";
 import { UsersPage } from "./pages/UsersPage";
@@ -58,14 +55,11 @@ export default function App() {
               <Route path="/projects" element={<ProjectsPage />} />
               <Route path="/loas/:loaId" element={<LoaDetailPage />} />
               <Route path="/loa-imports/:importId" element={<LoaImportReviewPage />} />
-              <Route path="/procurement" element={<ProcurementPage />} />
               <Route path="/supply-challan-register" element={<SupplyChallanRegisterPage />} />
-              <Route path="/procurement-register" element={<ProcurementRegisterPage />} />
               <Route path="/tax-invoice-register" element={<TaxInvoiceRegisterPage />} />
               <Route path="/purchase-orders" element={<PurchaseOrdersPage />} />
               <Route path="/purchase-orders/new" element={<CreatePurchaseOrderPage />} />
               <Route path="/purchase-orders/:poId" element={<PurchaseOrderDetailPage />} />
-              <Route path="/procurement-requirements/:requirementId" element={<RequirementDetailPage />} />
               <Route path="/alerts" element={<AlertsPage />} />
               <Route path="/payments" element={<PaymentsPage />} />
               <Route path="/project-costs" element={<ProjectCostsPage />} />
