@@ -1,0 +1,143 @@
+/* WCDMS theme — modern light. Loaded after index.css; this layer owns the look.
+   Stage 1: tokens, shell (sidebar + header), page headers, cards, buttons, tables, inputs, dashboard. */
+:root {
+  --ivory: #f6f5f3;
+  --paper: #ffffff;
+  --cream: #f3efe9;
+  --line: #e9e5df;
+  --espresso: #2b1709;
+  --brown: #6b3a14;
+  --tan: #b98a3e;
+  --muted: #6f6a64;
+  --ink: #1d1a17;
+  --accent: #8a5a1f;
+  --accent-soft: #f6ede0;
+  --radius: 12px;
+  --shadow-sm: 0 1px 2px rgba(29, 20, 10, .05), 0 1px 1px rgba(29, 20, 10, .03);
+  --shadow-md: 0 6px 20px rgba(29, 20, 10, .08);
+  --ring: 0 0 0 3px rgba(185, 138, 62, .25);
+  --header: 68px;
+  --sidebar: 256px;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+body { background: var(--ivory); color: var(--ink); font-size: 14px; }
+
+/* ---------- Shell ---------- */
+body .app-sidebar { background: #fff; border-right: 1px solid var(--line); }
+body .app-header { height: var(--header); background: rgba(255, 255, 255, .85); backdrop-filter: saturate(1.4) blur(10px); border-bottom: 1px solid var(--line); }
+body .app-header h1 { font-size: 13px; font-weight: 600; letter-spacing: .14em; color: var(--muted); text-transform: uppercase; }
+body .app-content { padding: 28px 36px 40px; max-width: 1560px; }
+body .nav-heading { margin: 14px 14px 6px; color: #9b948b; font-size: 10px; letter-spacing: .14em; }
+body .nav-group + .nav-group { border-top: 0; }
+body .sidebar-nav { padding: 8px 12px 16px !important; }
+body .sidebar-nav a { min-height: 38px !important; margin: 2px 0; border-radius: 9px; color: #3d3731; font-size: 13.5px; font-weight: 500; }
+body .sidebar-nav a svg { width: 18px !important; height: 18px !important; color: #8f877d !important; }
+body .sidebar-nav a:not(.active):hover { background: #f5f2ee !important; }
+body .sidebar-nav a.active { background: var(--accent-soft) !important; color: var(--brown) !important; font-weight: 600; }
+body .sidebar-nav a.active svg { color: var(--accent) !important; }
+body .sidebar-nav a.active:before { left: -12px; top: 9px; bottom: 9px; width: 3px; background: var(--accent); }
+
+/* ---------- Page headers: clean, no banner ---------- */
+body .app-content .page-heading,
+body .app-content .dashboard-greeting {
+  background: none; color: var(--ink); padding: 4px 2px 18px; border-radius: 0; margin: 0 0 6px;
+  border-bottom: 1px solid var(--line); overflow: visible;
+}
+body .app-content .page-heading:after,
+body .app-content .dashboard-greeting:after { display: none; }
+body .app-content .page-heading p { color: var(--accent); font-size: 11px; font-weight: 700; letter-spacing: .16em; }
+body .app-content .page-heading h1 { color: var(--ink); font-size: 26px; font-weight: 650; letter-spacing: -.02em; }
+body .app-content .page-heading span,
+body .app-content .receivables-page .page-heading span,
+body .app-content .organization-settings .page-heading span { color: var(--muted); font-size: 13.5px; max-width: 760px; }
+body .app-content .dashboard-greeting h2 { color: var(--ink); font-size: 26px; font-weight: 650; letter-spacing: -.02em; }
+body .app-content .dashboard-greeting p { color: var(--muted); font-size: 14px; }
+body .app-content .dashboard-greeting .date-card { background: #fff; border: 1px solid var(--line); color: var(--ink); box-shadow: var(--shadow-sm); }
+body .app-content .dashboard-greeting .date-card span { color: var(--ink); }
+
+/* ---------- Cards / panels ---------- */
+body .panel, body .metric-card, body .wcdms-card, body .po-card, body .rm-card, body .sc-section, body .report-category {
+  background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-sm);
+}
+body .metric-card { min-height: 112px; padding: 18px 20px; gap: 16px; }
+body .metric-card:hover { box-shadow: var(--shadow-md); transform: translateY(-2px); }
+body .metric-icon { flex: 0 0 48px; height: 48px; border-radius: 12px; background: var(--accent-soft); color: var(--accent); }
+body .metric-icon svg { width: 24px; height: 24px; }
+body .metric-body { height: auto; gap: 4px; }
+body .metric-body > span { color: var(--muted); font-size: 12.5px; font-weight: 600; }
+body .metric-body strong { color: var(--ink); font-size: 30px; font-weight: 650; letter-spacing: -.02em; }
+body .metric-body small { color: var(--accent); font-size: 12px; font-weight: 600; margin-top: 6px; }
+body .panel h3 { color: var(--ink); font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; padding: 16px 18px 10px; }
+body .panel-title a { color: var(--accent); font-size: 12px; font-weight: 600; padding-right: 18px; }
+
+/* ---------- Buttons ---------- */
+body .button-primary, body .button-secondary, body .alert-actions button, body .table-action {
+  border-radius: 9px; min-height: 36px; padding: 0 16px; font-size: 13px; font-weight: 600; letter-spacing: 0;
+  transition: background .15s, box-shadow .15s, border-color .15s, transform .05s;
+}
+body .button-primary { background: var(--brown) !important; border-color: var(--brown); color: #fff !important; box-shadow: 0 1px 2px rgba(60, 30, 8, .25); }
+body .button-primary:hover:not(:disabled) { background: #55300f !important; }
+body .button-primary:active:not(:disabled) { transform: translateY(1px); }
+body .button-primary:disabled { opacity: .5; cursor: not-allowed; }
+body .button-secondary, body .alert-actions button, body .table-action { background: #fff !important; color: #3d3731 !important; border: 1px solid #ddd7ce; box-shadow: var(--shadow-sm); }
+body .button-secondary:hover, body .table-action:hover { background: #faf8f5 !important; border-color: #cdc5b9; }
+body .button-primary:focus-visible, body .button-secondary:focus-visible, body a:focus-visible, body button:focus-visible { outline: none; box-shadow: var(--ring); }
+body button.danger { border-radius: 9px; }
+
+/* ---------- Inputs ---------- */
+body input:not([type=checkbox]):not([type=radio]):not([type=file]), body select, body textarea {
+  border: 1px solid #ddd7ce; border-radius: 9px; background: #fff; color: var(--ink); min-height: 38px; padding: 0 12px; font-size: 14px;
+  transition: border-color .15s, box-shadow .15s;
+}
+body textarea { padding: 10px 12px; }
+body input:not([type=checkbox]):not([type=radio]):not([type=file]):focus, body select:focus, body textarea:focus { outline: none; border-color: var(--tan); box-shadow: var(--ring); }
+body label { color: #4a443d; font-weight: 600; }
+
+/* ---------- Tables ---------- */
+body .module-page thead th, body .contract-table thead th, body .alerts-page th, body .reports-page th, body .receivables-page th,
+body .po-items th, body .loa-d-table thead th, body .boq-table thead th, body .panel th, body .catalogue-table th {
+  background: #f7f5f2 !important; color: #6f6a64 !important; font-size: 11px !important; font-weight: 700; letter-spacing: .08em;
+  text-transform: uppercase; border-bottom: 1px solid var(--line); padding: 11px 14px;
+}
+body table td { border-top: 1px solid #f0ece6; font-size: 13.5px; color: var(--ink); }
+body tbody tr:hover td { background: #fbfaf8; }
+body .table-container, body .table-scroll { border-radius: var(--radius); }
+body .panel table { font-size: 13px; }
+body .panel th { padding: 11px 18px; }
+body .panel td { padding: 13px 18px; border-top: 1px solid #f0ece6; }
+
+/* ---------- Status pills / chips ---------- */
+body .rm-status, body .status-badge { border-radius: 99px; font-weight: 600; }
+
+/* ---------- Dashboard finance ---------- */
+body .fin-tile { border-radius: 12px; border-color: var(--line); background: #fff; box-shadow: var(--shadow-sm); }
+body .fin-tile strong { font-size: 20px; }
+body .fin-title span { color: var(--muted); }
+body .fin-bar { height: 7px; background: #efebe5; }
+
+/* ---------- Brand, footer, metric grid ---------- */
+body .brand { background: #fff !important; border-bottom: 1px solid var(--line); }
+body .app-footer { background: transparent; border-top: 1px solid var(--line); color: var(--muted); }
+body .metric-grid { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+
+/* ---------- Registers, forms (override older warm panels) ---------- */
+body .app-content tbody tr { background: transparent !important; }
+body .app-content tbody tr:hover td { background: #fbfaf8; }
+body .contract-register, body .register-card { border-color: var(--line); border-radius: var(--radius); box-shadow: var(--shadow-sm); background: var(--paper); }
+body .contract-register > header { background: #fff; border-bottom: 1px solid var(--line); padding: 16px 20px; }
+body .contract-register > header h2 { font-size: 16px; font-weight: 650; }
+body .contract-register header input { height: 38px; border: 1px solid #ddd7ce; border-radius: 9px; background: #fff; font-size: 13px; }
+body .contract-register .zone-tab { border-color: var(--line); background: #fff; color: #3d3731; letter-spacing: 0; font-weight: 600; font-size: 13px; }
+body .contract-register .zone-tab.active { background: var(--brown); border-color: var(--brown); color: #fff; }
+body .sc-form { background: var(--paper) !important; border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; box-shadow: var(--shadow-sm); }
+body .sc-form > h2 { border-left: 0; padding-left: 0; color: var(--ink); font-size: 17px; font-weight: 650; }
+body .sc-section { background: #fff; border: 1px solid var(--line); border-radius: 10px; }
+body .sc-section > legend { color: var(--accent); font-size: 11px; letter-spacing: .12em; }
+body .sc-field { color: var(--muted); font-size: 11px; letter-spacing: .08em; }
+body .sc-form select, body .sc-form input:not([type=checkbox]):not([type=radio]), body .sc-form textarea { background: #fff; }
+body .sc-readonly { background: #f7f5f2; border-radius: 9px; border: 1px solid var(--line); color: var(--ink); }
+body .brand { background: #f7f0e5 !important; }
+body .sc-field select, body .sc-field input:not([type=checkbox]):not([type=radio]), body .register-card input, body .rm-toolbar input, body .contract-register input { background: #fff; border-color: #ddd7ce; border-radius: 9px; }
+body .catalogue-table .cat-make td, body .catalogue-table .cat-make { background: #3a1f0b !important; color: #fff; font-size: 12px; letter-spacing: .06em; }
+body .catalogue-table .cat-type td, body .catalogue-table .cat-type { background: var(--accent-soft) !important; color: var(--brown); }
