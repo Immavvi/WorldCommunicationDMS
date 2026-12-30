@@ -6,6 +6,7 @@ from app.models.master_data import BankAccount, Organization, Party
 from app.models.payments import CustomerPayment, PaymentAllocation
 from app.repositories.payment_repository import PaymentRepository
 from app.repositories.procurement_repository import ProcurementRepository
+from app.schemas.payments import AllocationCreate, PaymentAction, PaymentCreate
 
 MONEY = Decimal("0.01")
 ELECTRONIC_MODES = {"BANK_TRANSFER", "NEFT", "RTGS", "IMPS", "UPI", "CHEQUE"}
@@ -58,6 +59,61 @@ class PaymentService:
             new={"amount_received": str(payment.amount_received)},
         )
         return await self.response(payment.id)
+
+    async def record_for_invoice(
+        self, invoice_id, payload, actor_id, is_super_admin: bool = False
+    ):
+        """Receipt + allocation (+ confirmation for a SUPER-ADMIN) in one request.
+
+        Uses the same create / allocate / confirm steps as the Payments page, so every check
+        and audit entry is identical. A failure at any step rolls the whole request back, so
+        no half-recorded receipt is left behind. An ADMIN leaves it as a draft for confirmation.
+        """
+        invoice = await self.repository.invoice(invoice_id)
+        if invoice is None or invoice.status != "ISSUED":
+            raise AppError(
+                422, "invoice_not_receivable", "Only issued Tax Invoices are receivable."
+            )
+        position = await self._position(invoice)
+        amount = payload.amount_received or position["outstanding_amount"]
+        if amount <= 0:
+            raise AppError(409, "invoice_already_paid", "This invoice has nothing outstanding.")
+        if amount > position["outstanding_amount"]:
+            raise AppError(
+                409,
+                "invoice_overallocated",
+                "The amount is more than the invoice's outstanding balance.",
+            )
+        created = await self.create(
+            PaymentCreate(
+                customer_party_id=invoice.customer_party_id,
+                organization_id=invoice.organization_id,
+                bank_account_id=invoice.bank_account_id,
+                amount_received=amount,
+                **payload.model_dump(exclude={"amount_received"}),
+            ),
+            actor_id,
+        )
+        await self.allocate(
+            created["id"],
+            AllocationCreate(
+                tax_invoice_id=invoice.id,
+                allocated_amount=amount,
+                allocation_date=payload.receipt_date,
+            ),
+            actor_id,
+            is_super_admin,
+        )
+        if is_super_admin:
+            return await self.action(
+                created["id"],
+                PaymentAction(
+                    action="CONFIRM", reason=f"Recorded against {invoice.invoice_number}"
+                ),
+                actor_id,
+                True,
+            )
+        return await self.response(created["id"])
 
     async def update(self, payment_id, payload, actor_id):
         payment = await self._payment(payment_id, lock=True)

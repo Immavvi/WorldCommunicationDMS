@@ -25,6 +25,25 @@ class PaymentCreate(BaseModel):
         return self
 
 
+class InvoicePaymentCreate(BaseModel):
+    """Receipt recorded straight against one issued Tax Invoice (customer, organization and
+    bank come from the invoice; the amount defaults to the outstanding balance)."""
+
+    receipt_date: date
+    payment_mode: str = Field(pattern="^(BANK_TRANSFER|NEFT|RTGS|IMPS|UPI|CHEQUE|CASH|OTHER)$")
+    transaction_reference: str | None = Field(default=None, max_length=255)
+    transaction_date: date | None = None
+    amount_received: Decimal | None = Field(default=None, gt=0, max_digits=18, decimal_places=2)
+    notes: str | None = Field(default=None, max_length=5000)
+
+    @model_validator(mode="after")
+    def validate_reference(self):
+        if self.payment_mode in {"BANK_TRANSFER", "NEFT", "RTGS", "IMPS", "UPI", "CHEQUE"}:
+            if not self.transaction_reference:
+                raise ValueError("Transaction/reference number is required for this payment mode.")
+        return self
+
+
 class PaymentUpdate(BaseModel):
     receipt_date: date | None = None
     bank_account_id: UUID | None = None

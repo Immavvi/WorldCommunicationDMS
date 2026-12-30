@@ -329,3 +329,45 @@ async def test_confirmed_advance_can_be_applied_to_a_later_invoice_by_super_admi
     assert position == [] or position[0]["outstanding_amount"] == "0.00"
     # The allocation is final: it cannot be altered, only undone by reversing the payment.
     assert (await allocate(super_admin, "100.00")).status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_payment_recorded_in_one_step_against_an_invoice(client: AsyncClient):
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
+    data, invoice = await issued_invoice(client, admin, super_admin)
+    url = f"/api/v1/tax-invoices/{invoice['id']}/payments"
+    body = {"receipt_date": "2026-08-28", "payment_mode": "NEFT", "transaction_reference": "UTR-9"}
+
+    # Reference is required for a bank mode, and the amount cannot exceed what is owed
+    missing = await client.post(
+        url, json={**body, "transaction_reference": None}, headers=auth(super_admin)
+    )
+    assert missing.status_code == 422
+    over = await client.post(
+        url, json={**body, "amount_received": "9999.00"}, headers=auth(super_admin)
+    )
+    assert over.status_code == 409
+    assert over.json()["error"]["code"] == "invoice_overallocated"
+    nothing = (await client.get("/api/v1/payments", headers=auth(super_admin))).json()
+    assert nothing == []  # a refused request leaves no receipt behind
+
+    # An ADMIN records it; it waits as a draft for a SUPER-ADMIN to confirm
+    draft = await client.post(
+        url, json={**body, "amount_received": "100.00"}, headers=auth(admin)
+    )
+    assert draft.status_code == 201, draft.text
+    assert draft.json()["status"] == "DRAFT"
+    assert draft.json()["allocated_amount"] == "100.00"
+    position = (await client.get("/api/v1/receivables", headers=auth(admin))).json()[0]
+    assert position["received_amount"] == "0.00"
+
+    # A SUPER-ADMIN records the balance (the amount defaults to the outstanding total)
+    full = await client.post(url, json=body, headers=auth(super_admin))
+    assert full.status_code == 201, full.text
+    assert full.json()["status"] == "CONFIRMED"
+    position = (await client.get("/api/v1/receivables", headers=auth(admin))).json()[0]
+    assert position["received_amount"] == "425.00"
+    assert position["payment_status"] == "PAID"
+    again = await client.post(url, json=body, headers=auth(super_admin))
+    assert again.status_code in (409, 422)  # nothing left to pay

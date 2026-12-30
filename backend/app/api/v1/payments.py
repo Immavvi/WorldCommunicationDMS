@@ -11,6 +11,7 @@ from app.repositories.procurement_repository import ProcurementRepository
 from app.schemas.payments import (
     AllocationCreate,
     EligibleInvoice,
+    InvoicePaymentCreate,
     InvoicePaymentHistory,
     PaymentAction,
     PaymentCreate,
@@ -155,3 +156,22 @@ async def invoice_payment_history(
     invoice_id: UUID, _: User = Manager, service: PaymentService = Depends(get_service)
 ):
     return await service.invoice_history(invoice_id)
+
+
+@router.post(
+    "/tax-invoices/{invoice_id}/payments",
+    response_model=PaymentResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def record_invoice_payment(
+    invoice_id: UUID,
+    payload: InvoicePaymentCreate,
+    user: User = Manager,
+    service: PaymentService = Depends(get_service),
+):
+    return await service.record_for_invoice(
+        invoice_id,
+        payload,
+        user.id,
+        any(role.name == SUPER_ADMIN_ROLE for role in user.roles),
+    )
