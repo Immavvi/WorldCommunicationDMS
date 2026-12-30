@@ -757,3 +757,43 @@ async def test_invoice_uses_the_company_gst_and_bank_when_none_is_chosen(client:
     body = created.json()
     assert body["organization_snapshot"] and body["organization_gst_snapshot"]["gstin"]
     assert body["bank_snapshot"]
+
+
+@pytest.mark.asyncio
+async def test_general_customer_invoice_needs_no_project_or_loa(client: AsyncClient):
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
+    data = await invoice_foundation(client, admin, super_admin)
+    await master(client, super_admin, "hsn-codes", {"code": "995421", "description": "Works"})
+    payload = {
+        "invoice_date": "2026-08-27",
+        "customer_party_id": data["customer_id"],
+        "bill_to_party_address_id": data["address"]["id"],
+        "lines": [
+            {
+                "description": "CCTV camera",
+                "hsn_code": "995421",
+                "unit": "Nos",
+                "quantity": "3",
+                "rate": "1000.00",
+                "gst_percent": "18",
+            }
+        ],
+    }
+    created = await client.post("/api/v1/tax-invoices/general", json=payload, headers=auth(admin))
+    assert created.status_code == 201, created.text
+    invoice = created.json()
+    assert invoice["project_id"] is None and invoice["loa_id"] is None
+    assert invoice["business_scope"] == "NON_RAILWAY"
+    assert invoice["taxable_amount"] == "3000.00" and invoice["grand_total"] == "3540.00"
+    assert invoice["organization_gst_snapshot"]["gstin"] and invoice["bank_snapshot"]
+    # It goes through the same workflow and shows in the register.
+    assert (await action(client, admin, invoice["id"], "SUBMIT")).status_code == 200
+    listed = await client.get("/api/v1/tax-invoices", headers=auth(admin))
+    assert invoice["id"] in [row["id"] for row in listed.json()]
+    # Its printed PDF and Excel still render without a project or LOA.
+    for kind in ("pdf", "excel"):
+        document = await client.get(
+            f"/api/v1/documents/tax-invoice/{invoice['id']}/{kind}", headers=auth(admin)
+        )
+        assert document.status_code == 200, document.text

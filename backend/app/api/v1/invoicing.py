@@ -10,6 +10,7 @@ from app.models.auth import User
 from app.repositories.invoicing_repository import InvoicingRepository
 from app.repositories.procurement_repository import ProcurementRepository
 from app.schemas.invoicing import (
+    GeneralInvoiceCreate,
     InvoiceablePosition,
     InvoiceAction,
     InvoiceCreate,
@@ -55,6 +56,17 @@ async def create_railway_invoice(
     service: InvoicingService = Depends(get_service),
 ):
     return await service.create_railway(payload, user.id)
+
+
+@router.post(
+    "/tax-invoices/general", response_model=InvoiceResponse, status_code=status.HTTP_201_CREATED
+)
+async def create_general_invoice(
+    payload: GeneralInvoiceCreate,
+    user: User = Manager,
+    service: InvoicingService = Depends(get_service),
+):
+    return await service.create_general(payload, user.id)
 
 
 @router.put("/tax-invoices/{invoice_id}/railway-lines/{line_id}", response_model=InvoiceResponse)

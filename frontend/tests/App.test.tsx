@@ -73,6 +73,7 @@ vi.mock("../src/api/loaImports", () => ({
 }));
 
 vi.mock("../src/api/masterData", () => ({
+  getCurrentModelPrices: vi.fn().mockResolvedValue({}),
   listMasterData: vi.fn().mockResolvedValue({ items: [], total: 0, offset: 0, limit: 50 }),
   createMasterData: vi.fn().mockResolvedValue({}),
   updateMasterData: vi.fn().mockResolvedValue({}),
@@ -721,12 +722,14 @@ test("records acknowledgement from delivered Challan detail", async () => {
   expect(screen.queryByText(/purchase rate|vendor cost|margin/i)).not.toBeInTheDocument();
 });
 
-test("shows Tax Invoice creation from dispatched challan material", async () => {
+test("shows Tax Invoice creation for Railways and general customers", async () => {
   sessionStorage.setItem("wcdms.access-token", "valid-token"); window.history.replaceState({}, "", "/tax-invoices");
   mockedGetCurrentUser.mockResolvedValue({ id: "admin-id", email: "admin@example.com", is_active: true, roles: [{ name: "ADMIN" }] });
   render(<App />);
   expect(await screen.findByRole("heading", { name: "Tax Invoices & Billing" })).toBeInTheDocument();
-  expect(screen.getByRole("combobox", { name: "Dispatched challan line" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("tab", { name: "General customers" }));
+  expect(await screen.findByRole("combobox", { name: "Catalogue model" })).toBeInTheDocument();
+  expect(screen.queryByRole("combobox", { name: /Project|LOA|Organization|GST registration|Bank/ })).not.toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Tax Invoices" })).toBeInTheDocument();
   expect(screen.queryByText(/vendor rate|purchase cost|margin/i)).not.toBeInTheDocument();
 });

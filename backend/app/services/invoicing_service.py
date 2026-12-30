@@ -26,6 +26,7 @@ from app.models.master_data import (
 from app.repositories.invoicing_repository import InvoicingRepository
 from app.repositories.procurement_repository import ProcurementRepository
 from app.schemas.invoicing import (
+    GeneralInvoiceCreate,
     InvoiceablePosition,
     InvoiceCreate,
     InvoiceHeader,
@@ -152,9 +153,31 @@ class InvoicingService:
         )
         return await self._create(header, payload.lines, actor_id)
 
+    async def create_general(self, payload: GeneralInvoiceCreate, actor_id: UUID):
+        """A general-customer invoice: typed lines, no project and no LOA."""
+        terms = await self.repository.latest_terms("NON_RAILWAY")
+        header = InvoiceHeader(
+            invoice_date=payload.invoice_date,
+            customer_party_id=payload.customer_party_id,
+            business_scope="NON_RAILWAY",
+            bill_to_party_address_id=payload.bill_to_party_address_id,
+            ship_to_party_address_id=payload.ship_to_party_address_id
+            or payload.bill_to_party_address_id,
+            payment_term_id=payload.payment_term_id,
+            terms_version_id=terms.id if terms else None,
+            place_of_supply_state=payload.place_of_supply_state,
+            place_of_supply_state_code=payload.place_of_supply_state_code,
+            notes=payload.notes,
+            special_instructions=payload.special_instructions,
+            round_off=payload.round_off,
+        )
+        return await self._create(header, payload.lines, actor_id)
+
     async def _create(self, payload: InvoiceHeader, lines, actor_id: UUID):
-        project = await self._get(Project, payload.project_id, "project")
-        if (
+        project = await self._optional(Project, payload.project_id)
+        if project is None and payload.business_scope != "NON_RAILWAY":
+            raise AppError(422, "project_required", "A Railway invoice needs a project.")
+        if project and (
             project.customer_party_id not in (None, payload.customer_party_id)
             or project.business_scope != payload.business_scope
         ):
@@ -167,7 +190,7 @@ class InvoicingService:
         loa = None
         if payload.loa_id:
             loa = await self._get(Loa, payload.loa_id, "loa")
-            if loa.project_id != project.id:
+            if project is None or loa.project_id != project.id:
                 raise AppError(422, "invalid_loa", "LOA does not belong to the project.")
             if loa.status in ("CLOSED", "CANCELLED"):
                 raise AppError(
@@ -217,10 +240,12 @@ class InvoicingService:
                 "Bank account must be active and belong to the organization.",
             )
         division, authority, bill_to, ship_to, ship_authority = await self._addresses(payload)
-        zone = await self._optional(RailwayZone, project.railway_zone_id)
+        zone = await self._optional(RailwayZone, project.railway_zone_id if project else None)
         contract_division = division or await self._optional(
             RailwayDivision,
-            loa.railway_division_id if loa else project.railway_division_id,
+            loa.railway_division_id
+            if loa
+            else (project.railway_division_id if project else None),
         )
         state = payload.place_of_supply_state or ship_to.state
         state_code = payload.place_of_supply_state_code or ship_to.state_code

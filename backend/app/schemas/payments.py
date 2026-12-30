@@ -114,7 +114,7 @@ class ReceivablePosition(BaseModel):
     invoice_date: date
     customer_party_id: UUID
     customer_name: str
-    project_id: UUID
+    project_id: UUID | None = None
     project_name: str | None
     loa_id: UUID | None
     loa_number: str | None

@@ -37,7 +37,8 @@ class TaxInvoice(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     invoice_number: Mapped[str] = mapped_column(String(50), unique=True)
     invoice_date: Mapped[date] = mapped_column(Date)
-    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id"))
+    # Empty for a general-customer invoice, which is not raised against a project.
+    project_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("projects.id"))
     loa_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("loas.id"))
     customer_party_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("parties.id"))
     business_scope: Mapped[str] = mapped_column(String(20))

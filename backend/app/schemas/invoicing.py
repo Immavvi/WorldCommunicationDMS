@@ -22,7 +22,7 @@ class InvoiceLineCreate(BaseModel):
 
 class InvoiceHeader(BaseModel):
     invoice_date: date
-    project_id: UUID
+    project_id: UUID | None = None
     loa_id: UUID | None = None
     customer_party_id: UUID
     business_scope: str = Field(pattern="^(RAILWAY|NON_RAILWAY)$")
@@ -124,7 +124,7 @@ class InvoiceResponse(BaseModel):
     id: UUID
     invoice_number: str
     invoice_date: date
-    project_id: UUID
+    project_id: UUID | None = None
     loa_id: UUID | None
     customer_party_id: UUID
     business_scope: str
@@ -170,6 +170,32 @@ class InvoiceResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     lines: list[InvoiceLineResponse]
+
+
+class GeneralInvoiceLine(RailwayInvoiceLine):
+    """A general-customer line. The screen may fill it from the product catalogue."""
+
+    description: str = Field(min_length=1, max_length=2000)
+
+
+class GeneralInvoiceCreate(BaseModel):
+    invoice_date: date
+    customer_party_id: UUID
+    bill_to_party_address_id: UUID
+    ship_to_party_address_id: UUID | None = None
+    place_of_supply_state: str | None = Field(default=None, max_length=100)
+    place_of_supply_state_code: str | None = Field(default=None, min_length=2, max_length=2)
+    payment_term_id: UUID | None = None
+    notes: str | None = Field(default=None, max_length=10000)
+    special_instructions: str | None = Field(default=None, max_length=10000)
+    round_off: Decimal = Field(
+        default=Decimal("0"),
+        ge=Decimal("-0.99"),
+        le=Decimal("0.99"),
+        max_digits=3,
+        decimal_places=2,
+    )
+    lines: list[GeneralInvoiceLine] = Field(min_length=1)
 
 
 class InvoiceDeleteRequest(BaseModel):
