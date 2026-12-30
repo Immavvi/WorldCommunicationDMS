@@ -348,11 +348,13 @@ class ProcurementService:
             ("ISSUED", "CLOSE"): "CLOSED",
             ("PARTIALLY_FULFILLED", "CLOSE"): "CLOSED",
             ("FULFILLED", "CLOSE"): "CLOSED",
+            # undo a close: status is restored from what has actually been received
+            ("CLOSED", "REOPEN"): "ISSUED",
         }
         new_status = transitions.get((po.status, action))
         if not new_status or (action == "ISSUE" and po.issued_at and po.status != "APPROVED"):
             raise AppError(409, "invalid_po_transition", "Purchase order action is not allowed.")
-        if action in {"APPROVE", "ISSUE", "CLOSE"} and not is_super_admin:
+        if action in {"APPROVE", "ISSUE", "CLOSE", "REOPEN"} and not is_super_admin:
             raise AppError(403, "authorization_denied", "SUPER-ADMIN access is required.")
         if action == "REJECT" and not is_super_admin:
             raise AppError(403, "authorization_denied", "SUPER-ADMIN access is required.")
@@ -384,6 +386,19 @@ class ProcurementService:
             po.approved_at = datetime.now(UTC)
         if action == "ISSUE":
             po.issued_at = datetime.now(UTC)
+        if action == "REOPEN":
+            if not reason.strip():
+                raise AppError(422, "reason_required", "A reason is required to reopen a PO.")
+            from app.repositories.receiving_repository import ReceivingRepository
+
+            receiving = ReceivingRepository(self.repository.session)
+            accepted = [Decimal(await receiving.accepted_quantity(ln.id)) for ln in po.lines]
+            if not any(accepted):
+                new_status = "ISSUED"
+            elif all(a >= ln.ordered_quantity for a, ln in zip(accepted, po.lines, strict=True)):
+                new_status = "FULFILLED"
+            else:
+                new_status = "PARTIALLY_FULFILLED"
         old = po.status
         po.status = new_status
         await self.repository.save(po)

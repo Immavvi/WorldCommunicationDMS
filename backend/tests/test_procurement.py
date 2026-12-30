@@ -648,6 +648,30 @@ async def test_closed_purchase_order_can_be_cancelled_by_super_admin_only(client
 
 
 @pytest.mark.asyncio
+async def test_closed_purchase_order_can_be_reopened_by_super_admin_only(client: AsyncClient):
+    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    data = await foundation(client, admin)
+    po = (
+        await client.post(
+            "/api/v1/purchase-orders", json=po_payload(data, "5"), headers=auth(admin)
+        )
+    ).json()
+    url = f"/api/v1/purchase-orders/{po['id']}/actions"
+    for action in ("SUBMIT", "APPROVE", "ISSUE", "CLOSE"):
+        await client.post(url, json={"action": action, "reason": "x"}, headers=auth(super_admin))
+    body = {"action": "REOPEN", "reason": "Management approved"}
+    assert (await client.post(url, json=body, headers=auth(admin))).status_code == 403
+    no_reason = {"action": "REOPEN", "reason": " "}
+    assert (await client.post(url, json=no_reason, headers=auth(super_admin))).status_code == 422
+    reopened = await client.post(url, json=body, headers=auth(super_admin))
+    assert reopened.status_code == 200, reopened.text
+    assert reopened.json()["status"] == "ISSUED"
+    again = await client.post(url, json=body, headers=auth(super_admin))
+    assert again.status_code == 409
+
+
+@pytest.mark.asyncio
 async def test_super_admin_can_approve_their_own_purchase_order(client: AsyncClient):
     super_admin = await login(client, "superadmin@example.com", "super-admin-password")
     admin = await login(client, "admin@example.com", "admin-user-password")
