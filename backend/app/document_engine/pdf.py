@@ -18,6 +18,7 @@ from reportlab.platypus import (
     Frame,
     Image,
     KeepTogether,
+    NextPageTemplate,
     PageBreak,
     PageTemplate,
     Paragraph,
@@ -123,7 +124,7 @@ def render_pdf(document, logo_path=None):
         leftMargin=12 * mm,
         rightMargin=12 * mm,
         topMargin=18 * mm,
-        bottomMargin=16 * mm,
+        bottomMargin=15 * mm,
         title=document.identifier,
     )
     frame = Frame(doc.leftMargin, doc.bottomMargin, doc.width, doc.height, id="content")
@@ -205,7 +206,20 @@ def render_pdf(document, logo_path=None):
         canvas.drawCentredString(0, 0, mark)
         canvas.restoreState()
 
-    doc.addPageTemplates(PageTemplate(id="wcdms", frames=[frame], onPage=decorate, onPageEnd=stamp))
+    # Page 1 starts higher: only the continuation pages carry the running band at the top.
+    first_frame = Frame(
+        doc.leftMargin,
+        doc.bottomMargin,
+        doc.width,
+        height - doc.bottomMargin - 9 * mm,
+        id="first",
+    )
+    doc.addPageTemplates(
+        [
+            PageTemplate(id="first", frames=[first_frame], onPage=decorate, onPageEnd=stamp),
+            PageTemplate(id="wcdms", frames=[frame], onPage=decorate, onPageEnd=stamp),
+        ]
+    )
     company = document.organization.get("legal_name") or "World Communication"
     organization = document.organization
     trade_name = organization.get("trade_name")
@@ -222,11 +236,12 @@ def render_pdf(document, logo_path=None):
     header_left = f"<b>{escape(str(company))}</b><br/>{detail_text}"
     resolved_logo = Path(logo_path) if logo_path else LOGO_PATH
     logo = (
-        Image(str(resolved_logo), width=50 * mm, height=21 * mm, kind="proportional")
+        Image(str(resolved_logo), width=40 * mm, height=17 * mm, kind="proportional")
         if resolved_logo.exists()
         else ""
     )
     story = [
+        NextPageTemplate("wcdms"),
         Table(
             [
                 [
@@ -239,12 +254,12 @@ def render_pdf(document, logo_path=None):
                     ),
                 ]
             ],
-            colWidths=[55 * mm, doc.width - 55 * mm],
+            colWidths=[45 * mm, doc.width - 45 * mm],
             style=TableStyle(
                 [
                     ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
                     ("BACKGROUND", (0, 0), (-1, -1), IVORY),
-                    ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
                 ]
             ),
         ),
@@ -260,13 +275,13 @@ def render_pdf(document, logo_path=None):
                 ]
             ),
         ),
-        Spacer(1, 3 * mm),
+        Spacer(1, 2 * mm),
     ]
     story.append(_identity_card(document, body, small, doc.width))
-    story.append(Spacer(1, 3 * mm))
+    story.append(Spacer(1, 2 * mm))
     if document.parties:
         story.append(_party_card(document.parties, heading, body, doc.width))
-    story.extend([Spacer(1, 4 * mm), _line_table(document, body, small), Spacer(1, 4 * mm)])
+    story.extend([Spacer(1, 2 * mm), _line_table(document, body, small), Spacer(1, 2 * mm)])
     if document.kind == "challan":
         total_quantity = sum(Decimal(str(line.quantity)) for line in document.lines)
         acknowledgement = (
@@ -362,7 +377,7 @@ def render_pdf(document, logo_path=None):
         half = doc.width / 2 - 1.5 * mm
         story.extend(
             [
-                Spacer(1, 3 * mm),
+                Spacer(1, 2 * mm),
                 Table(
                     [
                         [
@@ -387,16 +402,16 @@ def render_pdf(document, logo_path=None):
         for heading_text, text in (("Bank Details", bank_text), ("Payment Terms", terms_text)):
             if text:
                 story.extend(
-                    [Spacer(1, 3 * mm), _section(heading_text, text, heading, body, doc.width)]
+                    [Spacer(1, 2 * mm), _section(heading_text, text, heading, body, doc.width)]
                 )
     if document.notes:
         story.extend(
-            [Spacer(1, 3 * mm), _section("Notes", document.notes, heading, body, doc.width)]
+            [Spacer(1, 2 * mm), _section("Notes", document.notes, heading, body, doc.width)]
         )
     if document.special_instructions:
         story.extend(
             [
-                Spacer(1, 3 * mm),
+                Spacer(1, 2 * mm),
                 _section(
                     "Special Instructions", document.special_instructions, heading, body, doc.width
                 ),
@@ -405,15 +420,15 @@ def render_pdf(document, logo_path=None):
     main_terms, annexure_terms = _presented_terms(document)
     main_height = sum(_term_height(term) for term in main_terms) + 28
     if main_terms and main_height <= 330:
-        closure = [Spacer(1, 4 * mm), _terms_heading("Terms & Conditions", heading, doc.width)]
+        closure = [Spacer(1, 2 * mm), _terms_heading("Terms & Conditions", heading, doc.width)]
         closure.extend(Paragraph(_term_markup(term), body) for term in main_terms)
-        closure.extend([Spacer(1, 5 * mm), _signature_table(body, doc.width)])
+        closure.extend([Spacer(1, 3 * mm), _signature_table(body, doc.width)])
         story.append(KeepTogether(closure))
     elif main_terms:
         story.extend(_terms_flowables(main_terms, heading, body, doc.width))
-        story.extend([Spacer(1, 5 * mm), _signature_table(body, doc.width)])
+        story.extend([Spacer(1, 3 * mm), _signature_table(body, doc.width)])
     else:
-        story.extend([Spacer(1, 5 * mm), _signature_table(body, doc.width)])
+        story.extend([Spacer(1, 3 * mm), _signature_table(body, doc.width)])
     if annexure_terms:
         story.extend(_annexure_flowables(document, annexure_terms, heading, body, small, doc.width))
     doc.build(story, canvasmaker=NumberedCanvas)
@@ -461,8 +476,8 @@ def _identity_card(document, body, small, width):
                 ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
                 ("LEFTPADDING", (0, 0), (-1, -1), 7),
                 ("RIGHTPADDING", (0, 0), (-1, -1), 7),
-                ("TOPPADDING", (0, 0), (-1, -1), 4),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                ("TOPPADDING", (0, 0), (-1, -1), 3),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
             ]
         )
     )
@@ -481,7 +496,7 @@ def _party_card(parties, heading, body, width):
                 ("BOX", (0, 0), (-1, -1), 1.0, BROWN),
                 ("INNERGRID", (0, 0), (-1, -1), 0.3, TAN),
                 ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                ("PADDING", (0, 0), (-1, -1), 6),
+                ("PADDING", (0, 0), (-1, -1), 4),
             ]
         )
     )
