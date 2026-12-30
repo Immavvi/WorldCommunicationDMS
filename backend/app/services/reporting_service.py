@@ -169,6 +169,19 @@ class ReportingService:
                 .group_by(PaymentAllocation.tax_invoice_id)
             )
             allocated = dict(allocation_rows.all())
+            deduction_rows = await self.session.execute(
+                select(
+                    PaymentAllocation.tax_invoice_id,
+                    func.coalesce(func.sum(PaymentAllocation.deducted_amount), 0),
+                )
+                .join(CustomerPayment)
+                .where(
+                    PaymentAllocation.tax_invoice_id.in_([row.id for row in rows]),
+                    CustomerPayment.status == "CONFIRMED",
+                )
+                .group_by(PaymentAllocation.tax_invoice_id)
+            )
+            deducted_by_invoice = dict(deduction_rows.all())
             today = date.today()
             for record, source in zip(result, rows, strict=True):
                 received = Decimal(allocated.get(source.id, 0))
@@ -181,17 +194,19 @@ class ReportingService:
                         payment_status=None,
                     )
                     continue
-                outstanding = source.grand_total - received
+                deducted = Decimal(deducted_by_invoice.get(source.id, 0))
+                outstanding = source.grand_total - received - deducted
                 days = max((today - source.due_date).days, 0) if source.due_date else 0
                 record.update(
                     received=received,
+                    deducted=deducted,
                     outstanding=outstanding,
                     days_overdue=days if outstanding > 0 else 0,
                     payment_status=(
                         "PAID"
                         if outstanding == 0
                         else "PARTIALLY_PAID"
-                        if received > 0
+                        if received > 0 or deducted > 0
                         else "UNPAID"
                     ),
                 )
@@ -316,10 +331,15 @@ class ReportingService:
         result = []
         for x in invoices:
             received = Decimal(await payments.confirmed_invoice_allocated(x.id))
-            outstanding = x.grand_total - received
+            deducted = Decimal(await payments.confirmed_invoice_deducted(x.id))
+            outstanding = x.grand_total - received - deducted
             overdue = max((today - x.due_date).days, 0) if x.due_date and outstanding > 0 else 0
             payment_status = (
-                "PAID" if outstanding <= 0 else "PARTIALLY_PAID" if received > 0 else "UNPAID"
+                "PAID"
+                if outstanding <= 0
+                else "PARTIALLY_PAID"
+                if received > 0 or deducted > 0
+                else "UNPAID"
             )
             if wanted in {"PAID", "PARTIALLY_PAID", "UNPAID"} and payment_status != wanted:
                 continue
@@ -335,6 +355,7 @@ class ReportingService:
                     "due_date": x.due_date,
                     "invoice_total": x.grand_total,
                     "received": received,
+                    "deducted": deducted,
                     "outstanding": outstanding,
                     "payment_status": payment_status,
                     "days_overdue": overdue,

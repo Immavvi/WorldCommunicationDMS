@@ -339,11 +339,7 @@ async def test_payment_recorded_in_one_step_against_an_invoice(client: AsyncClie
     url = f"/api/v1/tax-invoices/{invoice['id']}/payments"
     body = {"receipt_date": "2026-08-28", "payment_mode": "NEFT", "transaction_reference": "UTR-9"}
 
-    # Reference is required for a bank mode, and the amount cannot exceed what is owed
-    missing = await client.post(
-        url, json={**body, "transaction_reference": None}, headers=auth(super_admin)
-    )
-    assert missing.status_code == 422
+    # The amount cannot exceed what is owed
     over = await client.post(
         url, json={**body, "amount_received": "9999.00"}, headers=auth(super_admin)
     )
@@ -371,3 +367,53 @@ async def test_payment_recorded_in_one_step_against_an_invoice(client: AsyncClie
     assert position["payment_status"] == "PAID"
     again = await client.post(url, json=body, headers=auth(super_admin))
     assert again.status_code in (409, 422)  # nothing left to pay
+
+
+@pytest.mark.asyncio
+async def test_railway_deduction_closes_the_invoice_without_counting_as_money_received(
+    client: AsyncClient,
+):
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
+    data, invoice = await issued_invoice(client, admin, super_admin)
+    url = f"/api/v1/tax-invoices/{invoice['id']}/payments"
+    # Invoice is 425.00; the customer pays 300.00 with no UTR and cuts the rest.
+    body = {"receipt_date": "2026-08-28", "payment_mode": "NEFT", "amount_received": "300.00"}
+
+    part = await client.post(url, json=body, headers=auth(super_admin))  # not closed
+    assert part.status_code == 201, part.text
+    position = (await client.get("/api/v1/receivables", headers=auth(admin))).json()[0]
+    assert position["received_amount"] == "300.00" and position["deducted_amount"] == "0.00"
+    assert position["outstanding_amount"] == "125.00"
+    assert position["payment_status"].startswith("PARTIALLY_PAID")
+
+    closed = await client.post(
+        url,
+        json={
+            **body,
+            "amount_received": "100.00",
+            "close_invoice": True,
+            "deduction_note": "TDS and GST TDS",
+        },
+        headers=auth(super_admin),
+    )
+    assert closed.status_code == 201, closed.text
+    allocation = closed.json()["allocations"][0]
+    assert allocation["allocated_amount"] == "100.00"
+    assert allocation["deducted_amount"] == "25.00"
+    assert allocation["deduction_note"] == "TDS and GST TDS"
+    position = (await client.get("/api/v1/receivables", headers=auth(admin))).json()[0]
+    assert position["received_amount"] == "400.00"  # only real money
+    assert position["deducted_amount"] == "25.00"
+    assert position["outstanding_amount"] == "0.00"
+    assert position["payment_status"] == "PAID"
+
+    # Reversing the payment gives the deduction back too
+    reverse = await client.post(
+        f"/api/v1/payments/{closed.json()['id']}/actions",
+        json={"action": "REVERSE", "reason": "wrong entry"},
+        headers=auth(super_admin),
+    )
+    assert reverse.status_code == 200, reverse.text
+    position = (await client.get("/api/v1/receivables", headers=auth(admin))).json()[0]
+    assert position["outstanding_amount"] == "125.00" and position["deducted_amount"] == "0.00"

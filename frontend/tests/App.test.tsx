@@ -149,15 +149,7 @@ vi.mock("../src/api/invoicing", () => ({
     amount_in_words: "Indian Rupees One Hundred Eighteen Only" }),
 }));
 
-vi.mock("../src/api/payments", () => ({
-  listPayments: vi.fn().mockResolvedValue([{ id: "pay-1", receipt_number: "RCT-000001",
-    receipt_date: "2026-08-28", customer_party_id: "customer-1", organization_id: "org-1",
-    payment_mode: "NEFT", transaction_reference: "UTR-1", amount_received: "500.00",
-    status: "DRAFT", customer_snapshot: { legal_name: "Customer" }, allocations: [],
-    allocated_amount: "300.00", unallocated_amount: "200.00" }]),
-  eligibleInvoices: vi.fn().mockResolvedValue([]), createPayment: vi.fn(),
-  allocatePayment: vi.fn(), paymentAction: vi.fn(),
-}));
+vi.mock("../src/api/payments", () => ({ paymentAction: vi.fn(), getInvoicePosition: vi.fn(), getInvoicePayments: vi.fn(), recordInvoicePayment: vi.fn() }));
 
 vi.mock("../src/api/quotations", () => ({
   listQuotations: vi.fn().mockResolvedValue([]), createQuotation: vi.fn(),
@@ -689,19 +681,6 @@ test("shows SUPER-ADMIN PO approval controls", async () => {
   render(<App />);
   expect(await screen.findByRole("heading", { name: "PO-000001" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument();
-});
-
-test("shows payment register and role-aware finance actions", async () => {
-  sessionStorage.setItem("wcdms.access-token", "valid-token");
-  window.history.replaceState({}, "", "/payments");
-  mockedGetCurrentUser.mockResolvedValue({ id: "super-id", email: "super@example.com",
-    is_active: true, roles: [{ name: "SUPER-ADMIN" }] });
-  render(<App />);
-  expect(await screen.findByRole("heading", { name: "Customer Payments" })).toBeInTheDocument();
-  expect(await screen.findByText("RCT-000001")).toBeInTheDocument();
-  expect(screen.getByText(/Unallocated ₹200.00/)).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Confirm" })).toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "Receivables" })).not.toBeInTheDocument();
 });
 
 test("shows Alerts inbox, severity, rules, and notification count", async () => {

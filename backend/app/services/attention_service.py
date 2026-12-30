@@ -170,6 +170,7 @@ class AttentionService:
                 )
             ):
                 received = Decimal(await payments.confirmed_invoice_allocated(inv.id))
+                received += Decimal(await payments.confirmed_invoice_deducted(inv.id))
                 outstanding = inv.grand_total - received
                 days = (inv.due_date - today).days
                 if outstanding > 0 and days <= window:

@@ -2,7 +2,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class PaymentCreate(BaseModel):
@@ -17,13 +17,6 @@ class PaymentCreate(BaseModel):
     currency: str = Field(default="INR", pattern="^[A-Z]{3}$")
     notes: str | None = Field(default=None, max_length=5000)
 
-    @model_validator(mode="after")
-    def validate_reference(self):
-        if self.payment_mode in {"BANK_TRANSFER", "NEFT", "RTGS", "IMPS", "UPI", "CHEQUE"}:
-            if not self.transaction_reference:
-                raise ValueError("Transaction/reference number is required for this payment mode.")
-        return self
-
 
 class InvoicePaymentCreate(BaseModel):
     """Receipt recorded straight against one issued Tax Invoice (customer, organization and
@@ -35,13 +28,10 @@ class InvoicePaymentCreate(BaseModel):
     transaction_date: date | None = None
     amount_received: Decimal | None = Field(default=None, gt=0, max_digits=18, decimal_places=2)
     notes: str | None = Field(default=None, max_length=5000)
-
-    @model_validator(mode="after")
-    def validate_reference(self):
-        if self.payment_mode in {"BANK_TRANSFER", "NEFT", "RTGS", "IMPS", "UPI", "CHEQUE"}:
-            if not self.transaction_reference:
-                raise ValueError("Transaction/reference number is required for this payment mode.")
-        return self
+    # The customer deducted the rest of the bill (taxes etc.): the unpaid balance is recorded
+    # as a deduction and the invoice is closed.
+    close_invoice: bool = False
+    deduction_note: str | None = Field(default=None, max_length=500)
 
 
 class PaymentUpdate(BaseModel):
@@ -60,6 +50,8 @@ class AllocationCreate(BaseModel):
     tax_invoice_id: UUID
     allocated_amount: Decimal = Field(gt=0, max_digits=18, decimal_places=2)
     allocation_date: date
+    deducted_amount: Decimal = Field(default=Decimal("0"), ge=0, max_digits=18, decimal_places=2)
+    deduction_note: str | None = Field(default=None, max_length=500)
     remarks: str | None = Field(default=None, max_length=1000)
 
 
@@ -74,6 +66,8 @@ class AllocationResponse(BaseModel):
     payment_id: UUID
     tax_invoice_id: UUID
     allocated_amount: Decimal
+    deducted_amount: Decimal
+    deduction_note: str | None
     allocation_date: date
     actor_user_id: UUID
     remarks: str | None
@@ -128,6 +122,7 @@ class ReceivablePosition(BaseModel):
     due_date: date | None
     invoice_total: Decimal
     received_amount: Decimal
+    deducted_amount: Decimal
     outstanding_amount: Decimal
     payment_status: str
     days_overdue: int
@@ -151,5 +146,7 @@ class InvoicePaymentHistory(BaseModel):
     receipt_date: date
     payment_status: str
     allocated_amount: Decimal
+    deducted_amount: Decimal
+    deduction_note: str | None
     allocation_date: date
     remarks: str | None

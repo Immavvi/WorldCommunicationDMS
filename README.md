@@ -314,8 +314,10 @@ npm run build
   PO commitments, GST calculations, commercial snapshots, and controlled approval/issue workflow
 - Phase 14 customer payments: centralized `RCT-` receipt numbering, customer and bank
   snapshots, draft allocation, protected confirmation/reversal, partial and multi-invoice
-  settlement, and derived overdue/outstanding status
-- Phase 15 attention layer: configurable workflow, delivery, discrepancy, deadline
+  settlement, amounts deducted by the customer (taxes etc.) that settle an invoice without
+  counting as money received, and derived overdue/outstanding status. Payments are recorded
+  from the issued Tax Invoice page.
+- Phase 15 attention layer: configurable workflow, delivery, deadline
   and receivable Alerts with acknowledgement, resolution, deduplication,
   role-targeted Notifications, and a protected manual evaluator
 - Phase 16 reporting: role-aware Dashboard, Project/contract and LOA reconciliation,

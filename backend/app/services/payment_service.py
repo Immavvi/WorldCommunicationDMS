@@ -84,13 +84,16 @@ class PaymentService:
                 "invoice_overallocated",
                 "The amount is more than the invoice's outstanding balance.",
             )
+        deducted = position["outstanding_amount"] - amount if payload.close_invoice else Decimal(0)
         created = await self.create(
             PaymentCreate(
                 customer_party_id=invoice.customer_party_id,
                 organization_id=invoice.organization_id,
                 bank_account_id=invoice.bank_account_id,
                 amount_received=amount,
-                **payload.model_dump(exclude={"amount_received"}),
+                **payload.model_dump(
+                    exclude={"amount_received", "close_invoice", "deduction_note"}
+                ),
             ),
             actor_id,
         )
@@ -99,6 +102,8 @@ class PaymentService:
             AllocationCreate(
                 tax_invoice_id=invoice.id,
                 allocated_amount=amount,
+                deducted_amount=deducted,
+                deduction_note=payload.deduction_note if deducted > 0 else None,
                 allocation_date=payload.receipt_date,
             ),
             actor_id,
@@ -193,12 +198,16 @@ class PaymentService:
         )
         if other_payment_allocated + payload.allocated_amount > payment.amount_received:
             raise AppError(409, "payment_overallocated", "Allocation exceeds payment balance.")
-        confirmed = money(await self.repository.confirmed_invoice_allocated(invoice.id))
-        if confirmed + payload.allocated_amount > invoice.grand_total:
+        confirmed = money(await self.repository.confirmed_invoice_allocated(invoice.id)) + money(
+            await self.repository.confirmed_invoice_deducted(invoice.id)
+        )
+        if confirmed + payload.allocated_amount + payload.deducted_amount > invoice.grand_total:
             raise AppError(409, "invoice_overallocated", "Allocation exceeds invoice outstanding.")
         if existing:
             old = str(existing.allocated_amount)
             existing.allocated_amount = payload.allocated_amount
+            existing.deducted_amount = payload.deducted_amount
+            existing.deduction_note = payload.deduction_note
             existing.allocation_date = payload.allocation_date
             existing.remarks = payload.remarks
             allocation = existing
@@ -223,6 +232,7 @@ class PaymentService:
             {"allocated_amount": old} if old else None,
             {
                 "allocated_amount": str(allocation.allocated_amount),
+                "deducted_amount": str(allocation.deducted_amount),
                 "invoice_id": str(invoice.id),
             },
         )
@@ -263,7 +273,15 @@ class PaymentService:
                         invoice.id, exclude_payment_id=payment.id
                     )
                 )
-                if confirmed + allocation.allocated_amount > invoice.grand_total:
+                confirmed += money(
+                    await self.repository.confirmed_invoice_deducted(
+                        invoice.id, exclude_payment_id=payment.id
+                    )
+                )
+                if (
+                    confirmed + allocation.allocated_amount + allocation.deducted_amount
+                    > invoice.grand_total
+                ):
                     raise AppError(
                         409, "invoice_overallocated", "Confirmation would over-settle an invoice."
                     )
@@ -336,6 +354,8 @@ class PaymentService:
                 "receipt_date": payment.receipt_date,
                 "payment_status": payment.status,
                 "allocated_amount": allocation.allocated_amount,
+                "deducted_amount": allocation.deducted_amount,
+                "deduction_note": allocation.deduction_note,
                 "allocation_date": allocation.allocation_date,
                 "remarks": allocation.remarks,
             }
@@ -355,13 +375,14 @@ class PaymentService:
 
     async def _position(self, invoice):
         received = money(await self.repository.confirmed_invoice_allocated(invoice.id))
-        outstanding = money(invoice.grand_total - received)
+        deducted = money(await self.repository.confirmed_invoice_deducted(invoice.id))
+        outstanding = money(invoice.grand_total - received - deducted)
         today = date.today()
         overdue_days = max((today - invoice.due_date).days, 0) if invoice.due_date else 0
         overdue = outstanding > 0 and overdue_days > 0
         if outstanding == 0:
             status = "PAID"
-        elif received > 0:
+        elif received > 0 or deducted > 0:
             status = "PARTIALLY_PAID_OVERDUE" if overdue else "PARTIALLY_PAID"
         else:
             status = "OVERDUE" if overdue else "UNPAID"
@@ -380,6 +401,7 @@ class PaymentService:
             "due_date": invoice.due_date,
             "invoice_total": money(invoice.grand_total),
             "received_amount": received,
+            "deducted_amount": deducted,
             "outstanding_amount": outstanding,
             "payment_status": status,
             "days_overdue": overdue_days if overdue else 0,

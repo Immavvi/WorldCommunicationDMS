@@ -70,6 +70,7 @@ class PaymentAllocation(Base):
     __tablename__ = "payment_allocations"
     __table_args__ = (
         CheckConstraint("allocated_amount > 0", name="ck_payment_allocations_amount"),
+        CheckConstraint("deducted_amount >= 0", name="ck_payment_allocations_deduction"),
         UniqueConstraint("payment_id", "tax_invoice_id", name="uq_payment_invoice_allocation"),
         Index("ix_payment_allocations_invoice", "tax_invoice_id"),
     )
@@ -80,6 +81,12 @@ class PaymentAllocation(Base):
     )
     tax_invoice_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tax_invoices.id"))
     allocated_amount: Mapped[Decimal] = mapped_column(Numeric(18, 2))
+    # What the customer (e.g. Railways) cut from the bill before paying: taxes, recoveries etc.
+    # It settles the invoice like cash would, but it is never money received.
+    deducted_amount: Mapped[Decimal] = mapped_column(
+        Numeric(18, 2), default=Decimal("0"), server_default="0"
+    )
+    deduction_note: Mapped[str | None] = mapped_column(String(500))
     allocation_date: Mapped[date] = mapped_column(Date)
     actor_user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
     remarks: Mapped[str | None] = mapped_column(String(1000))

@@ -32,7 +32,6 @@ import { QuotationsPage } from "./pages/QuotationsPage";
 import { QuotationRegisterPage } from "./pages/QuotationRegisterPage";
 import { QuotationDetailPage } from "./pages/QuotationDetailPage";
 import { AlertsPage } from "./pages/AlertsPage";
-import { PaymentsPage } from "./pages/PaymentsPage";
 import { ProjectCostsPage } from "./pages/ProjectCostsPage";
 
 export default function App() {
@@ -61,7 +60,6 @@ export default function App() {
               <Route path="/purchase-orders/new" element={<CreatePurchaseOrderPage />} />
               <Route path="/purchase-orders/:poId" element={<PurchaseOrderDetailPage />} />
               <Route path="/alerts" element={<AlertsPage />} />
-              <Route path="/payments" element={<PaymentsPage />} />
               <Route path="/project-costs" element={<ProjectCostsPage />} />
               <Route path="/dispatch" element={<DispatchPage />} />
               <Route path="/supply-challans/:challanId" element={<ChallanDetailPage />} />

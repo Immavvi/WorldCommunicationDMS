@@ -61,6 +61,21 @@ class PaymentRepository:
             statement = statement.where(CustomerPayment.id != exclude_payment_id)
         return await self.session.scalar(statement)
 
+    async def confirmed_invoice_deducted(
+        self, invoice_id: UUID, *, exclude_payment_id: UUID | None = None
+    ):
+        statement = (
+            select(func.coalesce(func.sum(PaymentAllocation.deducted_amount), 0))
+            .join(CustomerPayment)
+            .where(
+                PaymentAllocation.tax_invoice_id == invoice_id,
+                CustomerPayment.status == "CONFIRMED",
+            )
+        )
+        if exclude_payment_id:
+            statement = statement.where(CustomerPayment.id != exclude_payment_id)
+        return await self.session.scalar(statement)
+
     async def receivable_invoices(
         self,
         *,
