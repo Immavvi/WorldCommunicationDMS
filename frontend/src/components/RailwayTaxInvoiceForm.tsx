@@ -29,8 +29,6 @@ export function RailwayTaxInvoiceForm({ token, onCreated }: { token: string; onC
   const [loaId, setLoaId] = useState("");
   const [billAuthority, setBillAuthority] = useState("");
   const [billAddress, setBillAddress] = useState("");
-  const [shipAuthority, setShipAuthority] = useState("");
-  const [shipAddress, setShipAddress] = useState("");
   const [stateCode, setStateCode] = useState("");
   const [date, setDate] = useState(todayLocal());
   const [lines, setLines] = useState<Line[]>([blankLine()]);
@@ -51,17 +49,14 @@ export function RailwayTaxInvoiceForm({ token, onCreated }: { token: string; onC
   const authorityLabel = (a: MasterRecord) => text(a, "designation") || text(a, "name");
 
   function pickLoa(id: string) {
-    setLoaId(id); setBillAuthority(""); setBillAddress(""); setShipAuthority(""); setShipAddress("");
+    setLoaId(id); setBillAuthority(""); setBillAddress("");
     const chosen = railwayLoas.find((l) => l.id === id);
     const pool = authorities.filter((a) => chosen?.railway_division_id && text(a, "division_id") === chosen.railway_division_id);
     const sr = pool.find((a) => /sr\.?\s*dste/i.test(authorityLabel(a)));
     const bill = pool.find((a) => a.id === chosen?.bill_to_authority_id) ?? sr;
     if (bill) pickBill(bill.id);
-    const consignee = pool.find((a) => a.id === chosen?.consignee_authority_id);
-    if (consignee) pickShip(consignee.id);
   }
-  function pickBill(id: string) { setBillAuthority(id); setBillAddress(addressesOf(id).find((x) => x.data.is_default)?.id ?? addressesOf(id)[0]?.id ?? ""); }
-  function pickShip(id: string) { setShipAuthority(id); const found = addressesOf(id); setShipAddress(found.find((x) => x.data.is_default)?.id ?? found[0]?.id ?? ""); setStateCode((current) => current || text(found[0] ?? ({ data: {} } as MasterRecord), "state_code")); }
+  function pickBill(id: string) { setBillAuthority(id); const found = addressesOf(id); setBillAddress(found.find((x) => x.data.is_default)?.id ?? found[0]?.id ?? ""); setStateCode((current) => current || text(found[0] ?? ({ data: {} } as MasterRecord), "state_code")); }
   const patch = (index: number, change: Partial<Line>) => setLines((current) => current.map((line, i) => (i === index ? { ...line, ...change } : line)));
   const amount = (line: Line) => (Number(line.quantity) || 0) * (Number(line.rate) || 0);
   const subtotal = lines.reduce((sum, line) => sum + amount(line), 0);
@@ -70,15 +65,15 @@ export function RailwayTaxInvoiceForm({ token, onCreated }: { token: string; onC
     event.preventDefault();
     if (!loa) return;
     const state = states.find((s) => s.code === stateCode);
-    if (!billAddress || !shipAddress || !state) { setError("Choose the bill-to and consignee addresses and the place of supply."); return; }
+    if (!billAddress || !state) { setError("Choose the bill-to address and the place of supply."); return; }
     setBusy(true); setError(null);
     try {
       const created = await createRailwayInvoice(token, {
-        invoice_date: date, loa_id: loa.id, bill_to_railway_address_id: billAddress, ship_to_railway_address_id: shipAddress,
+        invoice_date: date, loa_id: loa.id, bill_to_railway_address_id: billAddress,
         place_of_supply_state: state.name, place_of_supply_state_code: state.code,
         lines: lines.map((l) => ({ hsn_code: l.hsn, unit: l.unit, quantity: l.quantity, rate: l.rate || "0", gst_percent: l.gst })),
       });
-      setLoaId(""); setBillAuthority(""); setBillAddress(""); setShipAuthority(""); setShipAddress(""); setStateCode(""); setLines([blankLine()]);
+      setLoaId(""); setBillAuthority(""); setBillAddress(""); setStateCode(""); setLines([blankLine()]);
       await onCreated(created);
     } catch (exception) { setError(exception instanceof ApiError ? exception.message : "Unable to create the Railway Tax Invoice."); }
     finally { setBusy(false); }
@@ -93,7 +88,7 @@ export function RailwayTaxInvoiceForm({ token, onCreated }: { token: string; onC
     </div>) : null;
 
   return <form onSubmit={(event) => void submit(event)} className="po-form">
-    <div className="po-form-head"><h2>Railway Tax Invoice</h2><p>Raised from the LOA. Billed to the division's Sr.DSTE and shipped to the consignee; GST is intra-/inter-state automatically.</p></div>
+    <div className="po-form-head"><h2>Railway Tax Invoice</h2><p>Raised from the LOA and billed to the division's Sr.DSTE; GST is intra-/inter-state automatically.</p></div>
     <fieldset className="form-section"><legend>LOA and date</legend>
       <div className="grid gap-3 md:grid-cols-3">
         <label>LOA<select value={loaId} onChange={(e) => pickLoa(e.target.value)} required><option value="">Select LOA</option>{railwayLoas.map((l) => <option key={l.id} value={l.id}>LOA {l.loa_number} — {projects.find((p) => p.id === l.project_id)?.name}</option>)}</select></label>
@@ -102,11 +97,8 @@ export function RailwayTaxInvoiceForm({ token, onCreated }: { token: string; onC
         <div className="md:col-span-3" aria-label="Project"><span style={{ fontSize: "0.75rem", fontWeight: 600 }}>Project</span><p style={{ margin: "0.25rem 0 0", padding: "0.5rem 0.75rem", border: "1px solid var(--border, #d9d2c0)", borderRadius: "0.5rem", background: "rgba(0,0,0,0.03)", whiteSpace: "normal", overflowWrap: "anywhere", lineHeight: 1.4 }}>{projects.find((p) => p.id === loa?.project_id)?.name || "Shown after you pick the LOA"}</p></div>
       </div>
     </fieldset>
-    <fieldset className="form-section"><legend>Bill to and ship to</legend>
-      <div className="grid gap-3 md:grid-cols-2">
-        <div>{authorityPicker(billAuthority, pickBill, "Bill to")}{addressPicker(billAuthority, billAddress, setBillAddress, "BILL_TO")}</div>
-        <div>{authorityPicker(shipAuthority, pickShip, "Ship to consignee")}{addressPicker(shipAuthority, shipAddress, setShipAddress, "SHIP_TO")}</div>
-      </div>
+    <fieldset className="form-section"><legend>Bill to</legend>
+      <div>{authorityPicker(billAuthority, pickBill, "Bill to")}{addressPicker(billAuthority, billAddress, setBillAddress, "BILL_TO")}</div>
       <label className="mt-3 block">Place of supply<select value={stateCode} onChange={(e) => setStateCode(e.target.value)} required><option value="">Select state</option>{states.map((s) => <option key={s.code} value={s.code}>{s.name} ({s.code})</option>)}</select></label>
     </fieldset>
     <fieldset className="form-section"><legend>Description of goods</legend>

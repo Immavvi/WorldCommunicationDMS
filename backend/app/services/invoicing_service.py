@@ -140,7 +140,8 @@ class InvoicingService:
             railway_division_id=authority.division_id,
             railway_authority_id=authority.id,
             bill_to_railway_address_id=payload.bill_to_railway_address_id,
-            ship_to_railway_address_id=payload.ship_to_railway_address_id,
+            ship_to_railway_address_id=payload.ship_to_railway_address_id
+            or payload.bill_to_railway_address_id,
             organization_id=organization.id,
             gst_registration_id=gst.id,
             bank_account_id=bank.id,

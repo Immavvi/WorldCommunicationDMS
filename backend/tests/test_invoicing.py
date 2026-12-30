@@ -424,6 +424,14 @@ async def test_railway_invoice_from_loa_with_manual_lines(client: AsyncClient):
         f"/api/v1/documents/tax-invoice/{invoice['id']}/pdf", headers=auth(admin)
     )
     assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
+    # No ship-to given: the invoice is shipped to the address it is billed to.
+    body = payload()
+    body.pop("ship_to_railway_address_id")
+    body["lines"] = [{"hsn_code": "995421", "quantity": "1", "rate": "100", "gst_percent": "18"}]
+    plain = await client.post("/api/v1/tax-invoices/railway", json=body, headers=auth(admin))
+    assert plain.status_code == 201, plain.text
+    bill, ship = plain.json()["bill_to_snapshot"], plain.json()["ship_to_snapshot"]
+    assert ship["address_line_1"] == bill["address_line_1"]
 
 
 @pytest.mark.asyncio
@@ -797,3 +805,4 @@ async def test_general_customer_invoice_needs_no_project_or_loa(client: AsyncCli
             f"/api/v1/documents/tax-invoice/{invoice['id']}/{kind}", headers=auth(admin)
         )
         assert document.status_code == 200, document.text
+

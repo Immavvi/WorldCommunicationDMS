@@ -73,7 +73,8 @@ class RailwayInvoiceCreate(BaseModel):
     invoice_date: date
     loa_id: UUID
     bill_to_railway_address_id: UUID  # the division's Sr.DSTE (billed to)
-    ship_to_railway_address_id: UUID  # the consignee (SSE/...) the work is delivered to
+    # Left empty, the invoice is shipped to the same address it is billed to.
+    ship_to_railway_address_id: UUID | None = None
     place_of_supply_state: str = Field(min_length=1, max_length=100)
     place_of_supply_state_code: str = Field(min_length=2, max_length=2)
     notes: str | None = Field(default=None, max_length=10000)
