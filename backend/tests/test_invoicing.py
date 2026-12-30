@@ -446,6 +446,7 @@ async def test_railway_invoice_from_loa_with_manual_lines(client: AsyncClient):
     assert any(c.startswith("BILL TO") for c in cells)
     assert any("CONTACT PERSON:" in c and "EMAIL:" in c and "PHONE:" in c for c in cells)
     assert not any("BUYER DETAILS" in c for c in cells)
+    assert not any("Model / Part No." in c for c in cells)
     assert not any("SHIP TO" in c for c in cells)
 
 

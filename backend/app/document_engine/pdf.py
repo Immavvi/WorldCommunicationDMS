@@ -614,15 +614,7 @@ def _line_table(document, body, small):
             for line in document.lines
         ]
     elif document.financial:
-        headers = [
-            "Sl.",
-            "Description",
-            "Model / Part No.",
-            "HSN",
-            "Qty",
-            "Rate",
-            "Amount",
-        ]
+        headers = ["Sl.", "Description", "Model / Part No.", "HSN", "Qty", "Rate", "Amount"]
         widths = [10, 100, 35, 25, 25, 30, 35]
         rows = [
             [
@@ -636,6 +628,11 @@ def _line_table(document, body, small):
             ]
             for line in document.lines
         ]
+        if not document.show_model:
+            # No Model / Part No. column: its width goes to the description.
+            for row in [headers, widths, *rows]:
+                del row[2]
+            widths[1] += 35
     else:
         headers = ["Sl.", "Description", "Model / Part No.", "HSN/SAC", "Qty", "Unit", "Remarks"]
         widths = [10, 100, 30, 25, 25, 20, 50]
@@ -651,7 +648,11 @@ def _line_table(document, body, small):
             ]
             for line in document.lines
         ]
-    table = Table([headers, *rows], colWidths=[value * mm for value in widths], repeatRows=1)
+    # Stretch the columns to the full printable width so the table lines up with the blocks above.
+    scale = (landscape(A4)[0] / mm - 24) / sum(widths)
+    table = Table(
+        [headers, *rows], colWidths=[value * scale * mm for value in widths], repeatRows=1
+    )
     purchase_order = document.kind == "purchase_order"
     table.setStyle(
         TableStyle(

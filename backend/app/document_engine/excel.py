@@ -234,6 +234,10 @@ def _lines(sheet, document, row, max_col):
             "Rate (₹)",
             "Amount (₹)",
         ]
+        if not document.show_model:
+            # No Model / Part No. column: the description takes over its columns.
+            spans = [spans[0], (spans[1][0], spans[2][1]), *spans[3:]]
+            del headers[2]
     else:
         spans = _challan_spans(max_col)
         headers = [
@@ -276,6 +280,8 @@ def _lines(sheet, document, row, max_col):
                 float(line.rate),
                 float(line.amount),
             ]
+            if not document.show_model:
+                del values[2]
         else:
             values = [
                 line.number,
@@ -286,7 +292,7 @@ def _lines(sheet, document, row, max_col):
                 line.unit,
                 line.remarks or "",
             ]
-        quantity_index = 5 if document.kind == "purchase_order" else 4
+        quantity_index = headers.index("Qty")
         for value_index, (value, (start, end)) in enumerate(zip(values, spans, strict=True)):
             if end > start:
                 sheet.merge_cells(start_row=row, start_column=start, end_row=row, end_column=end)

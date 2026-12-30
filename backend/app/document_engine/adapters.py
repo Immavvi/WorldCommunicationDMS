@@ -40,6 +40,7 @@ class RenderDocument:
     notes: str | None = None
     special_instructions: str | None = None
     continuation_reference: str | None = None
+    show_model: bool = True  # the Model / Part No. column of the goods table
 
 
 def _gst(line):
@@ -315,6 +316,7 @@ def tax_invoice(record):
         record.notes,
         record.special_instructions,
         _loa_reference(record),
+        show_model=record.business_scope != "RAILWAY",
     )
 
 
