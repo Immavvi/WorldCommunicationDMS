@@ -352,3 +352,41 @@ body .po-form-head h2 { font-family: var(--serif) !important; font-size: 24px !i
 
 body .module-page > form:not(.po-form):not(.sc-form) { background: #fff !important; border: 1px solid var(--line) !important; border-radius: 18px !important; box-shadow: var(--shadow-sm); }
 body .module-page > form:not(.po-form):not(.sc-form) > h2 { border-left: 0; padding-left: 0; font-family: var(--serif); font-weight: 500; font-size: 20px; color: var(--ink); }
+
+/* ===== Stage 4: login ===== */
+body .login-shell {
+  background: radial-gradient(900px 520px at 78% -6%, rgba(201, 163, 94, .22), transparent 60%),
+              radial-gradient(760px 520px at 6% 106%, rgba(40, 60, 110, .07), transparent 60%), #f6f7f9;
+}
+body .login-shell section {
+  width: min(460px, 100%); padding: 44px 44px 40px !important; border-radius: 26px !important; border: 1px solid var(--line) !important;
+  background: rgba(255, 255, 255, .92) !important; backdrop-filter: blur(12px); box-shadow: var(--shadow-lg) !important; animation: rise .7s cubic-bezier(.2, .7, .2, 1) both;
+}
+body .login-shell section:before { width: 100%; height: 84px; margin-bottom: 18px; border-radius: 14px; }
+body .login-shell section > p:first-child { font-size: 0 !important; margin: 0; }
+body .login-shell section > p:first-child:after { color: var(--accent); font-size: 10.5px; font-weight: 700; letter-spacing: .26em; }
+body .login-shell h1 { font-family: var(--serif); font-size: 36px; font-weight: 500; color: var(--espresso); margin-top: 6px !important; letter-spacing: -.01em; }
+body .login-shell h1:after { content: "Welcome back. Enter your details to continue."; display: block; margin-top: 8px; font-family: Inter, system-ui, sans-serif; font-size: 13.5px; font-weight: 400; letter-spacing: 0; color: var(--muted); }
+body .login-shell label { color: var(--muted); font-size: 11.5px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; }
+body .login-shell input { height: 46px; border: 1px solid #dfe2e9 !important; border-radius: 12px; padding: 0 16px; font-size: 15px; }
+body .login-shell input:focus { border-color: var(--gold) !important; box-shadow: var(--ring) !important; }
+body .login-shell button[type=submit], body .login-shell button {
+  width: 100%; height: 48px; margin-top: 8px; border: 1px solid #94701f; border-radius: 12px; font-size: 14px; font-weight: 600; letter-spacing: .04em; color: #fff !important;
+  background: linear-gradient(180deg, #c49a45, #a47b2c) !important; box-shadow: 0 10px 22px -8px rgba(164, 123, 44, .7), inset 0 1px 0 rgba(255, 255, 255, .3);
+  transition: transform .2s, box-shadow .25s;
+}
+body .login-shell button:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 16px 28px -8px rgba(164, 123, 44, .75), 0 0 0 3px rgba(201, 163, 94, .22); }
+body .login-shell [role=alert], body .login-shell .text-red-300, body .login-shell [class*="amber"] { border-radius: 12px; }
+
+/* ===== Stage 4: cards headed by h2 (alerts, reports, registers) ===== */
+body .wcdms-card > h2, body .register-card > h2, body .wcdms-card h2 { font-family: var(--serif); font-size: 19px; font-weight: 500; color: var(--espresso); }
+body .report-category h2 { font-family: inherit; font-size: 10.5px; font-weight: 700; letter-spacing: .2em; color: var(--accent); }
+body .report-category button { border-radius: 10px; color: #3b4350; transition: background .2s, transform .2s; }
+body .report-category button:hover { background: #f6f3ea; transform: translateX(3px); }
+body .report-category button.selected { background: var(--gold-soft) !important; }
+
+/* Stage 4: registers - keep wide tables readable inside their card */
+body .module-page .table-wrap,
+body .module-page .register-table-wrap { overflow-x: auto; }
+body .module-page table th,
+body .module-page table td { padding-left: 10px; padding-right: 10px; }
