@@ -98,8 +98,8 @@ export function RailwayTaxInvoiceForm({ token, onCreated }: { token: string; onC
       <div className="grid gap-3 md:grid-cols-3">
         <label>LOA<select value={loaId} onChange={(e) => pickLoa(e.target.value)} required><option value="">Select LOA</option>{railwayLoas.map((l) => <option key={l.id} value={l.id}>LOA {l.loa_number} — {projects.find((p) => p.id === l.project_id)?.name}</option>)}</select></label>
         <label>Invoice date<input type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></label>
-        <label>Project<input value={projects.find((p) => p.id === loa?.project_id)?.name ?? ""} readOnly aria-label="Project" placeholder="Shown after you pick the LOA" /></label>
         <label>Agreement No.<input value={loa?.agreement_number ?? ""} readOnly placeholder="Set in Master Data → LOA Agreement Nos." /></label>
+        <div className="md:col-span-3" aria-label="Project"><span>Project</span><p style={{ margin: "0.25rem 0 0", padding: "0.5rem 0.75rem", border: "1px solid var(--border, #d9d2c0)", borderRadius: "0.5rem", background: "rgba(0,0,0,0.03)", whiteSpace: "normal", overflowWrap: "anywhere", lineHeight: 1.4 }}>{projects.find((p) => p.id === loa?.project_id)?.name || "Shown after you pick the LOA"}</p></div>
       </div>
     </fieldset>
     <fieldset className="form-section"><legend>Bill to and ship to</legend>
