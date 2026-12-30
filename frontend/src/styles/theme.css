@@ -260,3 +260,95 @@ body .contract-register .zone-tab.active span { background: rgba(201, 163, 94, .
 body .catalogue-table .cat-make td, body .catalogue-table .cat-make { background: #f4efe3 !important; color: var(--ink); font-family: var(--serif); font-size: 15px; letter-spacing: .04em; border-top: 1px solid rgba(201, 163, 94, .4); }
 body .catalogue-table .cat-type td, body .catalogue-table .cat-type { background: #faf8f3 !important; color: var(--gold-deeper); }
 body .app-content .status-badge.dark, body .app-content [class*="bg-slate-9"], body .app-content [class*="bg-stone-9"] { background: #f4f5f8 !important; color: var(--ink) !important; }
+
+/* ===== Stage 3: forms and detail pages ===== */
+/* — form cards — */
+body .po-form { background: #fff !important; border: 1px solid var(--line) !important; border-radius: 20px !important; box-shadow: var(--shadow-md); overflow: hidden; }
+body .po-form-head { background: linear-gradient(90deg, #fbf8f1, #fff) !important; border-bottom: 1px solid var(--line); padding: 22px 28px; }
+body .po-form-head h2 { font-family: var(--serif); font-size: 24px; font-weight: 500; color: var(--ink); }
+body .po-form-head p { color: var(--muted); font-size: 13.5px; }
+body .po-form .form-section, body .form-section { border: 0; padding: 22px 28px 6px; margin: 0; }
+body .form-section > legend { padding: 0; margin-bottom: 14px; color: var(--accent); font-family: inherit; font-size: 11px; font-weight: 700; letter-spacing: .22em; text-transform: uppercase; }
+body .form-field > span, body .po-form label > span { color: var(--muted); font-size: 11.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+body .po-form input:not([type=checkbox]), body .po-form select, body .po-form textarea { background: #fff !important; border: 1px solid #dfe2e9 !important; border-radius: 11px !important; min-height: 42px; font-size: 14px; padding: 8px 14px; }
+body .po-form input:disabled { background: #f3f5f8 !important; color: var(--muted); }
+body .po-form-actions { background: #fbfaf7 !important; border-top: 1px solid var(--line); padding: 18px 28px; }
+body .po-form-actions .button-primary, body .po-form .button-primary { background: linear-gradient(180deg, #c49a45, #a47b2c) !important; color: #fff !important; }
+body .po-items-head h3 { color: var(--accent); font-size: 11px; letter-spacing: .2em; }
+body .po-items-head button { border: 1px solid #dcdfe6; border-radius: 10px; background: #fff; color: #3b4350; padding: 7px 14px; transition: all .2s; }
+body .po-items-head button:hover { border-color: var(--gold); color: var(--gold-deeper); box-shadow: var(--shadow-md); transform: translateY(-1px); }
+body .po-items th { background: transparent !important; color: var(--accent) !important; border-bottom: 1px solid rgba(201, 163, 94, .45); letter-spacing: .14em; }
+body .po-totals { background: #fbfaf7; border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; }
+body .po-totals .grand { border-top: 1px solid rgba(201, 163, 94, .45); }
+body .po-totals .grand dd, body .po-totals .grand dt { font-family: var(--serif); font-size: 18px; font-weight: 500; }
+
+/* — detail pages (PO / quotation / invoice) — */
+body .po-detail { display: flex; flex-direction: column; gap: 18px; }
+body .po-detail-head {
+  background: #fff !important; color: var(--ink) !important; border: 1px solid var(--line); border-radius: 20px; padding: 28px 32px; position: relative; overflow: hidden;
+  box-shadow: var(--shadow-md);
+}
+body .po-detail-head:before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: linear-gradient(180deg, var(--gold), #e6d3a6); }
+body .po-detail-head:after { content: ""; position: absolute; right: -80px; top: -80px; width: 260px; height: 260px; border-radius: 50%; background: radial-gradient(closest-side, rgba(201, 163, 94, .16), transparent); pointer-events: none; }
+body .po-eyebrow { color: var(--accent) !important; font-size: 11px; font-weight: 700; letter-spacing: .28em; }
+body .po-detail-head h1 { font-family: var(--serif); color: var(--ink) !important; font-size: 40px; font-weight: 500; letter-spacing: -.01em; }
+body .po-detail-head p { color: var(--muted) !important; font-size: 14.5px; max-width: 760px; }
+body .po-detail-status strong { font-family: var(--serif); color: var(--ink) !important; font-size: 34px; font-weight: 500; letter-spacing: -.01em; }
+body .po-detail-status small { color: var(--muted) !important; }
+body .po-card h2 { font-family: var(--serif); font-size: 18px; font-weight: 600; color: var(--ink); letter-spacing: 0; text-transform: none; }
+body .po-field { padding: 7px 0; }
+body .po-field dt { color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+body .po-field dd { color: var(--ink); }
+body .po-card dl, body .po-card { color: var(--ink); }
+body button.danger, body .danger { background: #fff !important; color: #b42318 !important; border: 1px solid #f0c8c3 !important; border-radius: 11px; font-weight: 600; box-shadow: var(--shadow-sm); }
+body button.danger:hover:not(:disabled) { background: #fff5f4 !important; border-color: #e38b83 !important; }
+body .delete-panel { background: #fff7f6; border: 1px solid #f0c8c3; border-radius: 16px; }
+body .po-grid { gap: 18px; }
+body .po-list-link a, body .po-back { color: var(--gold-deeper); font-weight: 600; }
+body .po-error, body .settings-feedback.error { border-radius: 12px; }
+
+/* ===== Stage 3b: retire the remaining dark controls ===== */
+body .app-content > section.space-y-8 > form button, body .app-content > section.space-y-6 > form button,
+body .module-page form button[type=submit], body .module-page form > button:last-child,
+body .module-page form.po-form button.button-primary, body .module-page form.po-form .ship-add-grid > button.button-primary,
+body .app-content > section.space-y-6 > .flex.gap-2 button {
+  background: linear-gradient(180deg, #c49a45, #a47b2c) !important; border: 1px solid #94701f !important; color: #fff !important;
+  border-radius: 11px !important; min-height: 38px; font-weight: 600; box-shadow: 0 6px 16px -6px rgba(164, 123, 44, .65), inset 0 1px 0 rgba(255, 255, 255, .3);
+}
+body .app-content > section.space-y-8 > form button:hover, body .module-page form button[type=submit]:hover { transform: translateY(-2px); }
+body .register-tabs button.active, body .report-category button.selected { background: var(--gold-soft) !important; border-color: var(--gold) !important; color: var(--ink) !important; }
+body .po-totals .grand { background: linear-gradient(90deg, #f6efdf, #fbf8f1); color: var(--ink); border: 1px solid rgba(201, 163, 94, .45); border-radius: 12px; padding: 10px 14px; }
+body .po-totals .grand dt, body .po-totals .grand dd { color: var(--ink); }
+body .form-section legend { color: var(--accent); font-size: 11px; font-weight: 700; letter-spacing: .22em; }
+body .form-section { border-bottom: 1px solid #f1eee7; }
+body .po-form-head { background: #fff !important; }
+body .po-form-actions { background: #fff !important; }
+
+/* ===== Stage 3c ===== */
+body .app-content tbody tr:hover td { background: #fbf9f3 !important; }
+body .app-content tbody tr:hover td:first-child { box-shadow: inset 3px 0 0 var(--gold); }
+body .module-page form.po-form, body .app-content form.po-form, body form.po-form { background: #fff !important; }
+body .app-content form { background-color: transparent; }
+body .app-content h1 { font-family: var(--serif); font-weight: 500; }
+body .loa-d-scroll { overflow-x: auto; }
+
+/* ===== Stage 3d: Master Data hero + chips; quotation legends ===== */
+body .rm-hero { background: none !important; color: var(--ink); padding: 0 0 26px; border-radius: 0; position: relative; overflow: visible; margin-bottom: 8px; }
+body .rm-hero:after { content: ""; position: absolute; left: 0; bottom: 8px; right: auto; width: 56px; height: 2px; opacity: 1; background: linear-gradient(90deg, var(--gold), transparent); }
+body .rm-hero p { color: var(--accent); font-size: 11px; letter-spacing: .28em; }
+body .rm-hero h1 { font-family: var(--serif); color: var(--espresso); font-size: 38px; font-weight: 500; letter-spacing: -.01em; margin: 4px 0 8px; }
+body .rm-hero > div > span { color: var(--muted); font-size: 14.5px; max-width: 720px; }
+body .rm-hero dl div { background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow-sm); min-width: 96px; padding: 12px 16px; }
+body .rm-hero dt { color: var(--muted); font-size: 10.5px; letter-spacing: .14em; }
+body .rm-hero dd { font-family: var(--serif); color: var(--espresso); font-size: 26px; font-weight: 500; margin: 2px 0 0; }
+body .rm-tabs { background: #fff; border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow-sm); padding: 6px; }
+body .rm-tabs button { color: #4b5563; border-radius: 11px; transition: background .2s, color .2s; }
+body .rm-tabs button:hover { background: #f6f3ea; color: var(--ink); }
+body .rm-tabs button.active { background: linear-gradient(90deg, #f6efdf, #fbf8f1); color: var(--ink); box-shadow: inset 0 0 0 1px rgba(201, 163, 94, .45); }
+body .rm-code { background: var(--gold-soft); color: var(--gold-deeper); border: 1px solid rgba(201, 163, 94, .4); }
+body .rm-card h3 { font-family: var(--serif); font-weight: 500; font-size: 18px; }
+body .po-form .form-section legend, body .po-form fieldset legend { color: var(--accent) !important; font-size: 11px !important; font-weight: 700 !important; letter-spacing: .2em !important; }
+body .po-form-head h2 { font-family: var(--serif) !important; font-size: 24px !important; font-weight: 500 !important; }
+
+body .module-page > form:not(.po-form):not(.sc-form) { background: #fff !important; border: 1px solid var(--line) !important; border-radius: 18px !important; box-shadow: var(--shadow-sm); }
+body .module-page > form:not(.po-form):not(.sc-form) > h2 { border-left: 0; padding-left: 0; font-family: var(--serif); font-weight: 500; font-size: 20px; color: var(--ink); }
