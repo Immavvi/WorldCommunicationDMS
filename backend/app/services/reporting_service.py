@@ -41,6 +41,7 @@ class ReportingService:
                 "active_purchase_orders": await r.count(
                     PurchaseOrder,
                     PurchaseOrder.status.in_(("SUBMITTED", "APPROVED", "ISSUED")),
+                    PurchaseOrder.deleted_at.is_(None),
                 ),
                 "overdue_deliveries": await r.count(
                     PurchaseOrder,

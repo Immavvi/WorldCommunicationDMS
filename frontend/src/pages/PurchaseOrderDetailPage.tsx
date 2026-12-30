@@ -47,7 +47,7 @@ export function PurchaseOrderDetailPage() {
   if (!po) return <section className="po-detail"><p>{error ?? "Loading…"}</p></section>;
 
   const status = po.status;
-  const canDelete = ["DRAFT", "SUBMITTED", "REJECTED", "CANCELLED"].includes(status) || (status === "APPROVED" && superAdmin);
+  const canDelete = ["DRAFT", "SUBMITTED", "REJECTED", "CANCELLED"].includes(status);
   const gst = Number(po.cgst_amount) + Number(po.sgst_amount) + Number(po.igst_amount);
   return <section className="po-detail">
     <Link className="po-back" to="/purchase-orders">← All purchase orders</Link>
@@ -66,14 +66,14 @@ export function PurchaseOrderDetailPage() {
       {status === "ISSUED" && superAdmin && <button className="button-secondary" onClick={() => { if (window.confirm(`Close ${po.po_number}? Anything not yet received is released, and no more goods can be received against it.`)) void act("CLOSE"); }}>Close order</button>}
       {status === "CLOSED" && superAdmin && token && <button className="button-secondary" onClick={() => setReopening(true)}>Reopen order</button>}
       {reopening && token && <CancelDialog title={po.po_number} verb="Reopen" onClose={() => setReopening(false)} onConfirm={async (reopenReason) => { await transitionPurchaseOrder(token, poId, "REOPEN", reopenReason); await load(); }} />}
-      {canDelete && <button type="button" className="danger" onClick={() => setDeleting((v) => !v)}>Delete</button>}
+      <button type="button" className="danger" disabled={!canDelete} title={canDelete ? "Delete this purchase order" : "Cancel the order first; then it can be deleted"} onClick={() => setDeleting((v) => !v)}>Delete</button>
     </div>
     {deleting && <form onSubmit={(e) => void remove(e)} className="delete-panel" role="alertdialog" aria-label="Delete purchase order">
-      <strong>Permanently delete {po.po_number}?</strong>
-      <p>Use this only for an order entered by mistake. It is removed from the system; the deletion, with the order's details and your reason, is kept in the audit log. The number {po.po_number} is not reused.</p>
+      <strong>Delete {po.po_number}?</strong>
+      <p>The order leaves the purchase order list but is not erased: it is kept under Deleted Items with your reason, and the deletion is recorded in the audit log. The number {po.po_number} is not reused.</p>
       <input aria-label="Reason for deletion" placeholder="Reason (e.g. entered by mistake)" value={reason} onChange={(e) => setReason(e.target.value)} required minLength={3} />
       <input aria-label="Type the PO number to confirm" placeholder={`Type ${po.po_number} to confirm`} value={confirmNumber} onChange={(e) => setConfirmNumber(e.target.value)} required />
-      <button className="danger" disabled={confirmNumber.trim() !== po.po_number || reason.trim().length < 3}>Delete permanently</button>
+      <button className="danger" disabled={confirmNumber.trim() !== po.po_number || reason.trim().length < 3}>Delete</button>
     </form>}
 
     <div className="po-grid">

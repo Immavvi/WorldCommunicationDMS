@@ -80,6 +80,11 @@ class PurchaseOrder(Base):
     special_instructions: Mapped[str | None] = mapped_column(Text)
     terms_override_text: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(30), default="DRAFT", server_default="DRAFT")
+    # A deleted order leaves the register and reports but is kept, with who deleted it and why.
+    # The PO number is never reused.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    deleted_by_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    delete_reason: Mapped[str | None] = mapped_column(String(500))
     subtotal: Mapped[Decimal] = mapped_column(Numeric(18, 2), default=Decimal("0"))
     discount_amount: Mapped[Decimal] = mapped_column(Numeric(18, 2), default=Decimal("0"))
     courier_charges: Mapped[Decimal] = mapped_column(

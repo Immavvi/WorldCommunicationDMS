@@ -2,7 +2,7 @@ import { apiRequest } from "./client";
 
 export type PurchaseOrder = {
   id: string; po_number: string; po_date: string; vendor_party_id: string; project_id: string;
-  loa_id?: string; tax_mode: string; status: string; subtotal: string; taxable_amount: string;
+  loa_id?: string; tax_mode: string; status: string; deleted_at?: string | null; delete_reason?: string | null; subtotal: string; taxable_amount: string;
   cgst_amount: string; sgst_amount: string; igst_amount: string; grand_total: string;
   vendor_snapshot: Record<string, string>; shipping_address_snapshot: Record<string, string>;
   billing_address_snapshot?: Record<string, string>; delivery_date?: string | null; delivery_terms?: string | null;
@@ -18,8 +18,8 @@ export type PurchaseOrder = {
 export type Commitment = { contractual_item_id: string; origin: string; item_number?: string | null; description?: string | null; unit_id?: string | null; hsn_code_id?: string | null;
   approved_quantity: string; committed_quantity: string; remaining_quantity: string };
 
-export const listPurchaseOrders = (token: string) =>
-  apiRequest<PurchaseOrder[]>("/purchase-orders", { token });
+export const listPurchaseOrders = (token: string, deleted = false) =>
+  apiRequest<PurchaseOrder[]>(`/purchase-orders${deleted ? "?deleted=true" : ""}`, { token });
 export const createPurchaseOrder = (token: string, data: Record<string, unknown>) =>
   apiRequest<PurchaseOrder>("/purchase-orders", { method: "POST", token, body: JSON.stringify(data) });
 export const getPurchaseOrder = (token: string, id: string) =>

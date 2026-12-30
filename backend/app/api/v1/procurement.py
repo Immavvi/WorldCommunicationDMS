@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import require_roles
@@ -33,9 +33,11 @@ def get_service(session: AsyncSession = DB_SESSION) -> ProcurementService:
 
 @router.get("/purchase-orders", response_model=list[PurchaseOrderResponse])
 async def list_purchase_orders(
-    _: User = Manager, service: ProcurementService = Depends(get_service)
+    deleted: bool = Query(default=False),
+    _: User = Manager,
+    service: ProcurementService = Depends(get_service),
 ):
-    return await service.repository.list_pos()
+    return await service.repository.list_pos(deleted=deleted)
 
 
 @router.post(

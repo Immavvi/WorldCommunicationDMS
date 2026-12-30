@@ -59,10 +59,15 @@ class ProcurementRepository:
         await self.session.delete(record)
         await self.session.flush()
 
-    async def list_pos(self):
+    async def list_pos(self, deleted: bool = False):
         result = await self.session.scalars(
             select(PurchaseOrder)
             .options(selectinload(PurchaseOrder.lines))
+            .where(
+                PurchaseOrder.deleted_at.is_not(None)
+                if deleted
+                else PurchaseOrder.deleted_at.is_(None)
+            )
             .order_by(PurchaseOrder.created_at.desc())
         )
         return list(result.unique())

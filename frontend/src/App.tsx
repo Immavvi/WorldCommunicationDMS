@@ -16,6 +16,7 @@ import { ProjectsPage } from "./pages/ProjectsPage";
 import { SupplyChallanRegisterPage } from "./pages/SupplyChallanRegisterPage";
 import { TaxInvoiceRegisterPage } from "./pages/TaxInvoiceRegisterPage";
 import { CreatePurchaseOrderPage } from "./pages/CreatePurchaseOrderPage";
+import { DeletedItemsPage } from "./pages/DeletedItemsPage";
 import { PurchaseOrdersPage } from "./pages/PurchaseOrdersPage";
 import { PurchaseOrderDetailPage } from "./pages/PurchaseOrderDetailPage";
 import { DashboardPage } from "./pages/DashboardPage";
@@ -57,6 +58,7 @@ export default function App() {
               <Route path="/supply-challan-register" element={<SupplyChallanRegisterPage />} />
               <Route path="/tax-invoice-register" element={<TaxInvoiceRegisterPage />} />
               <Route path="/purchase-orders" element={<PurchaseOrdersPage />} />
+              <Route path="/deleted" element={<DeletedItemsPage />} />
               <Route path="/purchase-orders/new" element={<CreatePurchaseOrderPage />} />
               <Route path="/purchase-orders/:poId" element={<PurchaseOrderDetailPage />} />
               <Route path="/alerts" element={<AlertsPage />} />

@@ -123,6 +123,8 @@ class PurchaseOrderResponse(BaseModel):
     special_instructions: str | None
     terms_override_text: str | None
     status: str
+    deleted_at: datetime | None = None
+    delete_reason: str | None = None
     subtotal: Decimal
     discount_amount: Decimal
     courier_charges: Decimal

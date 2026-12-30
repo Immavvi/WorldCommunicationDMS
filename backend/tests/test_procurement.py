@@ -573,15 +573,25 @@ async def test_mistaken_purchase_order_can_be_deleted_with_confirmation_and_audi
         headers=auth(admin),
     )
     assert deleted.status_code == 204
-    gone = await client.get(f"/api/v1/purchase-orders/{po['id']}", headers=auth(admin))
-    assert gone.status_code == 404
+    # It leaves the register but is kept in the Deleted list, with the reason.
+    listed = await client.get("/api/v1/purchase-orders", headers=auth(admin))
+    assert po["id"] not in [row["id"] for row in listed.json()]
+    kept = await client.get("/api/v1/purchase-orders?deleted=true", headers=auth(admin))
+    row = next(r for r in kept.json() if r["id"] == po["id"])
+    assert row["delete_reason"] == "Entered by mistake" and row["deleted_at"]
+    again_delete = await client.post(
+        url,
+        json={"reason": "Entered by mistake", "confirm_po_number": po["po_number"]},
+        headers=auth(admin),
+    )
+    assert again_delete.status_code == 409
     # The committed quantity is released again.
     again = await client.post(
         "/api/v1/purchase-orders", json=po_payload(data, "10"), headers=auth(admin)
     )
     assert again.status_code == 201
     assert again.json()["po_number"] != po["po_number"]
-    # An issued order can only be cancelled, never deleted.
+    # An issued order must be cancelled before it can be deleted.
     other = again.json()
     for action, token in (("SUBMIT", admin), ("APPROVE", super_admin), ("ISSUE", super_admin)):
         await client.post(
