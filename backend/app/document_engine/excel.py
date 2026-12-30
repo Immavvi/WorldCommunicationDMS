@@ -185,7 +185,9 @@ def _identity_and_party(sheet, document, row, max_col):
 
 def _address_blocks(sheet, document, row, max_col):
     """Every party after the first goes into a two-box row, so none is left off the sheet."""
-    parties = list(document.parties[1:]) or [("BILL TO", "-"), ("SHIP TO", "-")]
+    parties = list(document.parties[1:]) if document.parties else [("BILL TO", "-")]
+    if not parties:
+        return row
     half = max_col // 2
     for index in range(0, len(parties), 2):
         pair = parties[index : index + 2]

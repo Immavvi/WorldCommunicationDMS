@@ -444,7 +444,8 @@ async def test_railway_invoice_from_loa_with_manual_lines(client: AsyncClient):
     sheet = load_workbook(io.BytesIO(excel.content)).active
     cells = [str(c.value) for row in sheet.iter_rows() for c in row if c.value]
     assert any(c.startswith("BILL TO") for c in cells)
-    assert any("Contact Person:" in c and "Email:" in c and "Phone:" in c for c in cells)
+    assert any("CONTACT PERSON:" in c and "EMAIL:" in c and "PHONE:" in c for c in cells)
+    assert not any("BUYER DETAILS" in c for c in cells)
     assert not any("SHIP TO" in c for c in cells)
 
 

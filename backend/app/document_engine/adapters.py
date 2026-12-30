@@ -264,8 +264,8 @@ def _with_heading(heading, address):
     return "\n".join(part for part in (heading, body) if part)
 
 
-def _buyer_details(customer, gst, bill_to, authority=None):
-    """The template's BUYER DETAILS: company, address, GSTIN/state and the contact person."""
+def _invoice_bill_to(customer, gst, bill_to, authority=None):
+    """BILL TO as the template lays out the buyer: TO, address, GSTIN/state and the contact."""
     customer, bill_to, authority = customer or {}, bill_to or {}, authority or {}
     gstin = (gst or {}).get("gstin") or customer.get("gstin")
     state = bill_to.get("state") or (gst or {}).get("state")
@@ -274,36 +274,26 @@ def _buyer_details(customer, gst, bill_to, authority=None):
     phone = bill_to.get("phone") or authority.get("phone") or customer.get("phone")
     return "\n".join(
         [
-            f"Company Name: {customer.get('legal_name') or '-'}",
-            f"Address: {_address(bill_to) if bill_to else '-'}",
-            f"GSTIN: {gstin or '-'}  |  State: {state or '-'}",
-            f"Contact Person: {contact or '-'}",
-            f"Email: {email or '-'}  |  Phone: {phone or '-'}",
+            f"TO: {customer.get('legal_name') or '-'}",
+            f"ADDRESS: {_address(bill_to) if bill_to else '-'}",
+            f"GSTIN: {gstin or '-'}  |  STATE: {state or '-'}",
+            f"CONTACT PERSON: {contact or '-'}",
+            f"EMAIL: {email or '-'}  |  PHONE: {phone or '-'}",
         ]
     )
 
 
 def _tax_invoice_parties(record):
-    buyer = _buyer_details(
+    bill_to = _invoice_bill_to(
         record.customer_snapshot,
         record.customer_gst_snapshot,
         record.bill_to_snapshot,
         getattr(record, "authority_snapshot", None),
     )
     if record.business_scope != "RAILWAY":
-        return [
-            ("BUYER DETAILS", buyer),
-            ("BILL TO", _address(record.bill_to_snapshot)),
-            ("SHIP TO", _address(record.ship_to_snapshot)),
-        ]
+        return [("BILL TO", bill_to), ("SHIP TO", _address(record.ship_to_snapshot))]
     # A Railway invoice is billed to the division's Sr.DSTE and carries no separate ship-to.
-    return [
-        ("BUYER DETAILS", buyer),
-        (
-            "BILL TO",
-            _with_heading(_authority_name(record.authority_snapshot), record.bill_to_snapshot),
-        ),
-    ]
+    return [("BILL TO", bill_to)]
 
 
 def tax_invoice(record):
