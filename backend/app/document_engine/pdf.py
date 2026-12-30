@@ -105,7 +105,25 @@ def _font():
     return "Helvetica"
 
 
+SIGNATURE_HEIGHTS = [36 * mm, 30 * mm, 25 * mm, 21 * mm, 19 * mm]
+
+
+def _page_count(data):
+    return len(re.findall(rb"/Type\s*/Page[^s]", data))
+
+
 def render_pdf(document, logo_path=None):
+    # The signature box is as tall as the page allows: the tallest size that adds no extra page.
+    base = _render_pdf(document, logo_path, SIGNATURE_HEIGHTS[-1])
+    pages = _page_count(base)
+    for height in SIGNATURE_HEIGHTS[:-1]:
+        data = _render_pdf(document, logo_path, height)
+        if _page_count(data) <= pages:
+            return data
+    return base
+
+
+def _render_pdf(document, logo_path, sign_h):
     document = sanitized(document)
     output = BytesIO()
     width, height = landscape(A4)
@@ -401,7 +419,7 @@ def render_pdf(document, logo_path=None):
                             [
                                 _section_parts("Bank Details", bank_text, heading, body, half),
                                 "",
-                                _signature_table(body, sign_w, exact=True),
+                                _signature_table(body, sign_w, sign_h, exact=True),
                             ]
                         ],
                         colWidths=[half, gap, sign_w],
@@ -467,13 +485,13 @@ def render_pdf(document, logo_path=None):
     if main_terms and main_height <= 330:
         closure = [Spacer(1, 2 * mm), _terms_heading("Terms & Conditions", heading, doc.width)]
         closure.extend(Paragraph(_term_markup(term), body) for term in main_terms)
-        closure.extend([Spacer(1, 3 * mm), _signature_table(body, doc.width)])
+        closure.extend([Spacer(1, 3 * mm), _signature_table(body, doc.width, sign_h)])
         story.append(KeepTogether(closure))
     elif main_terms:
         story.extend(_terms_flowables(main_terms, heading, body, doc.width))
-        story.extend([Spacer(1, 3 * mm), _signature_table(body, doc.width)])
+        story.extend([Spacer(1, 3 * mm), _signature_table(body, doc.width, sign_h)])
     elif not beside:
-        story.extend([Spacer(1, 3 * mm), _signature_table(body, doc.width)])
+        story.extend([Spacer(1, 3 * mm), _signature_table(body, doc.width, sign_h)])
     if annexure_terms:
         story.extend(_annexure_flowables(document, annexure_terms, heading, body, small, doc.width))
     doc.build(story, canvasmaker=NumberedCanvas)
@@ -576,16 +594,16 @@ def _fit_font_size(text, font, available_width, maximum=8, minimum=6):
     return size
 
 
-def _signature_table(body, width, exact=False):
+def _signature_table(body, width, height, exact=False):
     signature_style = ParagraphStyle("Signature", parent=body, alignment=1)
     value = (
-        "<b>FOR WORLD COMMUNICATION</b><br/><br/><br/>"
+        f"<b>FOR WORLD COMMUNICATION</b>{'<br/>' * max(2, round((height / mm - 9) / 4))}"
         "____________________________<br/>Authorised Signatory"
     )
     table = Table(
         [[Paragraph(value, signature_style)]],
-        colWidths=[width if exact else width / 2],
-        rowHeights=[21 * mm],
+        colWidths=[width if exact else 87 * mm],
+        rowHeights=[height],
     )
     table.hAlign = "RIGHT"
     table.setStyle(
@@ -598,7 +616,14 @@ def _signature_table(body, width, exact=False):
             ]
         )
     )
-    return table
+    if exact:
+        return table
+    # Full-width row, like the totals above it, so both boxes share the same edges.
+    return Table(
+        [["", table]],
+        colWidths=[width - 87 * mm, 87 * mm],
+        style=TableStyle([("PADDING", (0, 0), (-1, -1), 0), ("VALIGN", (0, 0), (-1, -1), "TOP")]),
+    )
 
 
 def _line_table(document, body, small):
