@@ -1,3 +1,4 @@
+from decimal import Decimal
 from uuid import UUID
 
 import pytest
@@ -787,3 +788,65 @@ async def test_unused_approved_requirement_can_be_cancelled_with_a_reason(client
         url, json={"action": "CANCEL", "reason": "ordered elsewhere"}, headers=auth(admin)
     )
     assert cancelled.status_code == 200 and cancelled.json()["status"] == "CANCELLED"
+
+
+@pytest.mark.asyncio
+async def test_vendor_payments_and_project_cost_view(client: AsyncClient):
+    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    data = await foundation(client, admin)
+    po = (
+        await client.post(
+            "/api/v1/purchase-orders", json=po_payload(data, "5"), headers=auth(admin)
+        )
+    ).json()
+    pay_url = f"/api/v1/purchase-orders/{po['id']}/payments"
+    body = {"amount": "100.00", "paid_on": "2026-12-30", "payment_mode": "NEFT"}
+    # not payable until the PO is issued
+    early = await client.post(pay_url, json=body, headers=auth(super_admin))
+    assert early.status_code == 409 and early.json()["error"]["code"] == "po_not_payable"
+    # cost view ignores unissued orders
+    costs = await client.get("/api/v1/finance/project-costs", headers=auth(super_admin))
+    assert costs.status_code == 200 and costs.json() == []
+    for action in ("SUBMIT", "APPROVE", "ISSUE"):
+        await client.post(
+            f"/api/v1/purchase-orders/{po['id']}/actions",
+            json={"action": action, "reason": "x"},
+            headers=auth(super_admin),
+        )
+    # Finance only: ADMIN cannot see or record vendor payments
+    assert (await client.post(pay_url, json=body, headers=auth(admin))).status_code == 403
+    assert (
+        await client.get("/api/v1/finance/project-costs", headers=auth(admin))
+    ).status_code == 403
+    ok = await client.post(pay_url, json=body, headers=auth(super_admin))
+    assert ok.status_code == 201, ok.text
+    too_much = await client.post(
+        pay_url, json={**body, "amount": "99999999.00"}, headers=auth(super_admin)
+    )
+    assert too_much.status_code == 409
+    assert too_much.json()["error"]["code"] == "payment_exceeds_payable"
+    listing = (await client.get(pay_url, headers=auth(super_admin))).json()
+    assert listing["paid"] == "100.00"
+    assert listing["payable"] == str(Decimal(po["grand_total"]) - Decimal("100.00"))
+    # a PO with money paid cannot be cancelled until the payment is voided
+    cancel = {"action": "CANCEL", "reason": "mistake"}
+    action_url = f"/api/v1/purchase-orders/{po['id']}/actions"
+    blocked = await client.post(action_url, json=cancel, headers=auth(super_admin))
+    assert blocked.status_code == 409 and blocked.json()["error"]["code"] == "po_has_payments"
+    cost = (await client.get("/api/v1/finance/project-costs", headers=auth(super_admin))).json()
+    assert len(cost) == 1 and cost[0]["paid"] == "100.00"
+    assert cost[0]["purchase_taxable"] == po["taxable_amount"]
+    assert cost[0]["purchase_orders"][0]["po_number"] == po["po_number"]
+    voided = await client.post(
+        f"{pay_url}/{ok.json()['id']}/void",
+        json={"reason": "wrong entry"},
+        headers=auth(super_admin),
+    )
+    assert voided.status_code == 200 and voided.json()["status"] == "VOID"
+    assert (await client.get(pay_url, headers=auth(super_admin))).json()["paid"] == "0.00"
+    cancelled = await client.post(action_url, json=cancel, headers=auth(super_admin))
+    assert cancelled.status_code == 200
+    assert (
+        await client.get("/api/v1/finance/project-costs", headers=auth(super_admin))
+    ).json() == []

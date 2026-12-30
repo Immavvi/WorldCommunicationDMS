@@ -366,6 +366,15 @@ class ProcurementService:
                 "Goods have already been received against this purchase order. "
                 "Cancel those receipts first.",
             )
+        if action == "CANCEL":
+            from app.services.vendor_payment_service import VendorPaymentService
+
+            if await VendorPaymentService(self.repository.session).has_payments(po.id):
+                raise AppError(
+                    409,
+                    "po_has_payments",
+                    "Money has been paid against this purchase order. Void those payments first.",
+                )
         # Owner decision: a SUPER-ADMIN may approve a PO they created, without a reason. The
         # approval is still audited, and it is flagged as a self-approval below.
         self_approved = action == "APPROVE" and po.created_by_user_id == actor_id

@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { deletePurchaseOrder, getPurchaseOrder, transitionPurchaseOrder, type PurchaseOrder } from "../api/procurement";
 import { useAuth } from "../auth/AuthContext";
+import { PoPaymentsPanel } from "../components/PoPayments";
 import { CancelDialog } from "../components/CancelDialog";
 import { StatusPill } from "../components/RegisterRow";
 
@@ -103,6 +104,7 @@ export function PurchaseOrderDetailPage() {
         <div className="grand"><dt>Grand total</dt><dd>{money(po.grand_total)}</dd></div>
       </dl>
     </section>
+    {superAdmin && token && ["ISSUED", "PARTIALLY_FULFILLED", "FULFILLED", "CLOSED"].includes(status) && <PoPaymentsPanel token={token} poId={poId} />}
     {po.special_instructions && <section className="po-card"><h2>Special instructions</h2><p>{po.special_instructions}</p></section>}
   </section>;
 }

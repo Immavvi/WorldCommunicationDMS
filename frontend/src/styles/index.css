@@ -302,3 +302,5 @@ form.dialog-card label.cancel-reason{flex-direction:column;align-items:stretch;g
 .make-cat-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .make-cat-head .button-secondary { margin-left: auto; }
 .make-cat p { margin: 4px 0 0; color: #475569; font-size: .88rem; overflow-wrap: anywhere; }
+
+.cost-table td:not(.wrap-cell) { white-space: nowrap; }

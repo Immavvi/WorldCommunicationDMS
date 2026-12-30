@@ -37,6 +37,7 @@ import { QuotationRegisterPage } from "./pages/QuotationRegisterPage";
 import { QuotationDetailPage } from "./pages/QuotationDetailPage";
 import { AlertsPage } from "./pages/AlertsPage";
 import { PaymentsPage } from "./pages/PaymentsPage";
+import { ProjectCostsPage } from "./pages/ProjectCostsPage";
 import { ReceivablesPage } from "./pages/ReceivablesPage";
 
 export default function App() {
@@ -70,6 +71,7 @@ export default function App() {
               <Route path="/alerts" element={<AlertsPage />} />
               <Route path="/payments" element={<PaymentsPage />} />
               <Route path="/receivables" element={<ReceivablesPage />} />
+              <Route path="/project-costs" element={<ProjectCostsPage />} />
               <Route path="/material-receipts/:receiptId" element={<ReceiptDetailPage />} />
               <Route path="/dispatch" element={<DispatchPage />} />
               <Route path="/supply-challans/:challanId" element={<ChallanDetailPage />} />

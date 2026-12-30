@@ -48,8 +48,10 @@ from app.models.procurement import (
 )
 from app.models.quotations import Quotation, QuotationLine
 from app.models.receiving import MaterialReceipt, MaterialReceiptLine
+from app.models.vendor_payments import VendorPayment
 
 __all__ = [
+    "VendorPayment",
     "AuditLog",
     "Alert",
     "AlertRule",
