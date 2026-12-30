@@ -3,12 +3,14 @@ from io import BytesIO
 from pathlib import Path
 
 from openpyxl import Workbook
+from openpyxl.cell.rich_text import CellRichText, TextBlock
+from openpyxl.cell.text import InlineFont
 from openpyxl.drawing.image import Image
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.page import PageMargins
 
-from app.document_engine.formatting import sanitized, status_mark
+from app.document_engine.formatting import bold_label_parts, sanitized, status_mark
 
 BROWN = "5A2D0C"
 IVORY = "FAF7F0"
@@ -175,7 +177,7 @@ def _identity_and_party(sheet, document, row, max_col):
                 end_row=start + count - 1,
                 end_column=max_col,
             )
-            _value(sheet.cell(current, half + 1), party_value, bold=True, wrap=True)
+            _value(sheet.cell(current, half + 1), _party_value(party_value), bold=True, wrap=True)
             sheet.cell(current, half + 1).alignment = Alignment(vertical="top", wrap_text=True)
         sheet.row_dimensions[current].height = 18 if index else 20
     _card(sheet, start, 1, start + count - 1, half)
@@ -548,6 +550,19 @@ def _label(cell, value):
     cell.value = str(value)
     cell.font = Font(name="Arial", size=8, bold=True, color=BLACK)
     cell.alignment = Alignment(vertical="center", wrap_text=True)
+
+
+def _party_value(value):
+    """Party text with the BILL TO labels (TO:, ADDRESS:, ...) bold and the details regular."""
+    parts = bold_label_parts(value)
+    if not any(bold for _, bold in parts):
+        return value
+    return CellRichText(
+        *(
+            TextBlock(InlineFont(rFont="Arial", sz=8, b=bold), piece)
+            for piece, bold in parts
+        )
+    )
 
 
 def _value(cell, value, *, bold=False, wrap=False):

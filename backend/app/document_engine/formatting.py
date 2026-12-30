@@ -41,6 +41,25 @@ def address_text(value):
     return ", ".join(str(part) for part in parts if part)
 
 
+BOLD_LABELS = re.compile(
+    r"(^|\|\s+)(TO|ADDRESS|GSTIN|STATE|CONTACT PERSON|EMAIL|PHONE):", re.MULTILINE
+)
+
+
+def bold_label_parts(value):
+    """Split text into (piece, is_bold) so the BILL TO labels (TO:, ADDRESS:, ...) can be bold."""
+    text, parts, last = str(value), [], 0
+    for match in BOLD_LABELS.finditer(text):
+        start = match.start(2)
+        if start > last:
+            parts.append((text[last:start], False))
+        parts.append((match.group(2) + ":", True))
+        last = match.end()
+    if last < len(text):
+        parts.append((text[last:], False))
+    return parts
+
+
 def party_text(value):
     if not value:
         return "-"

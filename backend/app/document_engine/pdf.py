@@ -28,6 +28,7 @@ from reportlab.platypus import (
 )
 
 from app.document_engine.formatting import (
+    bold_label_parts,
     currency,
     quantity_text,
     sanitized,
@@ -484,9 +485,18 @@ def _identity_card(document, body, small, width):
     return table
 
 
+def _party_markup(value):
+    """Party text as paragraph markup, with the BILL TO labels (TO:, ADDRESS:, ...) in bold."""
+    marked = "".join(
+        f"<b>{escape(piece)}</b>" if bold else escape(piece)
+        for piece, bold in bold_label_parts(value)
+    )
+    return marked.replace(chr(10), "<br/>")
+
+
 def _party_card(parties, heading, body, width):
     headings = [Paragraph(f"<b>{escape(label.upper())}</b>", heading) for label, _ in parties]
-    bodies = [Paragraph(escape(value).replace(chr(10), "<br/>"), body) for _, value in parties]
+    bodies = [Paragraph(_party_markup(value), body) for _, value in parties]
     table = Table([headings, bodies], colWidths=[width / len(parties)] * len(parties))
     table.setStyle(
         TableStyle(
