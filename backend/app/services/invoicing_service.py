@@ -175,8 +175,22 @@ class InvoicingService:
                     "loa_not_open",
                     f"LOA {loa.loa_number} is {loa.status} and cannot be billed.",
                 )
-        organization = await self._get(Organization, payload.organization_id, "organization")
-        gst = await self._get(GstRegistration, payload.gst_registration_id, "gst_registration")
+        if payload.organization_id:
+            organization = await self._get(Organization, payload.organization_id, "organization")
+        else:
+            organization = await self.repository.default_organization()
+        if organization is None:
+            raise AppError(422, "organization_setup_incomplete", "No organization is set up.")
+        if payload.gst_registration_id:
+            gst = await self._get(GstRegistration, payload.gst_registration_id, "gst_registration")
+        else:
+            gst = await self.repository.organization_gst(organization.id, payload.invoice_date)
+        if gst is None:
+            raise AppError(
+                422,
+                "organization_setup_incomplete",
+                "The organization needs an active GST registration.",
+            )
         if (
             gst.organization_id != organization.id
             or not gst.is_active
@@ -188,7 +202,14 @@ class InvoicingService:
                 "invalid_gst_registration",
                 "Select an active organization GST registration effective on the invoice date.",
             )
-        bank = await self._get(BankAccount, payload.bank_account_id, "bank_account")
+        if payload.bank_account_id:
+            bank = await self._get(BankAccount, payload.bank_account_id, "bank_account")
+        else:
+            bank = await self.repository.default_bank(organization.id)
+        if bank is None:
+            raise AppError(
+                422, "organization_setup_incomplete", "The organization needs a bank account."
+            )
         if bank.organization_id != organization.id or not bank.is_active:
             raise AppError(
                 422,
@@ -301,8 +322,19 @@ class InvoicingService:
             else None,
             agreement_number_snapshot=loa.agreement_number if loa else None,
             **contract_snapshot_values(project, loa, zone, contract_division),
+            organization_id=organization.id,
+            gst_registration_id=gst.id,
+            bank_account_id=bank.id,
             **payload.model_dump(
-                exclude={"lines", "tax_mode", "place_of_supply_state", "place_of_supply_state_code"}
+                exclude={
+                    "lines",
+                    "tax_mode",
+                    "place_of_supply_state",
+                    "place_of_supply_state_code",
+                    "organization_id",
+                    "gst_registration_id",
+                    "bank_account_id",
+                }
             ),
         )
         invoice.lines = [

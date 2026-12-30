@@ -742,3 +742,18 @@ async def test_only_a_cancelled_invoice_can_be_deleted_and_it_moves_to_the_delet
     assert invoice["id"] not in [row["id"] for row in live.json()]
     gone = await client.get("/api/v1/tax-invoices?deleted=true", headers=auth(super_admin))
     assert [row["id"] for row in gone.json()] == [invoice["id"]]
+
+
+@pytest.mark.asyncio
+async def test_invoice_uses_the_company_gst_and_bank_when_none_is_chosen(client: AsyncClient):
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
+    data = await invoice_foundation(client, admin, super_admin)
+    payload = invoice_payload(data)
+    for key in ("organization_id", "gst_registration_id", "bank_account_id"):
+        payload.pop(key)
+    created = await client.post("/api/v1/tax-invoices", json=payload, headers=auth(admin))
+    assert created.status_code == 201, created.text
+    body = created.json()
+    assert body["organization_snapshot"] and body["organization_gst_snapshot"]["gstin"]
+    assert body["bank_snapshot"]

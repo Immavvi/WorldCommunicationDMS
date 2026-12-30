@@ -32,9 +32,10 @@ class InvoiceHeader(BaseModel):
     bill_to_railway_address_id: UUID | None = None
     ship_to_party_address_id: UUID | None = None
     ship_to_railway_address_id: UUID | None = None
-    organization_id: UUID
-    gst_registration_id: UUID
-    bank_account_id: UUID
+    # Left empty, these default to World Communication, its GST registration and bank account.
+    organization_id: UUID | None = None
+    gst_registration_id: UUID | None = None
+    bank_account_id: UUID | None = None
     payment_term_id: UUID | None = None
     terms_version_id: UUID | None = None
     tax_mode: str | None = Field(default=None, pattern="^(INTRA_STATE|INTER_STATE)$")
