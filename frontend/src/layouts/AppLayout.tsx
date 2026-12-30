@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 
+import { installSelectFullText } from "../lib/selectFullText";
 import { useAuth } from "../auth/AuthContext";
 import { DocumentExports } from "../components/DocumentExports";
 import { Icon } from "../components/Icon";
@@ -21,7 +22,8 @@ export function AppLayout({children}:{children:ReactNode}) {
   useEffect(() => {
     const showFull = (event: Event) => { const el = event.target; if (el instanceof HTMLSelectElement) el.title = el.selectedOptions[0]?.textContent ?? ""; };
     document.addEventListener("mouseover", showFull); document.addEventListener("focusin", showFull);
-    return () => { document.removeEventListener("mouseover", showFull); document.removeEventListener("focusin", showFull); };
+    const removeNotes = installSelectFullText();
+    return () => { document.removeEventListener("mouseover", showFull); document.removeEventListener("focusin", showFull); removeNotes(); };
   }, []);
   const exportRoute=exports.map(([pattern,type])=>({match:location.pathname.match(pattern),type})).find(x=>x.match);
   if(!user)return <main className="login-shell">{children}</main>;

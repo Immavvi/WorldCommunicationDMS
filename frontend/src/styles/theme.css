@@ -473,3 +473,16 @@ body .loa-d-table th { white-space: normal; padding-left: 8px; padding-right: 8p
 body .loa-d-table td { padding-left: 8px; padding-right: 8px; }
 body .loa-d-table td:nth-child(2) { min-width: 180px; }
 body .contract-table td:first-child { min-width: 104px; }
+
+/* Long drop-down choices: the full text, wrapped, under the box. */
+body .select-full-note { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; line-height: 1.35; white-space: normal; overflow-wrap: anywhere; text-transform: none; letter-spacing: 0; font-weight: 500; }
+
+/* Save / Submit buttons stay in view on long forms. */
+body .po-form-actions, body .sticky-actions { position: sticky; bottom: 0; z-index: 6; background: #fff !important; border-top: 1px solid var(--line); box-shadow: 0 -10px 24px -14px rgba(15, 18, 24, .25); }
+body .sticky-actions { padding: 12px 18px; margin: 0 -2px; border-radius: 0 0 10px 10px; }
+body .module-page form.po-form { overflow: visible !important; }
+
+/* Default size 90%: more of every page fits on a laptop screen. */
+html { zoom: 0.9; }
+/* clip (not hidden) so the page, not the content area, scrolls and sticky bars can stick */
+body .app-content { overflow-x: clip; overflow-y: visible; }
