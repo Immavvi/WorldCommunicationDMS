@@ -340,6 +340,8 @@ class ProcurementService:
             ("SUBMITTED", "CANCEL"): "CANCELLED",
             ("APPROVED", "CANCEL"): "CANCELLED",
             ("ISSUED", "CANCEL"): "CANCELLED",
+            # a PO closed by mistake (e.g. management never approved it); SUPER-ADMIN only
+            ("CLOSED", "CANCEL"): "CANCELLED",
             # goods received before issue: issuing only records the date, status is kept
             ("PARTIALLY_FULFILLED", "ISSUE"): "PARTIALLY_FULFILLED",
             ("FULFILLED", "ISSUE"): "FULFILLED",
@@ -354,7 +356,8 @@ class ProcurementService:
             raise AppError(403, "authorization_denied", "SUPER-ADMIN access is required.")
         if action == "REJECT" and not is_super_admin:
             raise AppError(403, "authorization_denied", "SUPER-ADMIN access is required.")
-        if action == "CANCEL" and po.status in {"APPROVED", "ISSUED"} and not is_super_admin:
+        needs_super = {"APPROVED", "ISSUED", "CLOSED"}
+        if action == "CANCEL" and po.status in needs_super and not is_super_admin:
             raise AppError(403, "authorization_denied", "SUPER-ADMIN access is required.")
         if action == "CANCEL" and await self.repository.po_has_live_receipts(po.id):
             raise AppError(

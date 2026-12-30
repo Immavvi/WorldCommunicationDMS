@@ -617,6 +617,36 @@ async def test_mistaken_purchase_order_can_be_deleted_with_confirmation_and_audi
 
 
 @pytest.mark.asyncio
+async def test_closed_purchase_order_can_be_cancelled_by_super_admin_only(client: AsyncClient):
+    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
+    admin = await login(client, "admin@example.com", "admin-user-password")
+    data = await foundation(client, admin)
+    po = (
+        await client.post(
+            "/api/v1/purchase-orders", json=po_payload(data, "5"), headers=auth(admin)
+        )
+    ).json()
+    url = f"/api/v1/purchase-orders/{po['id']}/actions"
+    for action in ("SUBMIT", "APPROVE", "ISSUE", "CLOSE"):
+        step = await client.post(
+            url, json={"action": action, "reason": "x"}, headers=auth(super_admin)
+        )
+        assert step.status_code == 200, step.text
+    assert step.json()["status"] == "CLOSED"
+    denied = await client.post(
+        url, json={"action": "CANCEL", "reason": "not approved"}, headers=auth(admin)
+    )
+    assert denied.status_code == 403
+    cancelled = await client.post(
+        url,
+        json={"action": "CANCEL", "reason": "Management did not approve"},
+        headers=auth(super_admin),
+    )
+    assert cancelled.status_code == 200
+    assert cancelled.json()["status"] == "CANCELLED"
+
+
+@pytest.mark.asyncio
 async def test_super_admin_can_approve_their_own_purchase_order(client: AsyncClient):
     super_admin = await login(client, "superadmin@example.com", "super-admin-password")
     admin = await login(client, "admin@example.com", "admin-user-password")

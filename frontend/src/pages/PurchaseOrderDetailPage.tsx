@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { deletePurchaseOrder, getPurchaseOrder, transitionPurchaseOrder, type PurchaseOrder } from "../api/procurement";
 import { useAuth } from "../auth/AuthContext";
+import { CancelDialog } from "../components/CancelDialog";
 import { StatusPill } from "../components/RegisterRow";
 
 const money = (value?: string | null) => `₹${Number(value ?? 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -24,6 +25,7 @@ export function PurchaseOrderDetailPage() {
   const [po, setPo] = useState<PurchaseOrder | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [cancellingClosed, setCancellingClosed] = useState(false);
   const [reason, setReason] = useState("");
   const [confirmNumber, setConfirmNumber] = useState("");
   const load = useCallback(async () => { if (token) setPo(await getPurchaseOrder(token, poId)); }, [token, poId]);
@@ -57,7 +59,8 @@ export function PurchaseOrderDetailPage() {
       {status === "DRAFT" && <button className="button-primary" onClick={() => void act("SUBMIT")}>Submit for approval</button>}
       {status === "SUBMITTED" && superAdmin && <><button className="button-primary" onClick={() => void act("APPROVE")}>Approve</button><button className="button-secondary" onClick={() => void act("REJECT")}>Reject</button></>}
       {status === "APPROVED" && superAdmin && <button className="button-primary" onClick={() => void act("ISSUE")}>Issue to vendor</button>}
-      {(["DRAFT", "SUBMITTED"].includes(status) || (["APPROVED", "ISSUED"].includes(status) && superAdmin)) && <button className="button-secondary" onClick={() => { if (status === "DRAFT" || status === "SUBMITTED" || window.confirm(`Cancel ${po.po_number}? This cannot be undone.`)) void act("CANCEL"); }}>Cancel order</button>}
+      {(["DRAFT", "SUBMITTED"].includes(status) || (["APPROVED", "ISSUED", "CLOSED"].includes(status) && superAdmin)) && <button className="button-secondary" onClick={() => { if (status === "CLOSED") { setCancellingClosed(true); return; } if (status === "DRAFT" || status === "SUBMITTED" || window.confirm(`Cancel ${po.po_number}? This cannot be undone.`)) void act("CANCEL"); }}>Cancel order</button>}
+      {cancellingClosed && token && <CancelDialog title={po.po_number} onClose={() => setCancellingClosed(false)} onConfirm={async (cancelReason) => { await transitionPurchaseOrder(token, poId, "CANCEL", cancelReason); await load(); }} />}
       {["ISSUED", "PARTIALLY_FULFILLED", "FULFILLED"].includes(status) && superAdmin && <button className="button-secondary" onClick={() => { if (window.confirm(`Close ${po.po_number}? Anything not yet received is released, and no more goods can be received against it.`)) void act("CLOSE"); }}>Close order</button>}
       {canDelete && <button type="button" className="danger" onClick={() => setDeleting((v) => !v)}>Delete</button>}
     </div>
