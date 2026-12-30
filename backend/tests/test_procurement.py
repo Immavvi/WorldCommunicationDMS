@@ -838,6 +838,10 @@ async def test_vendor_payments_and_project_cost_view(client: AsyncClient):
     assert len(cost) == 1 and cost[0]["paid"] == "100.00"
     assert cost[0]["purchase_taxable"] == po["taxable_amount"]
     assert cost[0]["purchase_orders"][0]["po_number"] == po["po_number"]
+    dash = (await client.get("/api/v1/dashboard", headers=auth(super_admin))).json()["financial"]
+    assert Decimal(str(dash["purchase_cost"])) == Decimal(po["grand_total"])  # includes GST
+    assert Decimal(str(dash["paid_to_vendors"])) == Decimal("100.00")
+    assert Decimal(str(dash["payable_to_vendors"])) == Decimal(po["grand_total"]) - 100
     voided = await client.post(
         f"{pay_url}/{ok.json()['id']}/void",
         json={"reason": "wrong entry"},

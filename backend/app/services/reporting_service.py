@@ -13,9 +13,11 @@ from app.models.master_data import Loa, Project
 from app.models.payments import CustomerPayment, PaymentAllocation
 from app.models.procurement import ProcurementRequirement, PurchaseOrder, PurchaseOrderLine
 from app.models.receiving import MaterialReceipt, MaterialReceiptLine
+from app.models.vendor_payments import VendorPayment
 from app.repositories.contract_repository import ContractRepository
 from app.repositories.payment_repository import PaymentRepository
 from app.services.contract_service import ContractService
+from app.services.vendor_payment_service import PAYABLE_STATUSES
 
 FINANCE = {"tax-invoices", "receivables", "payments"}
 
@@ -85,7 +87,21 @@ class ReportingService:
             result["monthly_series"] = await self.monthly_series()
             positions = await self.receivables({})
             payments = await self.report("payments", {}, True, 0, 100000)
+            purchase_cost = await self.session.scalar(
+                select(func.coalesce(func.sum(PurchaseOrder.grand_total), 0)).where(
+                    PurchaseOrder.status.in_(PAYABLE_STATUSES)
+                )
+            )
+            paid_to_vendors = await self.session.scalar(
+                select(func.coalesce(func.sum(VendorPayment.amount), 0)).where(
+                    VendorPayment.status == "ACTIVE"
+                )
+            )
             result["financial"] = {
+                # purchase cost on the dashboard includes GST (owner decision)
+                "purchase_cost": purchase_cost,
+                "paid_to_vendors": paid_to_vendors,
+                "payable_to_vendors": purchase_cost - paid_to_vendors,
                 "invoice_value": sum((x["invoice_total"] for x in positions), Decimal(0)),
                 "received": sum((x["received"] for x in positions), Decimal(0)),
                 "outstanding": sum((x["outstanding"] for x in positions), Decimal(0)),
