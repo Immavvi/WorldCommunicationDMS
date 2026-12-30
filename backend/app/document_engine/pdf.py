@@ -251,7 +251,7 @@ def _render_pdf(document, logo_path, sign_h):
     header_left = f"<b>{escape(str(company))}</b><br/>{detail_text}"
     resolved_logo = Path(logo_path) if logo_path else LOGO_PATH
     logo = (
-        Image(str(resolved_logo), width=24 * mm, height=24 * mm, kind="proportional", hAlign="LEFT")
+        Image(str(resolved_logo), width=58 * mm, height=22 * mm, kind="proportional", hAlign="LEFT")
         if resolved_logo.exists()
         else ""
     )
@@ -269,7 +269,7 @@ def _render_pdf(document, logo_path, sign_h):
                     ),
                 ]
             ],
-            colWidths=[30 * mm, doc.width - 30 * mm],
+            colWidths=[60 * mm, doc.width - 60 * mm],
             style=TableStyle(
                 [
                     ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),

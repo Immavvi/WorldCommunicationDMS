@@ -104,8 +104,8 @@ def _header(sheet, document, max_col):
     sheet.cell(1, 1).alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
     if LOGO_PATH.exists():
         image = Image(LOGO_PATH)
-        image.width = 95
-        image.height = 100
+        image.width = 208
+        image.height = 80
         sheet.add_image(image, "A1")
     organization = document.organization or {}
     company = organization.get("legal_name") or "WORLD COMMUNICATION"
