@@ -359,8 +359,14 @@ def render_pdf(document, logo_path=None):
         story.append(
             Table(
                 [[words, total_table]],
-                colWidths=[doc.width - 90 * mm, 87 * mm],
-                style=TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP")]),
+                colWidths=[doc.width - 87 * mm, 87 * mm],
+                style=TableStyle(
+                    [
+                        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                        ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                        ("LEFTPADDING", (1, 0), (1, -1), 0),
+                    ]
+                ),
             )
         )
     bank_text = (
@@ -383,9 +389,9 @@ def render_pdf(document, logo_path=None):
         and not document.special_instructions
     )
     if beside:
-        sign_w = 80 * mm
+        sign_w = 87 * mm
         gap = 4 * mm
-        half = doc.width - sign_w - gap
+        half = doc.width - sign_w - gap  # text stops before the gap
         story.extend(
             [
                 Spacer(1, 2 * mm),
@@ -394,10 +400,11 @@ def render_pdf(document, logo_path=None):
                         [
                             [
                                 _section_parts("Bank Details", bank_text, heading, body, half),
+                                "",
                                 _signature_table(body, sign_w, exact=True),
                             ]
                         ],
-                        colWidths=[half + gap, sign_w],
+                        colWidths=[half, gap, sign_w],
                         style=TableStyle(
                             [
                                 ("VALIGN", (0, 0), (-1, -1), "TOP"),
@@ -413,9 +420,7 @@ def render_pdf(document, logo_path=None):
         )
     elif bank_text and terms_text:
         # side by side, so a one-item invoice does not spill its closing blocks to page 2
-        sign_w = 80 * mm
-        gap = 4 * mm
-        half = doc.width - sign_w - gap
+        half = doc.width / 2 - 1.5 * mm
         story.extend(
             [
                 Spacer(1, 2 * mm),
@@ -426,7 +431,7 @@ def render_pdf(document, logo_path=None):
                             _section_parts("Payment Terms", terms_text, heading, body, half),
                         ]
                     ],
-                    colWidths=[half + gap, sign_w],
+                    colWidths=[half + 1.5 * mm, half + 1.5 * mm],
                     style=TableStyle(
                         [
                             ("VALIGN", (0, 0), (-1, -1), "TOP"),
