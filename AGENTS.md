@@ -40,7 +40,7 @@ Project
 → Purchase Order
 → Dispatch
 → Challan
-→ Receiving
+→ Railway Acknowledgement
 → Billing
 → Tax Invoice
 → Payment
@@ -184,8 +184,6 @@ Important entities include:
 - Dispatch lines
 - Challans
 - Challan lines
-- Material receipts
-- Material receipt lines
 - Installations
 - Warranties
 - Billing records
@@ -231,7 +229,6 @@ The system must protect against:
 - Contract quantity being exceeded
 - Incorrect commitments
 - Duplicate transactions
-- Incorrect receiving quantities
 - Invalid billing quantities
 
 ---
@@ -285,7 +282,6 @@ Primary responsibility:
 - Proforma Invoices
 - Dispatch
 - Challans
-- Receiving
 - Billing preparation
 - Tax Invoice preparation
 - Documents
@@ -521,11 +517,6 @@ The system will support alerts for conditions such as:
 
 - PO delivery approaching
 - PO overdue
-- Receiving pending
-- Short receipt
-- Excess receipt
-- Damaged material
-- Rejected material
 - Variation pending
 - Project deadline approaching
 - Project overdue
@@ -555,9 +546,7 @@ The system will support dashboards and reports including:
 - Vendor Performance
 - Logistics
 - Challan Register
-- Receiving
 - Billing
-- Receivables
 - Payments
 - Project Profitability
 - Documents
@@ -646,7 +635,7 @@ Project
 → PO
 → Dispatch
 → Challan
-→ Receiving
+→ Railway Acknowledgement
 → Billing
 → Invoice
 → Payment
@@ -736,16 +725,15 @@ The initial implementation sequence is:
 10. Proforma Invoice
 11. Dispatch
 12. Challan
-13. Receiving
-14. Billing
-15. Tax Invoice
-16. Payments
-17. Documents
-18. Workflow
-19. Alerts
-20. Reports / Dashboard
-21. Testing and Hardening
-22. Deployment
+13. Billing
+14. Tax Invoice
+15. Payments
+16. Documents
+17. Workflow
+18. Alerts
+19. Reports / Dashboard
+20. Testing and Hardening
+21. Deployment
 
 Do not begin the next major module until the previous module meets its completion criteria unless explicitly instructed otherwise.
 
