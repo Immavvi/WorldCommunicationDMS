@@ -38,7 +38,6 @@ import { QuotationDetailPage } from "./pages/QuotationDetailPage";
 import { AlertsPage } from "./pages/AlertsPage";
 import { PaymentsPage } from "./pages/PaymentsPage";
 import { ProjectCostsPage } from "./pages/ProjectCostsPage";
-import { ReceivablesPage } from "./pages/ReceivablesPage";
 
 export default function App() {
   return (
@@ -70,7 +69,6 @@ export default function App() {
               <Route path="/receiving" element={<ReceivingPage />} />
               <Route path="/alerts" element={<AlertsPage />} />
               <Route path="/payments" element={<PaymentsPage />} />
-              <Route path="/receivables" element={<ReceivablesPage />} />
               <Route path="/project-costs" element={<ProjectCostsPage />} />
               <Route path="/material-receipts/:receiptId" element={<ReceiptDetailPage />} />
               <Route path="/dispatch" element={<DispatchPage />} />

@@ -167,11 +167,6 @@ vi.mock("../src/api/payments", () => ({
     payment_mode: "NEFT", transaction_reference: "UTR-1", amount_received: "500.00",
     status: "DRAFT", customer_snapshot: { legal_name: "Customer" }, allocations: [],
     allocated_amount: "300.00", unallocated_amount: "200.00" }]),
-  listReceivables: vi.fn().mockResolvedValue([{ tax_invoice_id: "inv-1",
-    invoice_number: "INV-000001", customer_name: "Customer", project_name: "Project",
-    loa_number: "LOA/1", due_date: "2026-08-20", invoice_total: "1180.00",
-    received_amount: "500.00", outstanding_amount: "680.00",
-    payment_status: "PARTIALLY_PAID_OVERDUE", days_overdue: 4 }]),
   eligibleInvoices: vi.fn().mockResolvedValue([]), createPayment: vi.fn(),
   allocatePayment: vi.fn(), paymentAction: vi.fn(),
 }));
@@ -725,7 +720,7 @@ test("shows payment register and role-aware finance actions", async () => {
   expect(await screen.findByText("RCT-000001")).toBeInTheDocument();
   expect(screen.getByText(/Unallocated ₹200.00/)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Confirm" })).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "Receivables" })).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Receivables" })).not.toBeInTheDocument();
 });
 
 test("shows Alerts inbox, severity, rules, and notification count", async () => {
@@ -740,17 +735,6 @@ test("shows Alerts inbox, severity, rules, and notification count", async () => 
   expect(screen.getByRole("heading",{name:"Alert Rule Settings"})).toBeInTheDocument();
   expect(await screen.findByLabelText("Unread notifications")).toHaveTextContent("1");
   expect(screen.getByRole("link",{name:"Alerts"})).toBeInTheDocument();
-});
-
-test("shows derived receivable position", async () => {
-  sessionStorage.setItem("wcdms.access-token", "valid-token");
-  window.history.replaceState({}, "", "/receivables");
-  mockedGetCurrentUser.mockResolvedValue({ id: "admin-id", email: "admin@example.com",
-    is_active: true, roles: [{ name: "ADMIN" }] });
-  render(<App />);
-  expect(await screen.findByRole("heading", { name: "Receivables" })).toBeInTheDocument();
-  expect(await screen.findByText("PARTIALLY_PAID_OVERDUE (4 days)")).toBeInTheDocument();
-  expect(screen.getByText("₹680.00")).toBeInTheDocument();
 });
 
 test("shows LOA-based Challan workflow without commercial fields", async () => {

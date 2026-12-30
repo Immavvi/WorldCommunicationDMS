@@ -90,7 +90,6 @@ Supporting systems include:
 - Tax Invoices
 - Payments
 - Payment Allocation
-- Receivables
 - Project Financial Reporting
 
 ### Documents
@@ -217,7 +216,7 @@ Railway LOAs can also be uploaded as PDF or XLSX sources for controlled extracti
 master-data mapping, human review, duplicate checking, and approval into the existing
 authoritative Project/LOA/BOQ domain.
 It also includes customer-payment receipts, controlled allocation to issued Tax Invoices,
-and derived receivable/outstanding positions.
+and derived outstanding amounts per invoice.
 The authenticated application also provides an operational Alerts inbox, configurable
 warning rules, idempotent condition evaluation, and private in-app Notifications.
 Role-aware management dashboards and filterable operational/financial reports provide
