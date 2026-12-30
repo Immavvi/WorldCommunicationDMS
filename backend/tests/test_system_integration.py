@@ -2,6 +2,7 @@ from io import BytesIO
 from uuid import UUID
 
 import pytest
+from helpers import auth, login
 from httpx import AsyncClient
 from openpyxl import load_workbook
 from sqlalchemy import func, select
@@ -16,7 +17,6 @@ from test_invoicing import (
     test_railway_invoice_preserves_contract_and_confidentiality as build_railway_chain,
 )
 from test_payments import issued_invoice
-from test_receiving import auth, login
 
 from app.models.auth import AuditLog
 from app.models.dispatch import SupplyChallan
@@ -99,8 +99,7 @@ async def test_complete_railway_chain_reconciles_documents_payment_reports_and_a
     assert reconciliation.status_code == 200
     row = reconciliation.json()[0]
     assert row["current_approved_quantity"] == row["po_committed"]
-    assert row["po_committed"] == row["received"]
-    assert row["received"] == row["dispatched"]
+    assert row["po_committed"] == row["dispatched"]
     assert row["invoiced_quantity"] == 1
     assert row["remaining_billing"] == 4
 
@@ -109,7 +108,7 @@ async def test_complete_railway_chain_reconciles_documents_payment_reports_and_a
     )
     assert summary.status_code == 200
     assert len(summary.json()["purchase_orders"]) == 1
-    assert len(summary.json()["receipts"]) == 1
+    assert "receipts" not in summary.json()
     assert len(summary.json()["challans"]) == 2  # phase-wise supply: two challans
     assert len(summary.json()["tax_invoices"]) == 1
     assert summary.json()["receivables"][0]["outstanding"] == 0

@@ -34,7 +34,7 @@ from app.services.rounding import rupee_round_off
 from app.services.snapshot_service import contract_snapshot_values, gst_snapshot_values
 
 MONEY = Decimal("0.01")
-COMMITTED_PO_STATUSES = frozenset({"APPROVED", "ISSUED", "PARTIALLY_FULFILLED", "FULFILLED"})
+COMMITTED_PO_STATUSES = frozenset({"APPROVED", "ISSUED"})
 
 
 def money(value: Decimal) -> Decimal:
@@ -342,13 +342,8 @@ class ProcurementService:
             ("ISSUED", "CANCEL"): "CANCELLED",
             # a PO closed by mistake (e.g. management never approved it); SUPER-ADMIN only
             ("CLOSED", "CANCEL"): "CANCELLED",
-            # goods received before issue: issuing only records the date, status is kept
-            ("PARTIALLY_FULFILLED", "ISSUE"): "PARTIALLY_FULFILLED",
-            ("FULFILLED", "ISSUE"): "FULFILLED",
             ("ISSUED", "CLOSE"): "CLOSED",
-            ("PARTIALLY_FULFILLED", "CLOSE"): "CLOSED",
-            ("FULFILLED", "CLOSE"): "CLOSED",
-            # undo a close: status is restored from what has actually been received
+            # undo a close
             ("CLOSED", "REOPEN"): "ISSUED",
         }
         new_status = transitions.get((po.status, action))
@@ -361,13 +356,6 @@ class ProcurementService:
         needs_super = {"APPROVED", "ISSUED", "CLOSED"}
         if action == "CANCEL" and po.status in needs_super and not is_super_admin:
             raise AppError(403, "authorization_denied", "SUPER-ADMIN access is required.")
-        if action == "CANCEL" and await self.repository.po_has_live_receipts(po.id):
-            raise AppError(
-                409,
-                "po_has_receipts",
-                "Goods have already been received against this purchase order. "
-                "Cancel those receipts first.",
-            )
         if action == "CANCEL":
             from app.services.vendor_payment_service import VendorPaymentService
 
@@ -389,16 +377,7 @@ class ProcurementService:
         if action == "REOPEN":
             if not reason.strip():
                 raise AppError(422, "reason_required", "A reason is required to reopen a PO.")
-            from app.repositories.receiving_repository import ReceivingRepository
-
-            receiving = ReceivingRepository(self.repository.session)
-            accepted = [Decimal(await receiving.accepted_quantity(ln.id)) for ln in po.lines]
-            if not any(accepted):
-                new_status = "ISSUED"
-            elif all(a >= ln.ordered_quantity for a, ln in zip(accepted, po.lines, strict=True)):
-                new_status = "FULFILLED"
-            else:
-                new_status = "PARTIALLY_FULFILLED"
+            await self._validate_po_commitments(po)  # reopening commits the quantities again
         old = po.status
         po.status = new_status
         await self.repository.save(po)
@@ -418,7 +397,7 @@ class ProcurementService:
     ):
         """Permanently remove a purchase order raised by mistake.
 
-        Only orders that were never issued and have no receipts can be deleted; the
+        Only orders that were never issued can be deleted; the
         full record is written to the audit log first. The PO number is not reused.
         """
         po = await self.repository.get_po(po_id)
@@ -428,7 +407,7 @@ class ProcurementService:
             raise AppError(
                 422, "po_number_mismatch", "Type the purchase order number exactly to confirm."
             )
-        if po.status in {"ISSUED", "PARTIALLY_FULFILLED", "FULFILLED", "CLOSED"}:
+        if po.status in {"ISSUED", "CLOSED"}:
             raise AppError(
                 409,
                 "purchase_order_not_deletable",
@@ -437,12 +416,6 @@ class ProcurementService:
             )
         if po.status == "APPROVED" and not is_super_admin:
             raise AppError(403, "authorization_denied", "SUPER-ADMIN access is required.")
-        if await self.repository.po_has_downstream_records(po.id):
-            raise AppError(
-                409,
-                "purchase_order_in_use",
-                "Receipts already refer to this purchase order, so it cannot be deleted.",
-            )
         snapshot = {
             "po_number": po.po_number,
             "status": po.status,

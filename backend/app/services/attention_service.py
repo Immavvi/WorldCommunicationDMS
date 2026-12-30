@@ -2,7 +2,6 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 
 from sqlalchemy import select
-from sqlalchemy.orm import selectinload
 
 from app.core.errors import AppError
 from app.models.attention import Alert, Notification
@@ -12,7 +11,6 @@ from app.models.master_data import Loa, Project
 from app.models.payments import CustomerPayment
 from app.models.procurement import PurchaseOrder
 from app.models.quotations import Quotation
-from app.models.receiving import MaterialReceipt
 from app.repositories.payment_repository import PaymentRepository
 
 ROUTES = {
@@ -21,7 +19,6 @@ ROUTES = {
     "tax_invoice": "/tax-invoices",
     "quotation": "/quotations",
     "customer_payment": "/payments",
-    "material_receipt": "/receiving",
     "project": "/projects",
     "loa": "/projects",
 }
@@ -138,7 +135,7 @@ class AttentionService:
             window = rules["PO_DELIVERY"].warning_days or 0
             q = select(PurchaseOrder).where(
                 PurchaseOrder.delivery_date.is_not(None),
-                PurchaseOrder.status.in_(("ISSUED", "PARTIALLY_FULFILLED")),
+                PurchaseOrder.status == "ISSUED",
             )
             for po in await self.session.scalars(q):
                 days = (po.delivery_date - today).days
@@ -157,35 +154,6 @@ class AttentionService:
                         po.vendor_party_id,
                         severity="HIGH" if days < 0 else None,
                         key="overdue" if days < 0 else "warning",
-                    )
-        for receipt in await self.session.scalars(
-            select(MaterialReceipt)
-            .options(selectinload(MaterialReceipt.lines))
-            .where(MaterialReceipt.status == "VERIFIED")
-        ):
-            totals = {
-                name: sum((getattr(line, name) for line in receipt.lines), Decimal(0))
-                for name in (
-                    "quantity_short",
-                    "quantity_damaged",
-                    "quantity_rejected",
-                    "quantity_excess",
-                )
-            }
-            for name, value in totals.items():
-                if value > 0:
-                    discrepancy = name.removeprefix("quantity_").replace("_", " ")
-                    add(
-                        "GRN_DISCREPANCY",
-                        receipt,
-                        "material_receipt",
-                        receipt.receipt_number,
-                        f"GRN {discrepancy.title()}",
-                        f"GRN {receipt.receipt_number} records {value} {discrepancy} quantity.",
-                        project=receipt.project_id,
-                        loa=receipt.loa_id,
-                        party=receipt.vendor_party_id,
-                        key=name,
                     )
         await self._dated(
             rules, "PROJECT_DEADLINE", Project, "project", "name", "end_date", today, specs

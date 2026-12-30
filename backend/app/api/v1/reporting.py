@@ -112,9 +112,6 @@ async def project_summary(
         "purchase_orders": await reports.report(
             "purchase-orders", {"project_id": project_id}, sees_finance(user), 0, 1000
         ),
-        "receipts": await reports.report(
-            "receipts", {"project_id": project_id}, sees_finance(user), 0, 1000
-        ),
         "challans": await reports.report(
             "challans", {"project_id": project_id}, sees_finance(user), 0, 1000
         ),

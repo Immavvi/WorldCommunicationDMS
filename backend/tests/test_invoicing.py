@@ -1,4 +1,5 @@
 import pytest
+from helpers import auth, login, master
 from httpx import AsyncClient
 from sqlalchemy import select
 from support_billing import (
@@ -7,7 +8,6 @@ from support_billing import (
     setup_railway_billing,
     setup_variation_billing,
 )
-from test_receiving import auth, login, master
 
 from app.models.auth import AuditLog
 from app.models.master_data import (
@@ -82,6 +82,7 @@ def invoice_payload(data, quantity="4", tax_mode=None):
     payload = {
         "invoice_date": "2026-08-27",
         "project_id": str(data["project"].id),
+        "loa_id": data["challan"]["loa_id"],
         "customer_party_id": data["customer_id"],
         "business_scope": "NON_RAILWAY",
         "bill_to_party_address_id": data["address"]["id"],

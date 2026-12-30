@@ -130,26 +130,4 @@ class SupplyChallanLine(Base):
     dispatched_quantity: Mapped[Decimal] = mapped_column(Numeric(18, 4))
     remarks: Mapped[str | None] = mapped_column(String(1000))
     challan: Mapped[SupplyChallan] = relationship(back_populates="lines")
-    allocations: Mapped[list["ChallanReceiptAllocation"]] = relationship(
-        back_populates="challan_line", cascade="all, delete-orphan"
-    )
 
-
-class ChallanReceiptAllocation(Base):
-    __tablename__ = "challan_receipt_allocations"
-    __table_args__ = (
-        UniqueConstraint(
-            "challan_line_id", "material_receipt_line_id", name="uq_challan_receipt_allocation"
-        ),
-        CheckConstraint("allocated_quantity > 0", name="ck_challan_allocation_quantity"),
-        Index("ix_challan_allocations_receipt_line", "material_receipt_line_id"),
-    )
-    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    challan_line_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("supply_challan_lines.id", ondelete="CASCADE")
-    )
-    material_receipt_line_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("material_receipt_lines.id")
-    )
-    allocated_quantity: Mapped[Decimal] = mapped_column(Numeric(18, 4))
-    challan_line: Mapped[SupplyChallanLine] = relationship(back_populates="allocations")

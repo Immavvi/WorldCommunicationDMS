@@ -63,7 +63,7 @@ export function PurchaseOrderDetailPage() {
       {status === "APPROVED" && superAdmin && <button className="button-primary" onClick={() => void act("ISSUE")}>Issue to vendor</button>}
       {(["DRAFT", "SUBMITTED"].includes(status) || (["APPROVED", "ISSUED", "CLOSED"].includes(status) && superAdmin)) && <button className="button-secondary" onClick={() => { if (status === "CLOSED") { setCancellingClosed(true); return; } if (status === "DRAFT" || status === "SUBMITTED" || window.confirm(`Cancel ${po.po_number}? This cannot be undone.`)) void act("CANCEL"); }}>Cancel order</button>}
       {cancellingClosed && token && <CancelDialog title={po.po_number} onClose={() => setCancellingClosed(false)} onConfirm={async (cancelReason) => { await transitionPurchaseOrder(token, poId, "CANCEL", cancelReason); await load(); }} />}
-      {["ISSUED", "PARTIALLY_FULFILLED", "FULFILLED"].includes(status) && superAdmin && <button className="button-secondary" onClick={() => { if (window.confirm(`Close ${po.po_number}? Anything not yet received is released, and no more goods can be received against it.`)) void act("CLOSE"); }}>Close order</button>}
+      {status === "ISSUED" && superAdmin && <button className="button-secondary" onClick={() => { if (window.confirm(`Close ${po.po_number}? Anything not yet received is released, and no more goods can be received against it.`)) void act("CLOSE"); }}>Close order</button>}
       {status === "CLOSED" && superAdmin && token && <button className="button-secondary" onClick={() => setReopening(true)}>Reopen order</button>}
       {reopening && token && <CancelDialog title={po.po_number} verb="Reopen" onClose={() => setReopening(false)} onConfirm={async (reopenReason) => { await transitionPurchaseOrder(token, poId, "REOPEN", reopenReason); await load(); }} />}
       {canDelete && <button type="button" className="danger" onClick={() => setDeleting((v) => !v)}>Delete</button>}
@@ -107,7 +107,7 @@ export function PurchaseOrderDetailPage() {
         <div className="grand"><dt>Grand total</dt><dd>{money(po.grand_total)}</dd></div>
       </dl>
     </section>
-    {superAdmin && token && ["ISSUED", "PARTIALLY_FULFILLED", "FULFILLED", "CLOSED"].includes(status) && <PoPaymentsPanel token={token} poId={poId} />}
+    {superAdmin && token && ["ISSUED", "CLOSED"].includes(status) && <PoPaymentsPanel token={token} poId={poId} />}
     {po.special_instructions && <section className="po-card"><h2>Special instructions</h2><p>{po.special_instructions}</p></section>}
   </section>;
 }

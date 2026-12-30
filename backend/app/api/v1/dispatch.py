@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import require_roles
@@ -16,7 +16,6 @@ from app.schemas.dispatch import (
     ChallanCreate,
     ChallanLineCreate,
     ChallanResponse,
-    DispatchAvailability,
     SupplyPositionLine,
 )
 from app.services.bootstrap_service import ADMIN_ROLE, SUPER_ADMIN_ROLE
@@ -107,11 +106,3 @@ async def supply_position(
 ):
     return await service.supply_position(loa_id)
 
-
-@router.get("/dispatch-availability", response_model=list[DispatchAvailability])
-async def dispatch_availability(
-    project_id: UUID | None = Query(default=None),
-    _: User = Manager,
-    service: DispatchService = Depends(get_service),
-):
-    return await service.availability(project_id)

@@ -92,28 +92,10 @@ class ContractRepository:
             .join(PurchaseOrder)
             .where(
                 PurchaseOrderLine.loa_item_id == loa_item_id,
-                PurchaseOrder.status.in_(
-                    ("APPROVED", "ISSUED", "PARTIALLY_FULFILLED", "FULFILLED")
-                ),
+                PurchaseOrder.status.in_(("APPROVED", "ISSUED")),
             )
         )
-        from app.models.receiving import MaterialReceipt, MaterialReceiptLine
-
-        closed = await self.session.scalar(
-            select(func.coalesce(func.sum(MaterialReceiptLine.quantity_accepted), 0))
-            .join(MaterialReceipt, MaterialReceipt.id == MaterialReceiptLine.material_receipt_id)
-            .join(
-                PurchaseOrderLine,
-                PurchaseOrderLine.id == MaterialReceiptLine.purchase_order_line_id,
-            )
-            .join(PurchaseOrder, PurchaseOrder.id == PurchaseOrderLine.purchase_order_id)
-            .where(
-                PurchaseOrderLine.loa_item_id == loa_item_id,
-                PurchaseOrder.status == "CLOSED",
-                MaterialReceipt.status == "VERIFIED",
-            )
-        )
-        return Decimal(value or 0) + Decimal(closed or 0)
+        return Decimal(value or 0)
 
     async def lock_item(self, loa_item_id: UUID) -> None:
         await self.session.scalar(

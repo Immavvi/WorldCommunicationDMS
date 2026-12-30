@@ -5,14 +5,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models.auth import AuditLog
-from app.models.dispatch import ChallanReceiptAllocation, SupplyChallan, SupplyChallanLine
+from app.models.dispatch import SupplyChallan, SupplyChallanLine
 from app.models.master_data import (
     OrganizationAddress,
     Party,
     RailwayAuthority,
 )
-from app.models.procurement import PurchaseOrder, PurchaseOrderLine
-from app.models.receiving import MaterialReceipt, MaterialReceiptLine
 
 DISPATCHED_STATUSES = ("DISPATCHED", "DELIVERED", "ACKNOWLEDGED")
 PENDING_STATUSES = ("DRAFT", "READY")
@@ -64,14 +62,14 @@ class DispatchRepository:
     async def get_challan(self, challan_id: UUID):
         return await self.session.scalar(
             select(SupplyChallan)
-            .options(selectinload(SupplyChallan.lines).selectinload(SupplyChallanLine.allocations))
+            .options(selectinload(SupplyChallan.lines))
             .where(SupplyChallan.id == challan_id)
         )
 
     async def list_challans(self):
         result = await self.session.scalars(
             select(SupplyChallan)
-            .options(selectinload(SupplyChallan.lines).selectinload(SupplyChallanLine.allocations))
+            .options(selectinload(SupplyChallan.lines))
             .order_by(SupplyChallan.created_at.desc())
         )
         return list(result.unique())
@@ -84,48 +82,6 @@ class DispatchRepository:
             statement = statement.options(selectinload(RailwayAuthority.roles))
         if model is OrganizationAddress:
             statement = statement.options(selectinload(OrganizationAddress.organization))
-        return await self.session.scalar(statement)
-
-    async def receipt_line_context(self, line_id: UUID):
-        return await self.session.execute(
-            select(MaterialReceiptLine, MaterialReceipt, PurchaseOrderLine, PurchaseOrder)
-            .join(MaterialReceipt, MaterialReceipt.id == MaterialReceiptLine.material_receipt_id)
-            .join(
-                PurchaseOrderLine,
-                PurchaseOrderLine.id == MaterialReceiptLine.purchase_order_line_id,
-            )
-            .join(PurchaseOrder, PurchaseOrder.id == PurchaseOrderLine.purchase_order_id)
-            .where(MaterialReceiptLine.id == line_id)
-        )
-
-    async def verified_receipt_lines(self, project_id: UUID | None = None):
-        statement = (
-            select(MaterialReceiptLine, MaterialReceipt, PurchaseOrderLine)
-            .join(MaterialReceipt, MaterialReceipt.id == MaterialReceiptLine.material_receipt_id)
-            .join(
-                PurchaseOrderLine,
-                PurchaseOrderLine.id == MaterialReceiptLine.purchase_order_line_id,
-            )
-            .where(MaterialReceipt.status == "VERIFIED")
-        )
-        if project_id:
-            statement = statement.where(MaterialReceipt.project_id == project_id)
-        return (await self.session.execute(statement)).all()
-
-    async def allocated_receipt_quantity(
-        self, receipt_line_id: UUID, exclude_challan_id: UUID | None = None
-    ):
-        statement = (
-            select(func.coalesce(func.sum(ChallanReceiptAllocation.allocated_quantity), 0))
-            .join(SupplyChallanLine)
-            .join(SupplyChallan)
-            .where(
-                ChallanReceiptAllocation.material_receipt_line_id == receipt_line_id,
-                SupplyChallan.status.in_(DISPATCHED_STATUSES),
-            )
-        )
-        if exclude_challan_id:
-            statement = statement.where(SupplyChallan.id != exclude_challan_id)
         return await self.session.scalar(statement)
 
     async def dispatched_contract_quantity(
@@ -160,11 +116,6 @@ class DispatchRepository:
             .group_by(SupplyChallanLine.loa_item_id, SupplyChallanLine.variation_line_id)
         )
         return {(variation or item): total for item, variation, total in rows}
-
-    async def lock_receipt_lines(self, ids: list[UUID]):
-        await self.session.scalars(
-            select(MaterialReceiptLine.id).where(MaterialReceiptLine.id.in_(ids)).with_for_update()
-        )
 
     def audit(self, actor_id, action, entity_type, entity_id, old=None, new=None, reason=None):
         self.session.add(

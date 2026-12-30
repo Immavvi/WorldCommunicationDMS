@@ -13,7 +13,6 @@ from app.api.v1.master_data import router as master_data_router
 from app.api.v1.payments import router as payments_router
 from app.api.v1.procurement import router as procurement_router
 from app.api.v1.quotations import router as quotations_router
-from app.api.v1.receiving import router as receiving_router
 from app.api.v1.reporting import router as reporting_router
 from app.api.v1.users import router as users_router
 from app.api.v1.vendor_payments import router as vendor_payments_router
@@ -33,6 +32,5 @@ api_router.include_router(contracts_router)
 api_router.include_router(procurement_router)
 api_router.include_router(vendor_payments_router)
 api_router.include_router(quotations_router)
-api_router.include_router(receiving_router)
 api_router.include_router(dispatch_router)
 api_router.include_router(documents_router)

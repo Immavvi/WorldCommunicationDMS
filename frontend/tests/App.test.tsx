@@ -129,7 +129,6 @@ vi.mock("../src/api/administration", () => ({
 
 vi.mock("../src/api/dispatch", () => ({
   listChallans: vi.fn().mockResolvedValue([]),
-  getDispatchAvailability: vi.fn().mockResolvedValue([]),
   createChallan: vi.fn(), transitionChallan: vi.fn(), acknowledgeChallan: vi.fn(), updateChallanLine: vi.fn(),
   getChallan: vi.fn().mockResolvedValue({ id: "ch-1", challan_number: "CH-000001",
     status: "DELIVERED", customer_snapshot: { legal_name: "Railway Customer" },

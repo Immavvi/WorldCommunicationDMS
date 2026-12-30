@@ -72,7 +72,6 @@ async def client(tmp_path) -> AsyncGenerator[AsyncClient]:
                 ),
                 AlertRule(rule_type="WORKFLOW_PENDING", severity="HIGH"),
                 AlertRule(rule_type="PO_DELIVERY", warning_days=7, severity="MEDIUM"),
-                AlertRule(rule_type="GRN_DISCREPANCY", severity="HIGH"),
                 AlertRule(rule_type="PROJECT_DEADLINE", warning_days=30, severity="MEDIUM"),
                 AlertRule(rule_type="LOA_DEADLINE", warning_days=30, severity="MEDIUM"),
                 AlertRule(rule_type="WARRANTY_EXPIRY", warning_days=30, severity="MEDIUM"),

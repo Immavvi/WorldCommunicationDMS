@@ -81,8 +81,6 @@ Supporting systems include:
 
 - Dispatch
 - Challans
-- Material Receiving
-- Discrepancies
 
 ### Billing and Finance
 
@@ -143,7 +141,6 @@ Primary responsibility:
 - Purchase Orders
 - Dispatch
 - Challans
-- Receiving
 - Billing
 - Tax Invoice preparation
 - Documents
@@ -205,7 +202,7 @@ PostgreSQL
 ## Implemented application foundation
 
 The current application includes authentication/RBAC, Master Data, Railway hierarchy,
-Project/LOA contracts and variations, procurement and Purchase Orders, receiving,
+Project/LOA contracts and variations, procurement and Purchase Orders,
 Supply Challans (numbered `WC/DC/<division short code>/NN`), Tax Invoices (general-customer invoices bill dispatched challan lines directly), quotations, approved PDF/Excel document
 generation, and historical document snapshots.
 Railway Tax Invoices are raised from an LOA (agreement number kept per LOA in Master Data →
@@ -316,9 +313,7 @@ npm run build
   controlled positive and negative variations, and derived current-approved positions
 - Phase 05 procurement and Purchase Orders: centralized numbering, requirements, contract-linked
   PO commitments, GST calculations, commercial snapshots, and controlled approval/issue workflow
-- Phase 06 GRN/material receiving: partial receipts, discrepancy capture, verified accepted-quantity
-  control, and derived Purchase Order fulfillment
-- Phase 14 payments and receivables: centralized `RCT-` receipt numbering, customer and bank
+- Phase 14 customer payments: centralized `RCT-` receipt numbering, customer and bank
   snapshots, draft allocation, protected confirmation/reversal, partial and multi-invoice
   settlement, and derived overdue/outstanding status
 - Phase 15 attention layer: configurable workflow, delivery, discrepancy, deadline

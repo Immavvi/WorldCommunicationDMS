@@ -3,11 +3,11 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+from helpers import auth, login
 from httpx import AsyncClient
 from openpyxl import load_workbook
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.platypus import KeepTogether, PageBreak, Table
-from test_receiving import auth, login
 
 from app.document_engine.adapters import RenderDocument, RenderLine, challan, purchase_order
 from app.document_engine.excel import render_excel

@@ -1,7 +1,7 @@
 from app.models.attention import Alert, AlertRule, Notification
 from app.models.auth import AuditLog, Permission, Role, User
 from app.models.contracts import LoaItem, LoaVariation, LoaVariationLine
-from app.models.dispatch import ChallanReceiptAllocation, SupplyChallan, SupplyChallanLine
+from app.models.dispatch import SupplyChallan, SupplyChallanLine
 from app.models.invoicing import TaxInvoice, TaxInvoiceLine
 from app.models.loa_imports import (
     RailwayLoaImport,
@@ -47,7 +47,6 @@ from app.models.procurement import (
     PurchaseOrderLine,
 )
 from app.models.quotations import Quotation, QuotationLine
-from app.models.receiving import MaterialReceipt, MaterialReceiptLine
 from app.models.vendor_payments import VendorPayment
 
 __all__ = [
@@ -55,7 +54,6 @@ __all__ = [
     "AuditLog",
     "Alert",
     "AlertRule",
-    "ChallanReceiptAllocation",
     "CustomerPayment",
     "BankAccount",
     "GstRegistration",
@@ -65,8 +63,6 @@ __all__ = [
     "LoaItem",
     "LoaVariation",
     "LoaVariationLine",
-    "MaterialReceipt",
-    "MaterialReceiptLine",
     "SupplyChallan",
     "SupplyChallanLine",
     "NumberingSeries",

@@ -1,31 +1,42 @@
 from decimal import Decimal
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 import pytest
+from helpers import auth, login, master
 from httpx import AsyncClient
 from sqlalchemy import select
 from test_procurement import foundation as procurement_foundation
 from test_procurement import po_payload
-from test_receiving import auth, issued_po, login, master, receipt, transition
 
 from app.models.auth import AuditLog
-from app.models.master_data import OrganizationAddress, Project
+from app.models.master_data import OrganizationAddress
 
 
-async def verified_material(client, admin, super_admin, quantity="10"):
-    po = await issued_po(client, admin, super_admin, quantity)
-    grn = await receipt(client, admin, po, quantity)
-    await transition(client, admin, grn.json()["id"], "RECEIVE")
-    await transition(client, super_admin, grn.json()["id"], "VERIFY")
+async def dispatch_base(client, admin):
+    """A non-Railway project with an LOA item, a customer store address and a dispatch-from
+    address: everything a challan needs, with no purchase or receiving step."""
+    data = await procurement_foundation(client, admin)
     async with client._session_factory() as session:  # type: ignore[attr-defined]
-        project = await session.get(Project, UUID(po["project_id"]))
         dispatch_from = await session.scalar(select(OrganizationAddress))
+    item = (
+        await client.post(
+            f"/api/v1/loas/{data['loa']['id']}/items",
+            json={
+                "item_number": "2",
+                "description": "Supplied item",
+                "unit_id": data["unit"]["id"],
+                "original_approved_quantity": "100",
+                "contractual_rate": "100",
+            },
+            headers=auth(admin),
+        )
+    ).json()
     address = await master(
         client,
         admin,
         "party-addresses",
         {
-            "party_id": str(project.customer_party_id),
+            "party_id": data["customer"]["id"],
             "address_type": "SHIP_TO",
             "label": "Customer Store",
             "address_line_1": "Destination",
@@ -34,29 +45,27 @@ async def verified_material(client, admin, super_admin, quantity="10"):
             "postal_code": "700003",
         },
     )
-    return po, grn.json(), str(project.customer_party_id), str(dispatch_from.id), address
+    return {
+        "project_id": data["project"]["id"],
+        "loa_id": data["loa"]["id"],
+        "loa_item_id": item["id"],
+        "customer_id": data["customer"]["id"],
+        "dispatch_from_id": str(dispatch_from.id),
+        "address": address,
+    }
 
 
-def payload(po, grn, customer_id, dispatch_from_id, address, quantity="10"):
+def payload(base, quantity="10"):
     return {
         "challan_date": "2026-08-26",
-        "project_id": po["project_id"],
+        "project_id": base["project_id"],
+        "loa_id": base["loa_id"],
         "business_scope": "NON_RAILWAY",
-        "customer_party_id": customer_id,
-        "ship_to_party_address_id": address["id"],
-        "dispatch_from_address_id": dispatch_from_id,
+        "customer_party_id": base["customer_id"],
+        "ship_to_party_address_id": base["address"]["id"],
+        "dispatch_from_address_id": base["dispatch_from_id"],
         "vehicle_number": "WB01AB1234",
-        "lines": [
-            {
-                "dispatched_quantity": quantity,
-                "allocations": [
-                    {
-                        "material_receipt_line_id": grn["lines"][0]["id"],
-                        "allocated_quantity": quantity,
-                    }
-                ],
-            }
-        ],
+        "lines": [{"dispatched_quantity": quantity, "loa_item_id": base["loa_item_id"]}],
     }
 
 
@@ -112,9 +121,6 @@ async def test_variation_origin_contract_item_dispatch(client: AsyncClient):
             json={"action": transition_name, "reason": transition_name},
             headers=auth(token),
         )
-    grn = await receipt(client, admin, po, "3")
-    await transition(client, admin, grn.json()["id"], "RECEIVE")
-    await transition(client, super_admin, grn.json()["id"], "VERIFY")
     party_address = await master(
         client,
         admin,
@@ -139,17 +145,7 @@ async def test_variation_origin_contract_item_dispatch(client: AsyncClient):
             "customer_party_id": data["customer"]["id"],
             "ship_to_party_address_id": party_address["id"],
             "dispatch_from_address_id": data["shipping"]["id"],
-            "lines": [
-                {
-                    "dispatched_quantity": "3",
-                    "allocations": [
-                        {
-                            "material_receipt_line_id": grn.json()["lines"][0]["id"],
-                            "allocated_quantity": "3",
-                        }
-                    ],
-                }
-            ],
+            "lines": [{"dispatched_quantity": "3", "variation_line_id": variation_line["id"]}],
         },
         headers=auth(admin),
     )
@@ -158,15 +154,12 @@ async def test_variation_origin_contract_item_dispatch(client: AsyncClient):
     await action(client, admin, created.json()["id"], "READY")
     dispatched = await action(client, admin, created.json()["id"], "DISPATCH")
     assert dispatched.status_code == 200, dispatched.text
-    available = (
-        await client.get(
-            "/api/v1/dispatch-availability",
-            params={"project_id": data["project"]["id"]},
-            headers=auth(admin),
-        )
-    ).json()[0]
-    assert available["contract_origin"] == "VARIATION"
-    assert Decimal(available["remaining_contract_quantity"]) == Decimal("0")
+    position = (
+        await client.get(f"/api/v1/loas/{data['loa']['id']}/supply-position", headers=auth(admin))
+    ).json()
+    supplied = next(row for row in position if row["origin"] == "VARIATION")
+    assert Decimal(supplied["supplied_quantity"]) == Decimal("3")
+    assert Decimal(supplied["pending_quantity"]) == Decimal("0")
 
 
 @pytest.mark.asyncio
@@ -321,9 +314,6 @@ async def test_railway_original_contract_dispatch_uses_safe_snapshots(client: As
             headers=auth(token),
         )
         assert result.status_code == 200, result.text
-    grn = await receipt(client, admin, po, "5")
-    await transition(client, admin, grn.json()["id"], "RECEIVE")
-    await transition(client, super_admin, grn.json()["id"], "VERIFY")
     # BUG-056: a challan cannot go to a division other than the contract's own
     other_division = await master(
         client,
@@ -367,17 +357,7 @@ async def test_railway_original_contract_dispatch_uses_safe_snapshots(client: As
             "consignee_authority_id": other_authority["id"],
             "ship_to_railway_address_id": other_address["id"],
             "dispatch_from_address_id": addresses[1]["id"],
-            "lines": [
-                {
-                    "dispatched_quantity": "5",
-                    "allocations": [
-                        {
-                            "material_receipt_line_id": grn.json()["lines"][0]["id"],
-                            "allocated_quantity": "5",
-                        }
-                    ],
-                }
-            ],
+            "lines": [{"dispatched_quantity": "5", "loa_item_id": loa_item["id"]}],
         },
         headers=auth(admin),
     )
@@ -402,17 +382,7 @@ async def test_railway_original_contract_dispatch_uses_safe_snapshots(client: As
             "consignee_authority_id": authority["id"],
             "ship_to_railway_address_id": railway_address["id"],
             "dispatch_from_address_id": addresses[1]["id"],
-            "lines": [
-                {
-                    "dispatched_quantity": "5",
-                    "allocations": [
-                        {
-                            "material_receipt_line_id": grn.json()["lines"][0]["id"],
-                            "allocated_quantity": "5",
-                        }
-                    ],
-                }
-            ],
+            "lines": [{"dispatched_quantity": "5", "loa_item_id": loa_item["id"]}],
         },
         headers=auth(admin),
     )
@@ -437,17 +407,7 @@ async def test_railway_original_contract_dispatch_uses_safe_snapshots(client: As
             "bill_to_authority_id": authority["id"],
             "ship_to_railway_address_id": railway_address["id"],
             "dispatch_from_address_id": addresses[1]["id"],
-            "lines": [
-                {
-                    "dispatched_quantity": "3",
-                    "allocations": [
-                        {
-                            "material_receipt_line_id": grn.json()["lines"][0]["id"],
-                            "allocated_quantity": "3",
-                        }
-                    ],
-                }
-            ],
+            "lines": [{"dispatched_quantity": "3", "loa_item_id": loa_item["id"]}],
         },
         headers=auth(admin),
     )
@@ -529,30 +489,15 @@ async def test_railway_original_contract_dispatch_uses_safe_snapshots(client: As
     assert Decimal(position[0]["pending_quantity"]) == Decimal("0")
     again = await direct("1")
     assert again.json()["error"]["code"] == "contract_dispatch_exceeded"
-    available = (
-        await client.get(
-            "/api/v1/dispatch-availability",
-            params={"project_id": project["id"]},
-            headers=auth(admin),
-        )
-    ).json()[0]
-    assert available["contract_origin"] == "ORIGINAL_LOA"
-    assert Decimal(available["remaining_contract_quantity"]) == Decimal("0")
 
 
 @pytest.mark.asyncio
-async def test_partial_dispatch_workflow_availability_cancellation_and_confidentiality(
-    client: AsyncClient,
-):
+async def test_partial_dispatch_workflow_cancellation_and_confidentiality(client: AsyncClient):
     admin = await login(client, "admin@example.com", "admin-user-password")
     super_admin = await login(client, "superadmin@example.com", "super-admin-password")
-    po, grn, customer_id, dispatch_from_id, address = await verified_material(
-        client, admin, super_admin
-    )
+    base = await dispatch_base(client, admin)
     first = await client.post(
-        "/api/v1/supply-challans",
-        json=payload(po, grn, customer_id, dispatch_from_id, address, "4"),
-        headers=auth(admin),
+        "/api/v1/supply-challans", json=payload(base, "4"), headers=auth(admin)
     )
     assert first.status_code == 201, first.text
     record = first.json()
@@ -561,49 +506,28 @@ async def test_partial_dispatch_workflow_availability_cancellation_and_confident
     line_id = record["lines"][0]["id"]
     edited = await client.put(
         f"/api/v1/supply-challans/{record['id']}/lines/{line_id}",
-        json={
-            "dispatched_quantity": "4.2500",
-            "allocations": [
-                {
-                    "material_receipt_line_id": grn["lines"][0]["id"],
-                    "allocated_quantity": "4.2500",
-                }
-            ],
-        },
+        json={"dispatched_quantity": "4.2500", "loa_item_id": base["loa_item_id"]},
         headers=auth(admin),
     )
     assert edited.status_code == 200, edited.text
     assert edited.json()["lines"][0]["id"] == line_id
     forbidden_names = {"rate", "price", "cost", "tax", "margin", "vendor"}
     assert not any(name in first.text.lower() for name in forbidden_names)
-    availability = (
-        await client.get(
-            "/api/v1/dispatch-availability",
-            params={"project_id": po["project_id"]},
-            headers=auth(admin),
-        )
-    ).json()[0]
-    assert Decimal(availability["available_quantity"]) == Decimal("10")
     assert (await action(client, admin, record["id"], "READY")).status_code == 200
     dispatched = await action(client, admin, record["id"], "DISPATCH")
     assert dispatched.status_code == 200, dispatched.text
-    availability = (
-        await client.get(
-            "/api/v1/dispatch-availability",
-            params={"project_id": po["project_id"]},
-            headers=auth(admin),
-        )
-    ).json()[0]
-    assert Decimal(availability["available_quantity"]) == Decimal("5.75")
+    position = (
+        await client.get(f"/api/v1/loas/{base['loa_id']}/supply-position", headers=auth(admin))
+    ).json()
+    supplied = next(row for row in position if row["item_number"] == "2")
+    assert Decimal(supplied["supplied_quantity"]) == Decimal("4.25")
 
+    # The LOA item has 100 approved, so more than the remainder is refused when drafted
     over = await client.post(
-        "/api/v1/supply-challans",
-        json=payload(po, grn, customer_id, dispatch_from_id, address, "6"),
-        headers=auth(admin),
+        "/api/v1/supply-challans", json=payload(base, "96"), headers=auth(admin)
     )
-    # More than the verified stock is refused as soon as the Challan is drafted
     assert over.status_code == 422, over.text
-    assert over.json()["error"]["code"] == "dispatch_quantity_exceeded"
+    assert over.json()["error"]["code"] == "contract_dispatch_exceeded"
     assert (await action(client, admin, record["id"], "CANCEL")).status_code == 403
     cancelled = await action(client, super_admin, record["id"], "CANCEL")
     assert cancelled.status_code == 200
@@ -621,14 +545,9 @@ async def test_partial_dispatch_workflow_availability_cancellation_and_confident
 @pytest.mark.asyncio
 async def test_delivery_acknowledgement_and_authorization(client: AsyncClient):
     admin = await login(client, "admin@example.com", "admin-user-password")
-    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
-    po, grn, customer_id, dispatch_from_id, address = await verified_material(
-        client, admin, super_admin, "2"
-    )
+    base = await dispatch_base(client, admin)
     created = await client.post(
-        "/api/v1/supply-challans",
-        json=payload(po, grn, customer_id, dispatch_from_id, address, "2"),
-        headers=auth(admin),
+        "/api/v1/supply-challans", json=payload(base, "2"), headers=auth(admin)
     )
     challan_id = created.json()["id"]
     await action(client, admin, challan_id, "READY")
@@ -649,38 +568,6 @@ async def test_delivery_acknowledgement_and_authorization(client: AsyncClient):
     assert (await client.get("/api/v1/supply-challans", headers={})).status_code == 401
 
 
-@pytest.mark.asyncio
-async def test_verified_receipt_cannot_be_cancelled_while_a_challan_uses_its_stock(
-    client: AsyncClient,
-):
-    """BUG-014: cancelling the GRN must not strand material already put on a challan."""
-    admin = await login(client, "admin@example.com", "admin-user-password")
-    super_admin = await login(client, "superadmin@example.com", "super-admin-password")
-    po, grn, customer_id, dispatch_from_id, address = await verified_material(
-        client, admin, super_admin
-    )
-    challan = (
-        await client.post(
-            "/api/v1/supply-challans",
-            json=payload(po, grn, customer_id, dispatch_from_id, address, "4"),
-            headers=auth(admin),
-        )
-    ).json()
-
-    def cancel_receipt():
-        return client.post(
-            f"/api/v1/material-receipts/{grn['id']}/actions",
-            json={"action": "CANCEL", "reason": "entered by mistake"},
-            headers=auth(super_admin),
-        )
-
-    blocked = await cancel_receipt()
-    assert blocked.status_code == 409
-    assert blocked.json()["error"]["code"] == "receipt_has_dispatches"
-    assert (await action(client, super_admin, challan["id"], "CANCEL")).status_code == 200
-    assert (await cancel_receipt()).status_code == 200
-
-
 def test_railway_challan_accepts_a_master_consignee_or_manual_details_but_not_both():
     from pydantic import ValidationError
 
@@ -693,14 +580,7 @@ def test_railway_challan_accepts_a_master_consignee_or_manual_details_but_not_bo
         "customer_party_id": str(uuid4()),
         "railway_division_id": str(uuid4()),
         "dispatch_from_address_id": str(uuid4()),
-        "lines": [
-            {
-                "dispatched_quantity": "1",
-                "allocations": [
-                    {"material_receipt_line_id": str(uuid4()), "allocated_quantity": "1"}
-                ],
-            }
-        ],
+        "lines": [{"dispatched_quantity": "1", "loa_item_id": str(uuid4())}],
     }
     manual = {"name": "Store Keeper, Katihar", "address": "Yard Store, Katihar"}
     assert ChallanCreate(**base, manual_consignee=manual).manual_consignee.name

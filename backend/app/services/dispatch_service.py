@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from uuid import UUID
 
 from app.core.errors import AppError
-from app.models.dispatch import ChallanReceiptAllocation, SupplyChallan, SupplyChallanLine
+from app.models.dispatch import SupplyChallan, SupplyChallanLine
 from app.models.master_data import (
     HsnCode,
     Loa,
@@ -32,7 +32,6 @@ from app.repositories.procurement_repository import ProcurementRepository
 from app.schemas.dispatch import (
     AcknowledgementCreate,
     ChallanCreate,
-    DispatchAvailability,
     SupplyPositionLine,
 )
 from app.services.contract_service import ContractService
@@ -72,54 +71,6 @@ class DispatchService:
         self.repository = repository
         self.procurement_repository = procurement_repository
         self.contract_service = contract_service
-
-    async def availability(self, project_id: UUID | None = None):
-        result = []
-        for receipt_line, receipt, po_line in await self.repository.verified_receipt_lines(
-            project_id
-        ):
-            allocated = Decimal(await self.repository.allocated_receipt_quantity(receipt_line.id))
-            contract_id = po_line.variation_line_id or po_line.loa_item_id
-            contract_origin = (
-                "VARIATION"
-                if po_line.variation_line_id
-                else "ORIGINAL_LOA"
-                if po_line.loa_item_id
-                else None
-            )
-            approved = None
-            dispatched_contract = Decimal("0")
-            remaining_contract = None
-            if contract_id and receipt.loa_id:
-                position = await self.contract_service.approved_position(receipt.loa_id)
-                contract = next(
-                    (line for line in position.lines if line.contractual_item_id == contract_id),
-                    None,
-                )
-                if contract:
-                    approved = contract.current_approved_quantity
-                    dispatched_contract = Decimal(
-                        await self.repository.dispatched_contract_quantity(
-                            po_line.loa_item_id, po_line.variation_line_id
-                        )
-                    )
-                    remaining_contract = approved - dispatched_contract
-            result.append(
-                DispatchAvailability(
-                    material_receipt_line_id=receipt_line.id,
-                    description=receipt_line.description_snapshot,
-                    unit=receipt_line.unit_snapshot,
-                    contractual_item_id=contract_id,
-                    contract_origin=contract_origin,
-                    verified_accepted_quantity=receipt_line.quantity_accepted,
-                    allocated_dispatched_quantity=allocated,
-                    available_quantity=receipt_line.quantity_accepted - allocated,
-                    approved_contract_quantity=approved,
-                    previously_dispatched_contract_quantity=dispatched_contract,
-                    remaining_contract_quantity=remaining_contract,
-                )
-            )
-        return result
 
     async def create(self, payload: ChallanCreate, actor_id: UUID):
         project = await self._get(Project, payload.project_id, "project")
@@ -250,16 +201,7 @@ class DispatchService:
                 "create",
                 "supply_challan_line",
                 line.id,
-                new={
-                    "quantity": str(line.dispatched_quantity),
-                    "allocations": [
-                        {
-                            "receipt_line_id": str(a.material_receipt_line_id),
-                            "quantity": str(a.allocated_quantity),
-                        }
-                        for a in line.allocations
-                    ],
-                },
+                new={"quantity": str(line.dispatched_quantity)},
             )
         return await self.repository.get_challan(challan.id)
 
@@ -316,16 +258,7 @@ class DispatchService:
         existing = next((line for line in challan.lines if line.id == line_id), None)
         if existing is None:
             raise AppError(404, "challan_line_not_found", "Challan line does not exist.")
-        old = {
-            "quantity": str(existing.dispatched_quantity),
-            "allocations": [
-                {
-                    "receipt_line_id": str(item.material_receipt_line_id),
-                    "quantity": str(item.allocated_quantity),
-                }
-                for item in existing.allocations
-            ],
-        }
+        old = {"quantity": str(existing.dispatched_quantity)}
         replacement = await self._build_line(
             challan,
             existing.line_number,
@@ -345,11 +278,6 @@ class DispatchService:
             "remarks",
         ):
             setattr(existing, field, getattr(replacement, field))
-        existing.allocations.clear()
-        await self.repository.session.flush()
-        existing.allocations = [
-            ChallanReceiptAllocation(**item.model_dump()) for item in payload.allocations
-        ]
         await self.repository.save(challan)
         self.repository.audit(
             actor_id,
@@ -449,7 +377,7 @@ class DispatchService:
             await self._hsn_text(category.hsn_code_id if category else None),
         )
 
-    async def _build_contract_line(self, payload, number, line_payload):
+    async def _build_line(self, payload, number, line_payload):
         if payload.loa_id is None:
             raise AppError(422, "loa_required", "Select the LOA whose material is supplied.")
         source = line_payload.variation_line_id or line_payload.loa_item_id
@@ -479,96 +407,14 @@ class DispatchService:
             unit_snapshot=await self._unit_text(item) or "Nos",
             dispatched_quantity=line_payload.dispatched_quantity,
             remarks=line_payload.remarks,
-            allocations=[],
-        )
-
-    async def _build_line(self, payload, number, line_payload):
-        if not line_payload.allocations:
-            return await self._build_contract_line(payload, number, line_payload)
-        contexts = []
-        for allocation in line_payload.allocations:
-            row = (
-                await self.repository.receipt_line_context(allocation.material_receipt_line_id)
-            ).first()
-            if row is None:
-                raise AppError(422, "invalid_receipt_line", "Receipt allocation does not exist.")
-            receipt_line, receipt, po_line, _ = row
-            if receipt.status != "VERIFIED" or receipt.project_id != payload.project_id:
-                raise AppError(
-                    422,
-                    "invalid_receipt_line",
-                    "Only verified material for this project can be allocated.",
-                )
-            contexts.append((receipt_line, po_line, allocation))
-        first_receipt, first_po_line, _ = contexts[0]
-        identity = (
-            first_po_line.product_id,
-            first_po_line.loa_item_id,
-            first_po_line.variation_line_id,
-            first_receipt.description_snapshot,
-            first_receipt.unit_snapshot,
-        )
-        if any(
-            (
-                p.product_id,
-                p.loa_item_id,
-                p.variation_line_id,
-                r.description_snapshot,
-                r.unit_snapshot,
-            )
-            != identity
-            for r, p, _ in contexts
-        ):
-            raise AppError(
-                422,
-                "mixed_allocation_identity",
-                "One Challan line cannot mix different material or contractual items.",
-            )
-        return SupplyChallanLine(
-            line_number=number,
-            loa_item_id=first_po_line.loa_item_id,
-            variation_line_id=first_po_line.variation_line_id,
-            product_id=first_po_line.product_id,
-            description_snapshot=first_receipt.description_snapshot,
-            hsn_snapshot=first_po_line.hsn_code,
-            unit_snapshot=first_receipt.unit_snapshot,
-            oem_snapshot=first_po_line.oem_snapshot,
-            model_snapshot=first_po_line.model_snapshot,
-            dispatched_quantity=line_payload.dispatched_quantity,
-            remarks=line_payload.remarks,
-            allocations=[
-                ChallanReceiptAllocation(**item.model_dump()) for item in line_payload.allocations
-            ],
         )
 
     async def _validate_dispatch(self, challan):
-        allocation_ids = [
-            a.material_receipt_line_id for line in challan.lines for a in line.allocations
-        ]
-        await self.repository.lock_receipt_lines(allocation_ids)
-        receipt_totals = defaultdict(lambda: Decimal("0"))
         contract_totals = defaultdict(lambda: Decimal("0"))
         for line in challan.lines:
-            for allocation in line.allocations:
-                receipt_totals[allocation.material_receipt_line_id] += allocation.allocated_quantity
             source = line.variation_line_id or line.loa_item_id
             if source:
                 contract_totals[source] += line.dispatched_quantity
-        for receipt_line_id, requested in receipt_totals.items():
-            row = (await self.repository.receipt_line_context(receipt_line_id)).first()
-            receipt_line, receipt, _, _ = row
-            allocated = Decimal(
-                await self.repository.allocated_receipt_quantity(receipt_line.id, challan.id)
-            )
-            if (
-                receipt.status != "VERIFIED"
-                or allocated + requested > receipt_line.quantity_accepted
-            ):
-                raise AppError(
-                    422,
-                    "dispatch_quantity_exceeded",
-                    "Dispatch exceeds verified available material.",
-                )
         validated_contracts = set()
         for line in challan.lines:
             if line.loa_item_id or line.variation_line_id:

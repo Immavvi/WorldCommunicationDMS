@@ -5,14 +5,9 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
-class AllocationCreate(BaseModel):
-    material_receipt_line_id: UUID
-    allocated_quantity: Decimal = Field(gt=0, max_digits=18, decimal_places=4)
-
-
 class ChallanLineCreate(BaseModel):
-    """One supplied item. Either an LOA/variation item (description from the LOA, quantity typed
-    by the user) or, for legacy stock-backed lines, allocations of verified receipt lines."""
+    """One supplied item: an LOA / variation item (description from the LOA, quantity typed
+    by the user)."""
 
     dispatched_quantity: Decimal = Field(gt=0, max_digits=18, decimal_places=4)
     loa_item_id: UUID | None = None
@@ -21,21 +16,13 @@ class ChallanLineCreate(BaseModel):
     product_model_id: UUID | None = None
     make_text: str | None = Field(default=None, max_length=255)
     model_text: str | None = Field(default=None, max_length=255)
-    allocations: list[AllocationCreate] = Field(default_factory=list)
     remarks: str | None = Field(default=None, max_length=1000)
 
     @model_validator(mode="after")
-    def source_and_allocations(self):
+    def source(self):
         if self.loa_item_id and self.variation_line_id:
             raise ValueError("A Challan line takes either an LOA item or a variation line.")
-        if self.allocations:
-            ids = [item.material_receipt_line_id for item in self.allocations]
-            if len(ids) != len(set(ids)):
-                raise ValueError("A receipt line may only be allocated once per Challan line.")
-            total = sum((item.allocated_quantity for item in self.allocations), Decimal("0"))
-            if total != self.dispatched_quantity:
-                raise ValueError("Receipt allocations must equal dispatched quantity.")
-        elif not (self.loa_item_id or self.variation_line_id):
+        if not (self.loa_item_id or self.variation_line_id):
             raise ValueError("Select the LOA item being supplied.")
         return self
 
@@ -92,11 +79,6 @@ class ChallanCreate(BaseModel):
         return self
 
 
-class AllocationResponse(AllocationCreate):
-    model_config = ConfigDict(from_attributes=True)
-    id: UUID
-
-
 class ChallanLineResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
@@ -112,7 +94,6 @@ class ChallanLineResponse(BaseModel):
     product_model_id: UUID | None = None
     dispatched_quantity: Decimal
     remarks: str | None
-    allocations: list[AllocationResponse]
 
 
 class ChallanResponse(BaseModel):
@@ -170,19 +151,6 @@ class AcknowledgementCreate(BaseModel):
     acknowledgement_reference: str | None = Field(default=None, max_length=255)
     acknowledgement_remarks: str | None = Field(default=None, max_length=10000)
 
-
-class DispatchAvailability(BaseModel):
-    material_receipt_line_id: UUID
-    description: str
-    unit: str
-    contractual_item_id: UUID | None
-    contract_origin: str | None
-    verified_accepted_quantity: Decimal
-    allocated_dispatched_quantity: Decimal
-    available_quantity: Decimal
-    approved_contract_quantity: Decimal | None
-    previously_dispatched_contract_quantity: Decimal
-    remaining_contract_quantity: Decimal | None
 
 
 class SupplyPositionLine(BaseModel):

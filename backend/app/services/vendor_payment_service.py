@@ -17,7 +17,7 @@ from app.models.master_data import Loa, Project
 from app.models.procurement import PurchaseOrder
 from app.models.vendor_payments import VendorPayment
 
-PAYABLE_STATUSES = ("ISSUED", "PARTIALLY_FULFILLED", "FULFILLED", "CLOSED")
+PAYABLE_STATUSES = ("ISSUED", "CLOSED")
 ZERO = Decimal("0.00")
 
 

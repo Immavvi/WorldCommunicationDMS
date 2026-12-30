@@ -1,8 +1,10 @@
 from uuid import UUID
 
+from helpers import auth, login, master
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 from test_dispatch import action as challan_action
+from test_dispatch import dispatch_base
 from test_dispatch import payload as challan_payload
 from test_dispatch import (
     test_railway_original_contract_dispatch_uses_safe_snapshots as setup_railway_dispatch,
@@ -10,30 +12,24 @@ from test_dispatch import (
 from test_dispatch import (
     test_variation_origin_contract_item_dispatch as setup_variation_dispatch,
 )
-from test_dispatch import (
-    verified_material,
-)
-from test_receiving import auth, login, master
 
 from app.models.dispatch import SupplyChallan
 from app.models.master_data import Organization, Project
 
 
 async def billing_foundation(client, admin, super_admin):
-    po, grn, customer_id, dispatch_from_id, address = await verified_material(
-        client, admin, super_admin, "10"
-    )
+    base = await dispatch_base(client, admin)
     challan = (
         await client.post(
             "/api/v1/supply-challans",
-            json=challan_payload(po, grn, customer_id, dispatch_from_id, address, "10"),
+            json=challan_payload(base, "10"),
             headers=auth(admin),
         )
     ).json()
     await challan_action(client, admin, challan["id"], "READY")
     await challan_action(client, admin, challan["id"], "DISPATCH")
     async with client._session_factory() as session:  # type: ignore[attr-defined]
-        project = await session.get(Project, UUID(po["project_id"]))
+        project = await session.get(Project, UUID(base["project_id"]))
         organization = await session.scalar(select(Organization))
     bank = await master(
         client,
@@ -76,8 +72,8 @@ async def billing_foundation(client, admin, super_admin):
     return {
         "project": project,
         "organization": organization,
-        "customer_id": customer_id,
-        "address": address,
+        "customer_id": base["customer_id"],
+        "address": base["address"],
         "bank": bank,
         "payment": payment,
         "terms": terms,

@@ -39,7 +39,7 @@ const NOUNS: Record<string, string> = {
   quotations: "Quotation", "supply-challans": "Supply challan", loas: "LOA", projects: "Project", payments: "Payment",
   users: "User", "procurement-requirements": "Procurement requirement", "railway-loa-imports": "LOA import",
   variations: "Variation", items: "Item", lines: "Line", "railway-lines": "Line", allocations: "Allocation",
-  revisions: "Revision", acknowledgement: "Acknowledgement", "material-receipts": "Material receipt",
+  revisions: "Revision", acknowledgement: "Acknowledgement",
   "customer-mapping": "Customer mapping", "resolve-masters": "Master mapping",
 };
 const ACTIONS: Record<string, string> = {

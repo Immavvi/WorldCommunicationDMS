@@ -12,7 +12,6 @@ from app.models.invoicing import TaxInvoice, TaxInvoiceLine
 from app.models.master_data import Loa, Project
 from app.models.payments import CustomerPayment, PaymentAllocation
 from app.models.procurement import ProcurementRequirement, PurchaseOrder, PurchaseOrderLine
-from app.models.receiving import MaterialReceipt, MaterialReceiptLine
 from app.models.vendor_payments import VendorPayment
 from app.repositories.contract_repository import ContractRepository
 from app.repositories.payment_repository import PaymentRepository
@@ -45,19 +44,12 @@ class ReportingService:
                 ),
                 "active_purchase_orders": await r.count(
                     PurchaseOrder,
-                    PurchaseOrder.status.in_(
-                        ("SUBMITTED", "APPROVED", "ISSUED", "PARTIALLY_FULFILLED")
-                    ),
+                    PurchaseOrder.status.in_(("SUBMITTED", "APPROVED", "ISSUED")),
                 ),
                 "overdue_deliveries": await r.count(
                     PurchaseOrder,
                     PurchaseOrder.delivery_date < today,
-                    PurchaseOrder.status.in_(("ISSUED", "PARTIALLY_FULFILLED")),
-                ),
-                "verified_received_quantity": await r.sum(
-                    MaterialReceiptLine.quantity_accepted,
-                    MaterialReceipt.status == "VERIFIED",
-                    MaterialReceiptLine.material_receipt_id == MaterialReceipt.id,
+                    PurchaseOrder.status == "ISSUED",
                 ),
                 "dispatched_quantity": await r.sum(
                     SupplyChallanLine.dispatched_quantity,
@@ -160,34 +152,12 @@ class ReportingService:
         rows = await self.repository.rows(name, filters, offset, limit)
         result = [self._serialize(name, x, is_super) for x in rows]
         if name == "purchase-orders" and rows:
-            received_rows = await self.session.execute(
-                select(
-                    PurchaseOrderLine.purchase_order_id,
-                    func.coalesce(func.sum(MaterialReceiptLine.quantity_accepted), 0),
-                )
-                .join(
-                    MaterialReceiptLine,
-                    MaterialReceiptLine.purchase_order_line_id == PurchaseOrderLine.id,
-                )
-                .join(MaterialReceipt)
-                .where(
-                    PurchaseOrderLine.purchase_order_id.in_([row.id for row in rows]),
-                    MaterialReceipt.status == "VERIFIED",
-                )
-                .group_by(PurchaseOrderLine.purchase_order_id)
-            )
-            received = dict(received_rows.all())
             today = date.today()
             for record, source in zip(result, rows, strict=True):
-                record["received_quantity"] = Decimal(received.get(source.id, 0))
-                record["pending_quantity"] = (
-                    record["ordered_quantity"] - record["received_quantity"]
-                )
                 record["overdue"] = bool(
-                    source.status in {"ISSUED", "PARTIALLY_FULFILLED"}
+                    source.status == "ISSUED"
                     and source.delivery_date
                     and source.delivery_date < today
-                    and record["pending_quantity"] > 0
                 )
         if name == "tax-invoices" and rows:
             allocation_rows = await self.session.execute(
@@ -290,29 +260,6 @@ class ReportingService:
                 "status": x.status,
                 "ordered_quantity": sum((line.ordered_quantity for line in x.lines), Decimal(0)),
                 **({"grand_total": x.grand_total} if is_super else {}),
-            }
-        if name == "receipts":
-            return {
-                "id": x.id,
-                "number": x.receipt_number,
-                "po": x.po_number_snapshot,
-                "vendor": x.vendor_snapshot.get("trade_name")
-                or x.vendor_snapshot.get("legal_name"),
-                "project_id": x.project_id,
-                "loa_id": x.loa_id,
-                "date": x.receipt_date,
-                "status": x.status,
-                **{
-                    k: sum((getattr(line, k) for line in x.lines), Decimal(0))
-                    for k in (
-                        "quantity_received",
-                        "quantity_accepted",
-                        "quantity_short",
-                        "quantity_damaged",
-                        "quantity_rejected",
-                        "quantity_excess",
-                    )
-                },
             }
         if name == "challans":
             return {
@@ -422,7 +369,7 @@ class ReportingService:
     async def loa_reconciliation(self, loa_id, is_super):
         position = await ContractService(ContractRepository(self.session)).approved_position(loa_id)
         result = []
-        status_po = ("APPROVED", "ISSUED", "PARTIALLY_FULFILLED", "FULFILLED")
+        status_po = ("APPROVED", "ISSUED")
         status_ch = ("DISPATCHED", "DELIVERED", "ACKNOWLEDGED")
         for p in position.lines:
 
@@ -435,15 +382,6 @@ class ReportingService:
                 select(func.coalesce(func.sum(PurchaseOrderLine.ordered_quantity), 0))
                 .join(PurchaseOrder)
                 .where(PurchaseOrder.status.in_(status_po), conditions(PurchaseOrderLine))
-            )
-            received = await self.session.scalar(
-                select(func.coalesce(func.sum(MaterialReceiptLine.quantity_accepted), 0))
-                .join(MaterialReceipt)
-                .join(
-                    PurchaseOrderLine,
-                    MaterialReceiptLine.purchase_order_line_id == PurchaseOrderLine.id,
-                )
-                .where(MaterialReceipt.status == "VERIFIED", conditions(PurchaseOrderLine))
             )
             dispatched = await self.session.scalar(
                 select(func.coalesce(func.sum(SupplyChallanLine.dispatched_quantity), 0))
@@ -465,7 +403,6 @@ class ReportingService:
                 "negative_variation": p.negative_variation_quantity,
                 "current_approved_quantity": p.current_approved_quantity,
                 "po_committed": po,
-                "received": received,
                 "dispatched": dispatched,
                 "invoiced_quantity": invoiced,
                 "remaining_procurement": p.current_approved_quantity - po,
@@ -502,7 +439,6 @@ class ReportingService:
                 "negative_variation": zero,
                 "current_approved_quantity": zero,
                 "po_committed": zero,
-                "received": zero,
                 "dispatched": zero,
                 "invoiced_quantity": zero,
                 "remaining_procurement": zero,

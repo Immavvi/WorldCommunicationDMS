@@ -72,30 +72,6 @@ class ProcurementRepository:
             .where(PurchaseOrder.id == record_id)
         )
 
-    async def po_has_downstream_records(self, po_id: UUID) -> bool:
-        from app.models.receiving import MaterialReceipt
-
-        for model in (MaterialReceipt,):
-            found = await self.session.scalar(
-                select(model.id).where(model.purchase_order_id == po_id).limit(1)
-            )
-            if found is not None:
-                return True
-        return False
-
-    async def po_has_live_receipts(self, po_id: UUID) -> bool:
-        from app.models.receiving import MaterialReceipt
-
-        found = await self.session.scalar(
-            select(MaterialReceipt.id)
-            .where(
-                MaterialReceipt.purchase_order_id == po_id,
-                MaterialReceipt.status != "CANCELLED",
-            )
-            .limit(1)
-        )
-        return found is not None
-
     async def delete(self, record) -> None:
         await self.session.delete(record)
         await self.session.flush()
@@ -200,38 +176,7 @@ class ProcurementRepository:
         statement = (
             select(func.coalesce(func.sum(PurchaseOrderLine.ordered_quantity), 0))
             .join(PurchaseOrder)
-            .where(
-                PurchaseOrder.status.in_(("APPROVED", "ISSUED", "PARTIALLY_FULFILLED", "FULFILLED"))
-            )
-        )
-        if loa_item_id:
-            statement = statement.where(PurchaseOrderLine.loa_item_id == loa_item_id)
-        else:
-            statement = statement.where(PurchaseOrderLine.variation_line_id == variation_line_id)
-        if exclude_po_id:
-            statement = statement.where(PurchaseOrder.id != exclude_po_id)
-        open_orders = await self.session.scalar(statement)
-        return open_orders + await self._closed_received_quantity(
-            loa_item_id=loa_item_id,
-            variation_line_id=variation_line_id,
-            exclude_po_id=exclude_po_id,
-        )
-
-    async def _closed_received_quantity(
-        self, *, loa_item_id, variation_line_id, exclude_po_id=None
-    ):
-        """A CLOSED order still commits what was received and verified, but nothing more."""
-        from app.models.receiving import MaterialReceipt, MaterialReceiptLine
-
-        statement = (
-            select(func.coalesce(func.sum(MaterialReceiptLine.quantity_accepted), 0))
-            .join(MaterialReceipt, MaterialReceipt.id == MaterialReceiptLine.material_receipt_id)
-            .join(
-                PurchaseOrderLine,
-                PurchaseOrderLine.id == MaterialReceiptLine.purchase_order_line_id,
-            )
-            .join(PurchaseOrder, PurchaseOrder.id == PurchaseOrderLine.purchase_order_id)
-            .where(PurchaseOrder.status == "CLOSED", MaterialReceipt.status == "VERIFIED")
+            .where(PurchaseOrder.status.in_(("APPROVED", "ISSUED")))
         )
         if loa_item_id:
             statement = statement.where(PurchaseOrderLine.loa_item_id == loa_item_id)

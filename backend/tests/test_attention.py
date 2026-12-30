@@ -2,9 +2,9 @@ from datetime import date, timedelta
 from uuid import UUID
 
 import pytest
+from helpers import auth, login
 from httpx import AsyncClient
 from test_payments import issued_invoice, payment_payload
-from test_receiving import auth, login
 
 from app.models.invoicing import TaxInvoice
 
