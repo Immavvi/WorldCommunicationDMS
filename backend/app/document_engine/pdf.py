@@ -398,6 +398,7 @@ def _render_pdf(document, logo_path, sign_h):
         else ""
     )
     main_terms, annexure_terms = _presented_terms(document)
+    bank_grid = _bank_grid(document.bank, body, doc.width - 91 * mm) if bank_text else ""
     # Bank details with nothing after them: the signature box sits beside them, not below.
     beside = bool(
         bank_text
@@ -417,7 +418,7 @@ def _render_pdf(document, logo_path, sign_h):
                     Table(
                         [
                             [
-                                _section_parts("Bank Details", bank_text, heading, body, half),
+                                _section_parts("Bank Details", bank_grid, heading, body, half),
                                 "",
                                 _signature_table(body, sign_w, sign_h, exact=True),
                             ]
@@ -445,7 +446,13 @@ def _render_pdf(document, logo_path, sign_h):
                 Table(
                     [
                         [
-                            _section_parts("Bank Details", bank_text, heading, body, half),
+                            _section_parts(
+                                "Bank Details",
+                                _bank_grid(document.bank, body, half),
+                                heading,
+                                body,
+                                half,
+                            ),
                             _section_parts("Payment Terms", terms_text, heading, body, half),
                         ]
                     ],
@@ -463,7 +470,8 @@ def _render_pdf(document, logo_path, sign_h):
             ]
         )
     else:
-        for heading_text, text in (("Bank Details", bank_text), ("Payment Terms", terms_text)):
+        full_bank = _bank_grid(document.bank, body, doc.width) if bank_text else ""
+        for heading_text, text in (("Bank Details", full_bank), ("Payment Terms", terms_text)):
             if text:
                 story.extend(
                     [Spacer(1, 2 * mm), _section(heading_text, text, heading, body, doc.width)]
@@ -752,8 +760,37 @@ def _line_table(document, body, small):
     return table
 
 
+def _bank_grid(bank, body, width):
+    # Labelled fields in two tidy columns instead of one long line.
+    items = [
+        (key.replace("_", " ").title().replace("Ifsc", "IFSC"), v)
+        for key, v in (bank or {}).items()
+        if v
+    ]
+    cells = [Paragraph(f"<b>{escape(label)}:</b> {escape(str(v))}", body) for label, v in items]
+    if len(cells) % 2:
+        cells.append("")
+    rows = [cells[i : i + 2] for i in range(0, len(cells), 2)]
+    return Table(
+        rows,
+        colWidths=[width / 2, width / 2],
+        style=TableStyle(
+            [
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+                ("TOPPADDING", (0, 0), (-1, -1), 1),
+                ("TOPPADDING", (0, 0), (-1, 0), 4),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 1),
+            ]
+        ),
+    )
+
+
 def _section_parts(title, text, heading, body, width):
-    content = escape(str(text)).replace("\n", "<br/>")
+    content = (
+        text if isinstance(text, Table) else escape(str(text)).replace("\n", "<br/>")
+    )
     return [
         Table(
             [[Paragraph(title, heading)]],
@@ -765,7 +802,7 @@ def _section_parts(title, text, heading, body, width):
                 ]
             ),
         ),
-        Paragraph(content, body),
+        content if isinstance(content, Table) else Paragraph(content, body),
     ]
 
 
