@@ -135,10 +135,10 @@ export function PurchaseOrderForm({ lookups, onCreate, onAddressAdded }: { looku
     </FormSection>
     <FormSection title="3 · Bill to & Ship to" hint="Saved addresses of the buying organization.">
       <FormField label="Buyer organization *"><select name="organization_id" required value={organizationId} onChange={(e) => setOrganizationId(e.target.value)}>{organizations.map((x) => <option value={x.id} key={x.id}>{label(x)}</option>)}</select></FormField>
-      <FormField label="Bill to address *"><select name="billing_id" required value={billId || billTo[0]?.id || ""} onChange={(e) => setBillId(e.target.value)}>{billTo.map((x) => <option value={x.id} key={x.id}>{addressText(x)}</option>)}</select></FormField>
+      <FormField wide label="Bill to address *"><select name="billing_id" required value={billId || billTo[0]?.id || ""} onChange={(e) => setBillId(e.target.value)}>{billTo.map((x) => <option value={x.id} key={x.id}>{addressText(x)}</option>)}</select></FormField>
       <ContactDetails title="Bill-to contact" address={billTo.find((x) => x.id === (billId || billTo[0]?.id))} />
       {(billTo.length === 0 || shipTo.length === 0) && <p className="form-note wide">The buyer organization has no saved address. Add one under Administration → Organization settings.</p>}
-      <FormField label="Ship to address *" hint="Changes with each LOA — pick a saved site or add a new one."><select name="shipping_id" required value={shipId || shipTo[0]?.id || ""} onChange={(e) => setShipId(e.target.value)}>{shipTo.map((x) => <option value={x.id} key={x.id}>{addressText(x)}</option>)}</select></FormField>
+      <FormField wide label="Ship to address *" hint="Changes with each LOA — pick a saved site or add a new one."><select name="shipping_id" required value={shipId || shipTo[0]?.id || ""} onChange={(e) => setShipId(e.target.value)}>{shipTo.map((x) => <option value={x.id} key={x.id}>{addressText(x)}</option>)}</select></FormField>
       <ContactDetails title="Ship-to contact" address={shipTo.find((x) => x.id === (shipId || shipTo[0]?.id))} />
       <div className="ship-add wide-block"><button type="button" onClick={() => setAddingShip((v) => !v)}>{addingShip ? "Cancel new ship-to" : "+ Add a new ship-to address"}</button>
         {addingShip && <div className="ship-add-grid">

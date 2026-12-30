@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 
 import { useAuth } from "../auth/AuthContext";
@@ -17,6 +17,12 @@ const navGroups = [
 
 export function AppLayout({children}:{children:ReactNode}) {
   const {logout,user}=useAuth(); const location=useLocation(); const [collapsed,setCollapsed]=useState(false); const [mobile,setMobile]=useState(false);
+  // A drop-down can be narrower than its chosen text: hovering or focusing it shows the full text.
+  useEffect(() => {
+    const showFull = (event: Event) => { const el = event.target; if (el instanceof HTMLSelectElement) el.title = el.selectedOptions[0]?.textContent ?? ""; };
+    document.addEventListener("mouseover", showFull); document.addEventListener("focusin", showFull);
+    return () => { document.removeEventListener("mouseover", showFull); document.removeEventListener("focusin", showFull); };
+  }, []);
   const exportRoute=exports.map(([pattern,type])=>({match:location.pathname.match(pattern),type})).find(x=>x.match);
   if(!user)return <main className="login-shell">{children}</main>;
   const isSuper=user.roles.some(r=>r.name==="SUPER-ADMIN"); const display=user.display_name?.trim()||user.email.split("@")[0]; const initials=display.split(/\s+/).slice(0,2).map(x=>x[0]?.toUpperCase()).join(""); const profileImage=user.email.toLowerCase()==="sanjiva.kumar@worldcommunication.in"?"/profile-images/sanjiva-kumar.jpg":null;

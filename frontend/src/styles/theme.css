@@ -390,3 +390,86 @@ body .module-page .table-wrap,
 body .module-page .register-table-wrap { overflow-x: auto; }
 body .module-page table th,
 body .module-page table td { padding-left: 10px; padding-right: 10px; }
+
+/* ================= Fit the screen: compact density =================
+   Sized so a 1366x768 laptop shows the menu and the page content without sideways scrolling. */
+body { --header: 56px; }
+body .app-header { height: var(--header); }
+body .app-content { padding: 20px 28px 32px; }
+body .brand { height: 64px; padding: 0 12px; }
+body .sidebar-nav { padding: 6px 10px 10px !important; }
+body .nav-group { padding: 2px 0 4px; }
+body .nav-heading { margin: 8px 10px 3px; font-size: 9.5px; }
+body .sidebar-nav a { min-height: 32px !important; margin: 1px 0; font-size: 13px; gap: 11px; }
+body .sidebar-nav a svg { width: 16px !important; height: 16px !important; }
+body .app-content .page-heading { padding-bottom: 14px; margin-bottom: 4px; }
+body .app-content .page-heading:after { bottom: 4px; }
+body .app-content .page-heading h1, body .app-content .dashboard-greeting h2 { font-size: 28px; }
+body .app-content .page-heading span, body .app-content .dashboard-greeting p { font-size: 13px; }
+body .module-page { gap: 12px; }
+body .contract-register > header, body .register-card > h2 { padding: 12px 18px; }
+body .contract-register > header h2, body .register-card > h2 { font-size: 17px; }
+body table td { padding: 9px 12px; font-size: 13px; }
+body .module-page thead th, body .contract-table thead th, body .alerts-page th, body .reports-page th, body .receivables-page th,
+body .po-items th, body .loa-d-table thead th, body .boq-table thead th, body .panel th, body .catalogue-table th { padding: 10px 12px; letter-spacing: .1em; white-space: normal; }
+body .panel th, body .panel td { padding-left: 14px; padding-right: 14px; }
+body .table-container, body .contract-register .table-container { overflow-x: visible; }
+body .contract-table { min-width: 0; width: 100%; }
+body .contract-table td { overflow-wrap: break-word; }
+body .contract-table th { overflow-wrap: normal; word-break: normal; }
+body .contract-table td.num, body .contract-table th.num { white-space: nowrap; overflow-wrap: normal; }
+body .contract-table td:first-child, body .contract-table td.wrap-cell, body .loa-link { max-width: none; }
+body .po-detail-head { padding: 18px 24px; flex-wrap: wrap; }
+body .po-detail-head h1 { font-size: 30px; overflow-wrap: anywhere; }
+body .po-detail-status strong { font-size: 26px; }
+body select, body input, body textarea { max-width: 100%; }
+body .sidebar-nav a { min-height: 28px !important; margin: 0; }
+body .nav-heading { margin: 6px 10px 2px; }
+body .brand { height: 56px; }
+body .loa-d-scroll { max-height: none; overflow-x: visible; overflow-y: visible; }
+body .po-items-scroll { overflow-x: visible; }
+body .po-items { min-width: 0; width: 100%; }
+body .po-items select, body .po-items input, body .po-items textarea { width: 100%; min-width: 0; }
+body .po-items input[type=number], body .po-items input.num { min-width: 64px; }
+body .po-items th { white-space: normal; }
+body .po-items td.num, body .po-items th.num { white-space: nowrap; }
+body select { text-overflow: ellipsis; }
+body .rm-card, body .rm-card * { overflow-wrap: anywhere; }
+body .rm-card { overflow: visible; min-width: 0; }
+body .po-detail-head > div { min-width: 0; }
+body .po-items-scroll { overflow-x: auto; max-width: 100%; }
+body .po-items select { min-width: 92px; }
+body .po-items td input { min-width: 70px; }
+body .po-items td textarea { min-width: 170px; }
+body .po-items td:first-child, body .po-items th:first-child { width: 34px; min-width: 34px; padding-left: 8px; padding-right: 4px; }
+body .po-detail-head > * { max-width: 100%; }
+body .po-detail-status { flex-wrap: wrap; }
+body .po-items select { min-width: 80px; }
+body .po-items td input { min-width: 52px; }
+body .po-items td textarea { min-width: 130px; }
+body .po-items td, body .po-items th { padding-left: 4px; padding-right: 4px; }
+body .po-items td.num { font-size: 12.5px; }
+body .po-items td, body .po-items th, body .po-items .contract-table td { min-width: 0 !important; padding-left: 4px !important; padding-right: 4px !important; }
+body .po-items td:nth-child(2) { min-width: 150px !important; }
+body .po-items td:first-child, body .po-items th:first-child { min-width: 30px !important; width: 30px; }
+body .po-items td input { min-width: 56px; }
+body .po-items td:last-child, body .po-items th:last-child { min-width: 34px !important; }
+body .po-items select { min-width: 96px; }
+body .contract-table .status-pill, body .contract-table [class*="pill"], body .contract-table [class*="status"], body .contract-table button { white-space: nowrap; overflow-wrap: normal; word-break: normal; }
+body .contract-table td:has(> [class*="pill"]), body .contract-table td:has(> [class*="status"]) { white-space: nowrap; overflow-wrap: normal; }
+body .app-content form select[name="project_id"], body .app-content details form select { max-width: 100%; }
+@media (max-height: 760px) {
+  body .brand { height: 48px; }
+  body .sidebar-nav a { min-height: 25px !important; font-size: 12.5px; }
+  body .nav-heading { margin: 4px 10px 1px; }
+  body .sidebar-nav a small { display: none; }
+}
+body .app-content .table-container select { min-width: 150px; }
+body .po-items select { min-width: 100px; }
+body .loa-d-panel { min-width: 0; overflow-x: auto; }
+body .loa-d-table, body .boq-table { min-width: 0 !important; width: 100%; }
+body .po-items select { min-width: 100px !important; }
+body .loa-d-table th { white-space: normal; padding-left: 8px; padding-right: 8px; letter-spacing: .06em; }
+body .loa-d-table td { padding-left: 8px; padding-right: 8px; }
+body .loa-d-table td:nth-child(2) { min-width: 180px; }
+body .contract-table td:first-child { min-width: 104px; }
