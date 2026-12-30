@@ -124,7 +124,7 @@ def render_pdf(document, logo_path=None):
         leftMargin=12 * mm,
         rightMargin=12 * mm,
         topMargin=18 * mm,
-        bottomMargin=15 * mm,
+        bottomMargin=14 * mm,
         title=document.identifier,
     )
     frame = Frame(doc.leftMargin, doc.bottomMargin, doc.width, doc.height, id="content")
@@ -211,7 +211,7 @@ def render_pdf(document, logo_path=None):
         doc.leftMargin,
         doc.bottomMargin,
         doc.width,
-        height - doc.bottomMargin - 9 * mm,
+        height - doc.bottomMargin - 7 * mm,
         id="first",
     )
     doc.addPageTemplates(
@@ -236,7 +236,7 @@ def render_pdf(document, logo_path=None):
     header_left = f"<b>{escape(str(company))}</b><br/>{detail_text}"
     resolved_logo = Path(logo_path) if logo_path else LOGO_PATH
     logo = (
-        Image(str(resolved_logo), width=40 * mm, height=17 * mm, kind="proportional")
+        Image(str(resolved_logo), width=52 * mm, height=22 * mm, kind="proportional")
         if resolved_logo.exists()
         else ""
     )
@@ -254,7 +254,7 @@ def render_pdf(document, logo_path=None):
                     ),
                 ]
             ],
-            colWidths=[45 * mm, doc.width - 45 * mm],
+            colWidths=[57 * mm, doc.width - 57 * mm],
             style=TableStyle(
                 [
                     ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
@@ -525,11 +525,11 @@ def _fit_font_size(text, font, available_width, maximum=8, minimum=6):
 def _signature_table(body, width):
     signature_style = ParagraphStyle("Signature", parent=body, alignment=1)
     value = (
-        "<b>FOR WORLD COMMUNICATION</b><br/><br/><br/>"
+        "<b>FOR WORLD COMMUNICATION</b><br/><br/>"
         "____________________________<br/>Authorised Signatory"
     )
     table = Table(
-        [[Paragraph(value, signature_style)]], colWidths=[width / 2], rowHeights=[25 * mm]
+        [[Paragraph(value, signature_style)]], colWidths=[width / 2], rowHeights=[19 * mm]
     )
     table.hAlign = "RIGHT"
     table.setStyle(

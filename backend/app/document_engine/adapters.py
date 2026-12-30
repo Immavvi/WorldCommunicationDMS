@@ -264,18 +264,41 @@ def _with_heading(heading, address):
     return "\n".join(part for part in (heading, body) if part)
 
 
+def _buyer_details(customer, gst, bill_to, authority=None):
+    """The template's BUYER DETAILS: company, address, GSTIN/state and the contact person."""
+    customer, bill_to, authority = customer or {}, bill_to or {}, authority or {}
+    gstin = (gst or {}).get("gstin") or customer.get("gstin")
+    state = bill_to.get("state") or (gst or {}).get("state")
+    contact = bill_to.get("contact_name") or authority.get("designation") or authority.get("name")
+    email = bill_to.get("email") or authority.get("email") or customer.get("email")
+    phone = bill_to.get("phone") or authority.get("phone") or customer.get("phone")
+    return "\n".join(
+        [
+            f"Company Name: {customer.get('legal_name') or '-'}",
+            f"Address: {_address(bill_to) if bill_to else '-'}",
+            f"GSTIN: {gstin or '-'}  |  State: {state or '-'}",
+            f"Contact Person: {contact or '-'}",
+            f"Email: {email or '-'}  |  Phone: {phone or '-'}",
+        ]
+    )
+
+
 def _tax_invoice_parties(record):
+    buyer = _buyer_details(
+        record.customer_snapshot,
+        record.customer_gst_snapshot,
+        record.bill_to_snapshot,
+        getattr(record, "authority_snapshot", None),
+    )
     if record.business_scope != "RAILWAY":
         return [
-            ("CUSTOMER DETAILS", _party(record.customer_snapshot, record.customer_gst_snapshot)),
+            ("BUYER DETAILS", buyer),
             ("BILL TO", _address(record.bill_to_snapshot)),
             ("SHIP TO", _address(record.ship_to_snapshot)),
         ]
-    buyer = _party(record.customer_snapshot)
-    authority = _party(getattr(record, "authority_snapshot", None))
     # A Railway invoice is billed to the division's Sr.DSTE and carries no separate ship-to.
     return [
-        ("BUYER DETAILS", "\n".join(part for part in (buyer, authority) if part)),
+        ("BUYER DETAILS", buyer),
         (
             "BILL TO",
             _with_heading(_authority_name(record.authority_snapshot), record.bill_to_snapshot),
