@@ -57,7 +57,8 @@ def render_excel(document):
     sheet.page_setup.orientation = "landscape"
     sheet.page_setup.paperSize = sheet.PAPERSIZE_A4
     sheet.page_setup.fitToWidth = 1
-    sheet.page_setup.fitToHeight = 0
+    # A short document prints on one page (shrunk a little if needed); a long one flows on.
+    sheet.page_setup.fitToHeight = 1 if row <= 60 and not annexure_terms else 0
     sheet.sheet_properties.pageSetUpPr.fitToPage = True
     sheet.page_margins = PageMargins(
         left=0.15, right=0.15, top=0.2, bottom=0.2, header=0.05, footer=0.05
