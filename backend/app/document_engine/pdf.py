@@ -373,7 +373,43 @@ def render_pdf(document, logo_path=None):
         if document.payment_terms
         else ""
     )
-    if bank_text and terms_text:
+    main_terms, annexure_terms = _presented_terms(document)
+    # Bank details with nothing after them: the signature box sits beside them, not below.
+    beside = bool(
+        bank_text
+        and not terms_text
+        and not main_terms
+        and not document.notes
+        and not document.special_instructions
+    )
+    if beside:
+        half = doc.width / 2 - 1.5 * mm
+        story.extend(
+            [
+                Spacer(1, 2 * mm),
+                KeepTogether(
+                    Table(
+                        [
+                            [
+                                _section_parts("Bank Details", bank_text, heading, body, half),
+                                _signature_table(body, doc.width - half - 3 * mm),
+                            ]
+                        ],
+                        colWidths=[half + 1.5 * mm, half + 1.5 * mm],
+                        style=TableStyle(
+                            [
+                                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                                ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                                ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                                ("TOPPADDING", (0, 0), (-1, -1), 0),
+                                ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+                            ]
+                        ),
+                    )
+                ),
+            ]
+        )
+    elif bank_text and terms_text:
         # side by side, so a one-item invoice does not spill its closing blocks to page 2
         half = doc.width / 2 - 1.5 * mm
         story.extend(
@@ -418,7 +454,6 @@ def render_pdf(document, logo_path=None):
                 ),
             ]
         )
-    main_terms, annexure_terms = _presented_terms(document)
     main_height = sum(_term_height(term) for term in main_terms) + 28
     if main_terms and main_height <= 330:
         closure = [Spacer(1, 2 * mm), _terms_heading("Terms & Conditions", heading, doc.width)]
@@ -428,7 +463,7 @@ def render_pdf(document, logo_path=None):
     elif main_terms:
         story.extend(_terms_flowables(main_terms, heading, body, doc.width))
         story.extend([Spacer(1, 3 * mm), _signature_table(body, doc.width)])
-    else:
+    elif not beside:
         story.extend([Spacer(1, 3 * mm), _signature_table(body, doc.width)])
     if annexure_terms:
         story.extend(_annexure_flowables(document, annexure_terms, heading, body, small, doc.width))
