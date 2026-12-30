@@ -49,7 +49,6 @@ export function PurchaseOrderForm({ lookups, onCreate, onAddressAdded }: { looku
 
   useEffect(() => { if (token && loaId) void getCommitments(token, loaId).then(setCommitments); else setCommitments([]); }, [token, loaId]);
   useEffect(() => { if (loa) setProjectId(loa.project_id); }, [loa]);
-  useEffect(() => { if (units[0]) setRows((current) => current.map((r) => (r.unit_id ? r : { ...r, unit_id: units[0].id }))); }, [units]);
 
   const setRow = (index: number, patch: Partial<Row>) => setRows((current) => current.map((r, i) => (i === index ? { ...r, ...patch } : r)));
   function pickModel(index: number, modelId: string) {
@@ -115,7 +114,7 @@ export function PurchaseOrderForm({ lookups, onCreate, onAddressAdded }: { looku
         }),
       });
       if (saved === false) return; // keep everything the user typed when saving fails
-      form.reset(); setVendorId(""); setLoaId(""); setProjectId(""); setRows([blankRow(units[0]?.id ?? "")]); setCourier("");
+      form.reset(); setVendorId(""); setLoaId(""); setProjectId(""); setRows([blankRow("")]); setCourier("");
     } finally { setBusy(false); }
   }
 
@@ -165,7 +164,7 @@ export function PurchaseOrderForm({ lookups, onCreate, onAddressAdded }: { looku
           <td><textarea aria-label={`Description ${i + 1}`} rows={2} required maxLength={2000} value={r.description} onChange={(e) => setRow(i, { description: e.target.value })} /></td>
           <td><select aria-label={`Catalogue model ${i + 1}`} value={r.modelId} onChange={(e) => pickModel(i, e.target.value)}><option value="">{catalogueModels.length ? "— type below —" : "No catalogue yet"}</option>{makeIds.map((makeId) => <optgroup key={makeId} label={makeName(makeId)}>{catalogueModels.filter((m) => m.data.oem_profile_id === makeId).map((m) => <option key={m.id} value={m.id}>{String(m.data.model_number)}{m.data.name ? ` — ${String(m.data.name)}` : ""}</option>)}</optgroup>)}</select></td>
           <td><input aria-label={`Model ${i + 1}`} disabled={!!r.modelId} maxLength={255} value={r.model} onChange={(e) => setRow(i, { model: e.target.value })} /></td>
-          <td><select aria-label={`UOM ${i + 1}`} required value={r.unit_id} onChange={(e) => setRow(i, { unit_id: e.target.value })}>{units.map((x) => <option value={x.id} key={x.id}>{label(x)}</option>)}</select></td>
+          <td><select aria-label={`UOM ${i + 1}`} required value={r.unit_id} onChange={(e) => setRow(i, { unit_id: e.target.value })}><option value="">— Select UOM —</option>{units.map((x) => <option value={x.id} key={x.id}>{label(x)}</option>)}</select></td>
           <td><input aria-label={`Quantity ${i + 1}`} type="number" min="0" step="0.0001" required value={r.quantity} onChange={(e) => setRow(i, { quantity: e.target.value })} /></td>
           <td><select aria-label={`HSN ${i + 1}`} value={r.hsn} onChange={(e) => setRow(i, { hsn: e.target.value })}><option value="">—</option>{hsnCodes.map((x) => <option value={x.id} key={x.id}>{String(x.data.code ?? "")}</option>)}</select></td>
           <td><input aria-label={`Rate ${i + 1}`} type="number" min="0" step="0.01" required value={r.rate} onChange={(e) => setRow(i, { rate: e.target.value })} /></td>
