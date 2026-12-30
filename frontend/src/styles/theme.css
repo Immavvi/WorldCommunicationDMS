@@ -494,3 +494,17 @@ body .line-edit button { min-height: 32px; padding: 0 12px; border: 1px solid va
 body .ack-form { display: grid; gap: 12px; }
 body .ack-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 body .amount-words { margin: 10px 0 0; color: var(--muted); font-size: 13px; }
+
+/* Billing vs collection chart: a drawn SVG with axes, hover details and a live indicator. */
+.billing-head{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding-right:15px}.billing-head h3{flex:1 1 100%;padding-bottom:0}.billing-head .live-pill{margin-left:15px}.billing-head .bc-legend{margin-left:auto}
+.live-pill{display:inline-flex;align-items:center;gap:5px;font-size:10px;color:#3d6b2f;background:#e8f1e1;border-radius:999px;padding:2px 8px}
+.live-pill i{width:7px;height:7px;border-radius:50%;background:#3f8f2f;animation:livepulse 1.8s infinite}
+@keyframes livepulse{0%{box-shadow:0 0 0 0 #3f8f2f66}70%{box-shadow:0 0 0 6px #3f8f2f00}100%{box-shadow:0 0 0 0 #3f8f2f00}}
+.bc-legend{display:inline-flex;align-items:center;gap:5px;font-size:10px}.bc-legend i,.bc-tip i{width:8px;height:8px;border-radius:2px;display:inline-block}
+.bc-legend i.collected{margin-left:6px}
+.bc-legend .billed,.bc-tip .billed{background:var(--espresso)}.bc-legend .collected,.bc-tip .collected{background:var(--tan)}
+.billing-chart{position:relative;padding:0 12px 10px}.billing-chart svg{width:100%;height:auto;max-height:260px;display:block}
+.bc-grid{stroke:var(--line);stroke-width:1}.bc-axis{font-size:10px;fill:#6b5d50}
+.bc-billed{fill:var(--espresso)}.bc-collected{fill:var(--tan)}.bc-hit{fill:transparent}.bc-active .bc-hit{fill:#43260e0d}
+.bc-tip{position:absolute;top:4px;right:16px;display:flex;flex-direction:column;gap:2px;background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:6px 9px;font-size:11px;box-shadow:0 3px 10px #43260e1f;pointer-events:none}
+.bc-tip span{display:flex;align-items:center;gap:5px}
