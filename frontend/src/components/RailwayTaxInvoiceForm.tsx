@@ -98,6 +98,7 @@ export function RailwayTaxInvoiceForm({ token, onCreated }: { token: string; onC
       <div className="grid gap-3 md:grid-cols-3">
         <label>LOA<select value={loaId} onChange={(e) => pickLoa(e.target.value)} required><option value="">Select LOA</option>{railwayLoas.map((l) => <option key={l.id} value={l.id}>LOA {l.loa_number} — {projects.find((p) => p.id === l.project_id)?.name}</option>)}</select></label>
         <label>Invoice date<input type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></label>
+        <label>Project<input value={projects.find((p) => p.id === loa?.project_id)?.name ?? ""} readOnly aria-label="Project" placeholder="Shown after you pick the LOA" /></label>
         <label>Agreement No.<input value={loa?.agreement_number ?? ""} readOnly placeholder="Set in Master Data → LOA Agreement Nos." /></label>
       </div>
     </fieldset>
