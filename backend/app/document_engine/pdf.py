@@ -383,7 +383,9 @@ def render_pdf(document, logo_path=None):
         and not document.special_instructions
     )
     if beside:
-        half = doc.width / 2 - 1.5 * mm
+        sign_w = 80 * mm
+        gap = 4 * mm
+        half = doc.width - sign_w - gap
         story.extend(
             [
                 Spacer(1, 2 * mm),
@@ -392,10 +394,10 @@ def render_pdf(document, logo_path=None):
                         [
                             [
                                 _section_parts("Bank Details", bank_text, heading, body, half),
-                                _signature_table(body, doc.width - half - 3 * mm),
+                                _signature_table(body, sign_w, exact=True),
                             ]
                         ],
-                        colWidths=[half + 1.5 * mm, half + 1.5 * mm],
+                        colWidths=[half + gap, sign_w],
                         style=TableStyle(
                             [
                                 ("VALIGN", (0, 0), (-1, -1), "TOP"),
@@ -411,7 +413,9 @@ def render_pdf(document, logo_path=None):
         )
     elif bank_text and terms_text:
         # side by side, so a one-item invoice does not spill its closing blocks to page 2
-        half = doc.width / 2 - 1.5 * mm
+        sign_w = 80 * mm
+        gap = 4 * mm
+        half = doc.width - sign_w - gap
         story.extend(
             [
                 Spacer(1, 2 * mm),
@@ -422,7 +426,7 @@ def render_pdf(document, logo_path=None):
                             _section_parts("Payment Terms", terms_text, heading, body, half),
                         ]
                     ],
-                    colWidths=[half + 1.5 * mm, half + 1.5 * mm],
+                    colWidths=[half + gap, sign_w],
                     style=TableStyle(
                         [
                             ("VALIGN", (0, 0), (-1, -1), "TOP"),
@@ -567,14 +571,16 @@ def _fit_font_size(text, font, available_width, maximum=8, minimum=6):
     return size
 
 
-def _signature_table(body, width):
+def _signature_table(body, width, exact=False):
     signature_style = ParagraphStyle("Signature", parent=body, alignment=1)
     value = (
         "<b>FOR WORLD COMMUNICATION</b><br/><br/>"
         "____________________________<br/>Authorised Signatory"
     )
     table = Table(
-        [[Paragraph(value, signature_style)]], colWidths=[width / 2], rowHeights=[19 * mm]
+        [[Paragraph(value, signature_style)]],
+        colWidths=[width if exact else width / 2],
+        rowHeights=[19 * mm],
     )
     table.hAlign = "RIGHT"
     table.setStyle(
