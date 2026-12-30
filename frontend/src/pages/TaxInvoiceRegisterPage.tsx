@@ -10,5 +10,5 @@ const loadDeleted = async (token: string) => (await listInvoices(token, true)).m
 const remove = { run: (token: string, row: InvoiceRegisterRow, reason: string) => deleteInvoice(token, row.id, row.number, reason), loadDeleted };
 
 export function TaxInvoiceRegisterPage() {
-  return <InvoiceRegister title="Tax Invoice Register" noun="tax invoice" detailPath="/tax-invoices" referenceLabel="LOA / reference" load={load} remove={remove} />;
+  return <InvoiceRegister title="Tax Invoice Register" noun="tax invoice" detailPath="/tax-invoices" referenceLabel="LOA / reference" load={load} remove={remove} generalHasNoContract />;
 }

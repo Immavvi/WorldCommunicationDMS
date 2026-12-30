@@ -18,7 +18,7 @@ const money = (value: string) => `₹${Number(value).toLocaleString("en-IN", { m
 const date = (value?: string | null) => (value ? new Date(value).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—");
 
 /** One register for a billing document, split into Railway and General-customer categories. */
-export function InvoiceRegister({ title, noun, detailPath, referenceLabel, load, cancel, remove }: { title: string; noun: string; detailPath: string; referenceLabel: string; load: (token: string) => Promise<Row[]>; cancel?: { statuses: string[]; run: (token: string, id: string, reason: string) => Promise<unknown> }; remove?: Remove }) {
+export function InvoiceRegister({ title, noun, detailPath, referenceLabel, load, cancel, remove, generalHasNoContract }: { title: string; noun: string; detailPath: string; referenceLabel: string; load: (token: string) => Promise<Row[]>; cancel?: { statuses: string[]; run: (token: string, id: string, reason: string) => Promise<unknown> }; remove?: Remove; generalHasNoContract?: boolean }) {
   const { token, user } = useAuth();
   const [cancelling, setCancelling] = useState<Row | null>(null);
   const [deleting, setDeleting] = useState<Row | null>(null);
@@ -37,6 +37,8 @@ export function InvoiceRegister({ title, noun, detailPath, referenceLabel, load,
     void Promise.all([load(token), listProjects(token), remove ? remove.loadDeleted(token) : Promise.resolve([] as Row[])]).then(([r, p, d]) => { setRows(r); setProjects(p); setDeletedRows(d); setError(null); })
       .catch((e) => setError(e instanceof ApiError ? e.message : `Unable to load ${noun}s.`));
   }, [token, load, remove, noun, reloads]);
+  // A general-customer document is not raised against a project or LOA, so those columns are left out.
+  const showContract = !(generalHasNoContract && category === "NON_RAILWAY");
   const projectOf = (id: string) => projects.find((p) => p.id === id);
   const inCategory = useMemo(() => rows.filter((r) => r.scope === category), [rows, category]);
   const needle = search.trim().toLowerCase();
@@ -57,8 +59,8 @@ export function InvoiceRegister({ title, noun, detailPath, referenceLabel, load,
     </nav>
     <section className="contract-register">
       <header><h2 className="register-title">{category === "RAILWAY" ? "Railway" : "General customer"} {noun}s <span>{inCategory.length}</span></h2><input aria-label={`Search ${noun}s`} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search number, customer, project, LOA or status" /></header>
-      <div className="table-container"><table className="contract-table"><thead><tr><th>{title.replace(" Register", "")} No.</th><th>Date</th><th>Customer</th><th>Project</th><th>{referenceLabel}</th><th className="num">Total</th><th>Status</th>{cancel && superAdmin && <th></th>}{remove && superAdmin && <th></th>}</tr></thead>
-        <tbody>{visible.map((r) => { const project = projectOf(r.project_id); return <tr key={r.id}><td><Link className="loa-link" to={`${detailPath}/${r.id}`}>{r.number}</Link></td><td>{date(r.date)}</td><td>{r.customer || "—"}</td><td className="po-project-cell"><strong>{project?.code ?? "—"}</strong>{project?.name && <small>{project.name}</small>}</td><td className="wrap-cell">{r.reference || r.loa || "—"}</td><td className="num">{money(r.total)}</td><td><StatusPill status={r.status} /></td>{cancel && superAdmin && <td>{cancel.statuses.includes(r.status) && <button type="button" className="row-cancel" onClick={() => setCancelling(r)}>Cancel</button>}</td>}{remove && superAdmin && <td><button type="button" className="row-cancel" disabled={r.status !== "CANCELLED"} title={r.status === "CANCELLED" ? "Delete this cancelled invoice" : "Only a cancelled invoice can be deleted"} onClick={() => setDeleting(r)}>Delete</button></td>}</tr>; })}</tbody></table>
+      <div className="table-container"><table className="contract-table"><thead><tr><th>{title.replace(" Register", "")} No.</th><th>Date</th><th>Customer</th>{showContract && <><th>Project</th><th>{referenceLabel}</th></>}<th className="num">Total</th><th>Status</th>{cancel && superAdmin && <th></th>}{remove && superAdmin && <th></th>}</tr></thead>
+        <tbody>{visible.map((r) => { const project = projectOf(r.project_id); return <tr key={r.id}><td><Link className="loa-link" to={`${detailPath}/${r.id}`}>{r.number}</Link></td><td>{date(r.date)}</td><td>{r.customer || "—"}</td>{showContract && <><td className="po-project-cell"><strong>{project?.code ?? "—"}</strong>{project?.name && <small>{project.name}</small>}</td><td className="wrap-cell">{r.reference || r.loa || "—"}</td></>}<td className="num">{money(r.total)}</td><td><StatusPill status={r.status} /></td>{cancel && superAdmin && <td>{cancel.statuses.includes(r.status) && <button type="button" className="row-cancel" onClick={() => setCancelling(r)}>Cancel</button>}</td>}{remove && superAdmin && <td><button type="button" className="row-cancel" disabled={r.status !== "CANCELLED"} title={r.status === "CANCELLED" ? "Delete this cancelled invoice" : "Only a cancelled invoice can be deleted"} onClick={() => setDeleting(r)}>Delete</button></td>}</tr>; })}</tbody></table>
         {visible.length === 0 && <div className="register-empty-state"><strong>{needle || status ? `No ${noun}s match` : `No ${category === "RAILWAY" ? "Railway" : "general-customer"} ${noun}s yet`}</strong><span>{needle || status ? "Try a different filter." : `Create one from ${title.replace(" Register", "s")} in the left panel.`}</span></div>}</div>
     </section>
     {remove && <section className="contract-register" aria-label={`Deleted ${noun}s`}>
