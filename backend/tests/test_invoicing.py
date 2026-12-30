@@ -432,6 +432,19 @@ async def test_railway_invoice_from_loa_with_manual_lines(client: AsyncClient):
     assert plain.status_code == 201, plain.text
     bill, ship = plain.json()["bill_to_snapshot"], plain.json()["ship_to_snapshot"]
     assert ship["address_line_1"] == bill["address_line_1"]
+    # The printed Railway invoice has no SHIP TO block, only BILL TO.
+    excel = await client.get(
+        f"/api/v1/documents/tax-invoice/{plain.json()['id']}/excel", headers=auth(admin)
+    )
+    assert excel.status_code == 200
+    import io
+
+    from openpyxl import load_workbook
+
+    sheet = load_workbook(io.BytesIO(excel.content)).active
+    cells = [str(c.value) for row in sheet.iter_rows() for c in row if c.value]
+    assert any(c.startswith("BILL TO") for c in cells)
+    assert not any("SHIP TO" in c for c in cells)
 
 
 @pytest.mark.asyncio

@@ -273,14 +273,13 @@ def _tax_invoice_parties(record):
         ]
     buyer = _party(record.customer_snapshot)
     authority = _party(getattr(record, "authority_snapshot", None))
-    consignee = (record.ship_to_snapshot or {}).get("consignee")
+    # A Railway invoice is billed to the division's Sr.DSTE and carries no separate ship-to.
     return [
         ("BUYER DETAILS", "\n".join(part for part in (buyer, authority) if part)),
         (
             "BILL TO",
             _with_heading(_authority_name(record.authority_snapshot), record.bill_to_snapshot),
         ),
-        ("SHIP TO", _with_heading(_authority_name(consignee), record.ship_to_snapshot)),
     ]
 
 
