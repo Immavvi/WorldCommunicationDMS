@@ -141,3 +141,12 @@ body .brand { background: #f7f0e5 !important; }
 body .sc-field select, body .sc-field input:not([type=checkbox]):not([type=radio]), body .register-card input, body .rm-toolbar input, body .contract-register input { background: #fff; border-color: #ddd7ce; border-radius: 9px; }
 body .catalogue-table .cat-make td, body .catalogue-table .cat-make { background: #3a1f0b !important; color: #fff; font-size: 12px; letter-spacing: .06em; }
 body .catalogue-table .cat-type td, body .catalogue-table .cat-type { background: var(--accent-soft) !important; color: var(--brown); }
+
+/* module pages: older rules force a cream, small input — restyle to match the theme */
+body .module-page input:not([type=checkbox]):not([type=radio]), body .module-page select, body .module-page textarea {
+  background: #fff !important; border: 1px solid #ddd7ce !important; border-radius: 9px; font-size: 14px; color: var(--ink) !important; height: 40px;
+}
+body .module-page textarea { height: auto; }
+body .module-page input:focus, body .module-page select:focus, body .module-page textarea:focus { outline: none; border-color: var(--tan) !important; box-shadow: var(--ring); }
+body .module-page input[readonly], body .module-page .sc-readonly { background: #f7f5f2 !important; }
+body .sc-form { background: #fff !important; }
