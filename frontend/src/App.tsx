@@ -20,8 +20,6 @@ import { ProcurementPage } from "./pages/ProcurementPage";
 import { PurchaseOrdersPage } from "./pages/PurchaseOrdersPage";
 import { PurchaseOrderDetailPage } from "./pages/PurchaseOrderDetailPage";
 import { RequirementDetailPage } from "./pages/RequirementDetailPage";
-import { ReceivingPage } from "./pages/ReceivingPage";
-import { ReceiptDetailPage } from "./pages/ReceiptDetailPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { ReportsPage } from "./pages/ReportsPage";
 import { UsersPage } from "./pages/UsersPage";
@@ -66,11 +64,9 @@ export default function App() {
               <Route path="/purchase-orders" element={<PurchaseOrdersPage />} />
               <Route path="/purchase-orders/:poId" element={<PurchaseOrderDetailPage />} />
               <Route path="/procurement-requirements/:requirementId" element={<RequirementDetailPage />} />
-              <Route path="/receiving" element={<ReceivingPage />} />
               <Route path="/alerts" element={<AlertsPage />} />
               <Route path="/payments" element={<PaymentsPage />} />
               <Route path="/project-costs" element={<ProjectCostsPage />} />
-              <Route path="/material-receipts/:receiptId" element={<ReceiptDetailPage />} />
               <Route path="/dispatch" element={<DispatchPage />} />
               <Route path="/supply-challans/:challanId" element={<ChallanDetailPage />} />
               <Route path="/tax-invoices" element={<TaxInvoicesPage />} />
