@@ -579,13 +579,13 @@ def _fit_font_size(text, font, available_width, maximum=8, minimum=6):
 def _signature_table(body, width, exact=False):
     signature_style = ParagraphStyle("Signature", parent=body, alignment=1)
     value = (
-        "<b>FOR WORLD COMMUNICATION</b><br/><br/>"
+        "<b>FOR WORLD COMMUNICATION</b><br/><br/><br/>"
         "____________________________<br/>Authorised Signatory"
     )
     table = Table(
         [[Paragraph(value, signature_style)]],
         colWidths=[width if exact else width / 2],
-        rowHeights=[19 * mm],
+        rowHeights=[21 * mm],
     )
     table.hAlign = "RIGHT"
     table.setStyle(
